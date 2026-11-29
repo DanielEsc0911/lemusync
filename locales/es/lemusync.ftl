@@ -218,6 +218,7 @@ warning-lease_renew_failed = No se pudo renovar el bloqueo ({ $detail }); se rei
 warning-lease_release_failed = No se pudo liberar el bloqueo ({ $detail }); vence solo.
 warning-upload_failed = No se pudo subir { $detail }; la partida queda en este dispositivo y la próxima sincronización la sube.
 warning-played_without_lease = Se jugó { $detail } sin su bloqueo; si otro dispositivo también la cambió, verás un conflicto, nunca una partida perdida.
+warning-unknown = { $detail }
 
 scan-install = { $emulator } en { $base }
 scan-needs-grant = Permítelo: lemusync grant add { $path }

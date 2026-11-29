@@ -184,6 +184,10 @@ pub enum WarningCode {
     UploadFailed,
     /// `play anyway` played this save stream without its lease; `detail` is the stream.
     PlayedWithoutLease,
+    /// A code this build doesn't know (sent by a newer engine); shown by its `detail` only.
+    /// Keeps an older client able to read a newer report (D45).
+    #[serde(other)]
+    Unknown,
 }
 
 /// Result of `lemusync scan`: what was found on this machine.
@@ -662,5 +666,18 @@ mod tests {
             r#"{"api_version":1,"repo":"0123456789abcdef0123456789abcdef","device":"pc","warnings":[{"code":"setup_incomplete","detail":"secrets"}]}"#
         );
         assert_eq!(serde_json::from_str::<InitReport>(&json).unwrap(), r);
+    }
+}
+
+#[cfg(test)]
+mod warning_code_tests {
+    use super::WarningCode;
+
+    #[test]
+    fn a_code_from_a_newer_engine_reads_as_unknown() {
+        let code: WarningCode = serde_json::from_str("\"from_the_future\"").unwrap();
+        assert_eq!(code, WarningCode::Unknown);
+        let known: WarningCode = serde_json::from_str("\"upload_failed\"").unwrap();
+        assert_eq!(known, WarningCode::UploadFailed);
     }
 }

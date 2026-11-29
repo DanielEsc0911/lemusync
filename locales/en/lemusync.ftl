@@ -219,6 +219,7 @@ warning-lease_renew_failed = Couldn't renew the lease ({ $detail }); retrying. T
 warning-lease_release_failed = Couldn't release the lease ({ $detail }); it expires on its own.
 warning-upload_failed = Couldn't upload { $detail }; the save stays on this device and the next sync uploads it.
 warning-played_without_lease = Played { $detail } without its lease; if another device changed it too, you get a conflict, never a lost save.
+warning-unknown = { $detail }
 
 scan-install = { $emulator } at { $base }
 scan-needs-grant = Allow it: lemusync grant add { $path }
