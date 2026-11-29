@@ -258,6 +258,7 @@ impl Engine {
                 .into_iter()
                 .map(|g| {
                     let target = format!("{}/{}", g.emulator, g.key);
+                    let name = self.display_name(&g.emulator, &g.key, g.name);
                     GameInfo {
                         aliases: self
                             .config
@@ -268,7 +269,7 @@ impl Engine {
                             .collect(),
                         emulator: g.emulator,
                         key: g.key,
-                        name: g.name,
+                        name,
                         path: g.path.map(|p| p.display().to_string()),
                         source: g.source,
                     }
@@ -277,15 +278,18 @@ impl Engine {
         })
     }
 
-    /// Names of the games this device knows, by (emulator, key). Empty when the catalog can't
-    /// be read: names are cosmetic and never fail a command.
+    /// Names of the games this device knows, by (emulator, key); a custom name wins (D54).
+    /// Only custom names when the catalog can't be read: names are cosmetic and never fail a
+    /// command.
     #[must_use]
     pub fn game_names(&self) -> BTreeMap<(String, String), String> {
-        self.games()
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|g| Some(((g.emulator, g.key), g.name?)))
-            .collect()
+        self.with_custom_names(
+            self.games()
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|g| Some(((g.emulator, g.key), g.name?)))
+                .collect(),
+        )
     }
 
     /// The name of one game, when known. The key is matched in any case (catalog keys are

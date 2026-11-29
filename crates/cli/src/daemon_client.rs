@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use lemusync_api::{
-    ConfigOp, ConflictInfo, CreatedAccount, DoctorReport, GamesReport, HistoryReport, InitReport,
-    JoinWire, LeaseAnswer, LeaseInfo, MapChoiceWire, MapResult, PlayAnswer, PlayQuestion,
-    PlayReport, Request, Response, ScanReport, Secret, StatusReport, StreamReport, SyncReport,
-    Warning,
+    AliasesReport, ConfigOp, ConflictInfo, CreatedAccount, DoctorReport, GamesReport,
+    HistoryReport, InitReport, JoinWire, LeaseAnswer, LeaseInfo, MapChoiceWire, MapResult,
+    PlayAnswer, PlayQuestion, PlayReport, Request, Response, ScanReport, Secret, StatusReport,
+    StreamReport, SyncReport, Warning,
 };
 use lemusync_engine::{
     ConnectionSink, Engine, EngineError, JoinSecret, LeaseChoice, MapChoice, MapOutcome,
@@ -388,13 +388,67 @@ impl Api {
         game: &str,
         emu: Option<&str>,
         alias: &str,
+        replace: bool,
     ) -> Result<(String, String), EngineError> {
         match self {
+            Api::Local(e) if replace => e.alias_replace(game, emu, alias).await,
             Api::Local(e) => e.alias_add(game, emu, alias).await,
             Api::Daemon(d) => call!(d, Request::AliasAdd {
                 game: game.into(),
                 emu: emu.map(Into::into),
                 alias: alias.into(),
+                replace,
+            }, Response::Game(g) => (g.emulator, g.game)),
+        }
+    }
+
+    pub async fn alias_rename(
+        &mut self,
+        old: &str,
+        new: &str,
+    ) -> Result<(String, String), EngineError> {
+        match self {
+            Api::Local(e) => e.alias_rename(old, new).await,
+            Api::Daemon(d) => call!(d, Request::AliasRename {
+                old: old.into(),
+                new: new.into(),
+            }, Response::Game(g) => (g.emulator, g.game)),
+        }
+    }
+
+    pub async fn aliases(&mut self) -> Result<AliasesReport, EngineError> {
+        match self {
+            Api::Local(e) => Ok(e.aliases_report()),
+            Api::Daemon(d) => call!(d, Request::Aliases, Response::Aliases(r) => r),
+        }
+    }
+
+    pub async fn name_set(
+        &mut self,
+        game: &str,
+        emu: Option<&str>,
+        name: &str,
+    ) -> Result<(String, String), EngineError> {
+        match self {
+            Api::Local(e) => e.name_set(game, emu, name).await,
+            Api::Daemon(d) => call!(d, Request::NameSet {
+                game: game.into(),
+                emu: emu.map(Into::into),
+                name: name.into(),
+            }, Response::Game(g) => (g.emulator, g.game)),
+        }
+    }
+
+    pub async fn name_remove(
+        &mut self,
+        game: &str,
+        emu: Option<&str>,
+    ) -> Result<(String, String), EngineError> {
+        match self {
+            Api::Local(e) => e.name_remove(game, emu).await,
+            Api::Daemon(d) => call!(d, Request::NameRemove {
+                game: game.into(),
+                emu: emu.map(Into::into),
             }, Response::Game(g) => (g.emulator, g.game)),
         }
     }

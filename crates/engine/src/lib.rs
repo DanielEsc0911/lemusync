@@ -4,6 +4,7 @@
 mod accounts;
 mod config_keys;
 mod discover;
+mod display_names;
 mod error;
 mod events;
 mod failpoints;

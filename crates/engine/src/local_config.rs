@@ -30,6 +30,10 @@ pub struct LocalConfig {
     /// references). Local to this device.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub aliases: BTreeMap<String, String>,
+    /// Custom display names, emulator → game key → name (config-and-cli §Game names, D54).
+    /// Local to this device, never synced.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// `conflict_policy`: `ask` leaves conflicts for the player; `newest` resolves them to the
@@ -138,6 +142,7 @@ impl LocalConfig {
             leases: LeaseSettings::default(),
             conflict_policy: ConflictPolicy::Ask,
             aliases: BTreeMap::new(),
+            names: BTreeMap::new(),
         }
     }
 
@@ -183,6 +188,29 @@ impl LocalConfig {
                 return Err(EngineError::Config(format!(
                     "aliases.{alias}: the value must be \"<emulator>/<game key>\""
                 )));
+            }
+        }
+        for (emu, games) in &config.names {
+            for (key, name) in games {
+                let what = || {
+                    format!(
+                        "names.{}.{}",
+                        crate::game_refs::echo(emu),
+                        crate::game_refs::echo(key)
+                    )
+                };
+                if !crate::games::valid_key(emu) || !crate::games::valid_key(key) {
+                    return Err(EngineError::Config(format!(
+                        "{}: the emulator and the game key are 1-64 of a-z, 0-9, - and _",
+                        what()
+                    )));
+                }
+                if crate::games::clean_name(name).is_none() {
+                    return Err(EngineError::Config(format!(
+                        "{}: the name is empty",
+                        what()
+                    )));
+                }
             }
         }
         Ok(config)
@@ -431,6 +459,28 @@ mod tests {
             ("x = \"cemu/../a\"", "aliases.x"),
         ] {
             let text = format!("{base}\n[aliases]\n{bad}\n");
+            let Err(EngineError::Config(e)) = LocalConfig::parse(&text) else {
+                panic!("{bad} accepted");
+            };
+            assert!(e.contains(what), "{e}");
+        }
+    }
+
+    #[test]
+    fn custom_names_are_optional_and_checked_on_load() {
+        let base = toml::to_string(&sample()).unwrap();
+        assert!(LocalConfig::parse(&base).unwrap().names.is_empty());
+        assert!(!base.contains("names"), "an empty table isn't written");
+        let ok = format!("{base}\n[names.dolphin]\n\"01-gz2e\" = \"Twilight Princess\"\n");
+        let c = LocalConfig::parse(&ok).unwrap();
+        assert_eq!(c.names["dolphin"]["01-gz2e"], "Twilight Princess");
+        for (bad, what) in [
+            ("[names.cemu]\n\"A.B\" = \"x\"", "names.cemu.A.B"),
+            ("[names.cemu]\n\"a/b\" = \"x\"", "names.cemu.a/b"),
+            ("[names.Cemu]\n\"ab\" = \"x\"", "names.Cemu.ab"),
+            ("[names.cemu]\nab = \" \\u0007 \"", "names.cemu.ab"),
+        ] {
+            let text = format!("{base}\n{bad}\n");
             let Err(EngineError::Config(e)) = LocalConfig::parse(&text) else {
                 panic!("{bad} accepted");
             };
