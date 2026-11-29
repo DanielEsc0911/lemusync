@@ -125,7 +125,7 @@ async fn a_held_lease_is_reported_with_the_holder_and_released_by_it_only() {
 }
 
 #[tokio::test]
-async fn when_both_write_at_once_exactly_one_keeps_the_lease() {
+async fn when_both_write_at_once_at_most_one_keeps_the_lease() {
     let mut t = two().await;
     // Both pause after the first listing, so neither sees the other's lease before writing
     // (else one returns `HeldElsewhere` early and the race isn't exercised), and again after
@@ -139,19 +139,47 @@ async fn when_both_write_at_once_exactly_one_keeps_the_lease() {
         t.a.engine.lease_acquire(t.stream, t.player, false),
         t.b.engine.lease_acquire(t.stream, t.player, false),
     );
+    // Each backs off if it sees the other's lease (D60): never both hold it. Both may back off,
+    // or the one that lists last sees the other's lease already deleted and keeps its own.
     let (ra, rb) = (ra.unwrap().0, rb.unwrap().0);
-    let (winner, loser, held_by) = match (&ra, &rb) {
-        (Acquire::Ours(_), Acquire::HeldElsewhere { device, .. }) => (&t.a, &t.b, *device),
-        (Acquire::HeldElsewhere { device, .. }, Acquire::Ours(_)) => (&t.b, &t.a, *device),
-        _ => panic!("exactly one must win: {ra:?} / {rb:?}"),
-    };
-    assert_eq!(held_by, winner.engine.device_id());
-    assert_ne!(loser.engine.device_id(), held_by);
-    assert_eq!(
-        lock_files(&t.remote, t.stream),
-        vec![lower(winner)],
-        "the loser deleted its own lease"
+    let holders: Vec<String> = [(&ra, &t.a), (&rb, &t.b)]
+        .into_iter()
+        .filter(|(r, _)| matches!(r, Acquire::Ours(_)))
+        .map(|(_, pc)| lower(pc))
+        .collect();
+    assert!(holders.len() <= 1, "{ra:?} / {rb:?}");
+    assert_eq!(lock_files(&t.remote, t.stream), holders);
+    if holders.is_empty() {
+        let (got, _) =
+            t.a.engine
+                .lease_acquire(t.stream, t.player, false)
+                .await
+                .unwrap();
+        ours(got);
+    }
+}
+
+#[tokio::test]
+async fn a_lease_written_after_another_device_already_won_never_wins_too() {
+    let mut t = two().await;
+    // B lists (nothing yet) and stops; A then takes the lease from start to finish; only then
+    // does B write and list again. B's acquired_at is earlier than A's (its clock is a second
+    // behind, well inside the tolerated skew; a slow write does the same), but A has already
+    // returned `Ours`: B must back off, not win too.
+    t.b.engine.shift_lease_clock_ms(-1_000);
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    t.b.engine.arm_pause("lease.after_list", barrier.clone());
+    let (rb, ra) = tokio::join!(t.b.engine.lease_acquire(t.stream, t.player, false), async {
+        let r = t.a.engine.lease_acquire(t.stream, t.player, false).await;
+        barrier.wait().await;
+        r
+    },);
+    ours(ra.unwrap().0);
+    assert!(
+        matches!(rb.unwrap().0, Acquire::HeldElsewhere { device, .. } if device == t.a.engine.device_id()),
+        "B must see A's lease"
     );
+    assert_eq!(lock_files(&t.remote, t.stream), vec![lower(&t.a)]);
 }
 
 #[tokio::test]

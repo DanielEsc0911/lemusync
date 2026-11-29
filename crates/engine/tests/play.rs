@@ -320,6 +320,11 @@ async fn after_a_wait_b_launches_on_the_save_a_uploaded_meanwhile() {
     let mut la = FakeLauncher::new(&a, Some(b"played on A"), 0);
     la.until = Until::Launched(p.on_ask.clone());
     let lb = FakeLauncher::new(&b, Some(b"played on B, after the wait"), 10);
+    // A's storage is slower than B's lease poll: had A released before its upload (D60), B
+    // would take the lease mid-upload and launch on the old save.
+    let slow = Faults::default();
+    slow.delay(Duration::from_millis(40));
+    a.engine.set_store_faults(Some(slow));
     let a_started = la.launched.clone();
     let (ra, rb) = tokio::join!(a.engine.play("P", "cemu", GAME, &[], &p, &la), async {
         until_set(&a_started).await;
@@ -374,22 +379,24 @@ async fn playing_anyway_on_both_ends_ends_as_a_conflict_with_both_versions_sc3()
     let (mut a, mut b) = (t.a, t.b);
     let before = versions(&t.remote);
     let p = Prompt::new(LeaseChoice::PlayAnyway);
-    // Ordered by events, not run times (a slow runner once let B upload first): A exits only
-    // once B has launched (so B pulled before A's upload), and B exits only once A's upload is
-    // on the remote, so B's upload sees it and reports the divergence.
+    // Ordered by events, not run times (a slow runner once let B upload first): B starts once
+    // A is playing (A holds the lease, so only B asks; started at the same instant both could
+    // back off, D60), A exits only once B has launched (so B pulled before A's upload), and B
+    // exits only once A's upload is on the remote, so B's upload sees it and reports the
+    // divergence.
     let mut la = FakeLauncher::new(&a, Some(b"A's run"), 0);
     let mut lb = FakeLauncher::new(&b, Some(b"B's run"), 0);
     la.until = Until::Launched(lb.launched.clone());
     lb.until = Until::Versions(t.remote.clone(), before + 1);
-    let (ra, rb) = tokio::join!(
-        a.engine.play("P", "cemu", GAME, &[], &p, &la),
-        b.engine.play("P", "cemu", GAME, &[], &p, &lb),
-    );
+    let a_started = la.launched.clone();
+    let (ra, rb) = tokio::join!(a.engine.play("P", "cemu", GAME, &[], &p, &la), async {
+        until_set(&a_started).await;
+        b.engine.play("P", "cemu", GAME, &[], &p, &lb).await
+    });
     let (ra, rb) = (ra.unwrap(), rb.unwrap());
     assert_eq!(p.asked.load(Ordering::SeqCst), 1, "only the second asks");
-    let mut leases = [ra.lease, rb.lease];
-    leases.sort_by_key(|l| *l == PlayLease::PlayedAnyway);
-    assert_eq!(leases, [PlayLease::Held, PlayLease::PlayedAnyway]);
+    assert_eq!(ra.lease, PlayLease::Held);
+    assert_eq!(rb.lease, PlayLease::PlayedAnyway);
     assert_eq!(ra.uploaded.action, StreamAction::Upload);
     assert_eq!(rb.uploaded.action, StreamAction::UploadThenConflict);
     assert_eq!(versions(&t.remote), before + 2, "both runs are kept");
