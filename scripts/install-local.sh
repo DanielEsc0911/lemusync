@@ -121,9 +121,11 @@ for b in lemusync lemusyncd; do
 done
 
 restart=0
+started_at=""
 start_again() {
   if ((restart)); then
     step "Start $unit"
+    started_at="$(date +%s)"
     run systemctl --user start "$unit" || echo "    could not start $unit" >&2
   fi
 }
@@ -192,11 +194,15 @@ start_again
 restart=0
 
 step "Check"
-# The daemon takes a moment to open its socket after the start; wait for it (up to 20 s) so
-# `doctor` doesn't report a daemon that is still starting as not answering.
-if ((!dry)); then
+# Wait (up to 20 s) for the restarted daemon before `status` and `doctor`. Not by running
+# `lemusync`: while the daemon doesn't answer yet, a command runs in-process and takes the data
+# lock, and the starting daemon exits "already running" (systemd retries it). The daemon creates
+# its socket only after it holds the lock and removes it on a clean stop, so a socket newer than
+# the start means it is up.
+sock="${XDG_RUNTIME_DIR:-}/lemusync/daemon.sock"
+if ((!dry)) && [[ -n $started_at && -n ${XDG_RUNTIME_DIR:-} ]]; then
   for _ in $(seq 1 40); do
-    if "$bin/lemusync" status --json 2>/dev/null | grep -q '"daemon"'; then
+    if [[ -S $sock ]] && (($(stat -c %Y "$sock" 2>/dev/null || echo 0) >= started_at)); then
       break
     fi
     sleep 0.5
