@@ -172,8 +172,8 @@ fn parse_play_ref(r: &str) -> Option<(String, String, String)> {
         .then(|| (p.to_owned(), e.to_owned(), g.to_owned()))
 }
 
-/// The tray's "Play" items, newest play first: every synced stream, so the user sees why one
-/// can't be played. A game this device has no file for (see `launchable`) is listed disabled,
+/// The tray's "Play" items, newest play first: every synced game of each player (one item for
+/// a game's several save streams), so the user sees why one can't be played. A game this device has no file for (see `launchable`) is listed disabled,
 /// with a hint. Streams with no known last version go last, then by label. The player is in the
 /// label when there are several. The order and the cap are `lemusync_engine::recent`'s; this
 /// only builds the localised labels and the ids.
@@ -193,7 +193,8 @@ pub fn recent_games(status: &StatusReport, games: &GamesReport, t: &I18n) -> Vec
                 label = format!("{label} ({})", t.t("tray-recent-no-file", &[]));
             }
             RecentItem {
-                id: play_ref(&i.player, &i.emulator, &i.game),
+                // The game, not the stream: a Dolphin game plays all its saves (D59).
+                id: play_ref(&i.player, &i.emulator, &i.key),
                 label,
                 launchable: i.launchable,
             }
@@ -918,6 +919,33 @@ mod tests {
             recent_games(&st, &games, &I18n::new("es"))[1].label,
             "Bayonetta 2 · Ana (sin archivo del juego)"
         );
+    }
+
+    #[test]
+    fn a_game_with_several_saves_is_one_item_that_plays_the_game_d59() {
+        let (mut st, mut games) = recent_fixture();
+        let dolphin = |g: &str, ms: u64| lemusync_api::StreamStatus {
+            emulator: "dolphin".into(),
+            game: g.into(),
+            last_version_ms: Some(ms),
+            ..st.streams[0].clone()
+        };
+        st.streams = vec![
+            dolphin("01-gz2e-gczelda", 40),
+            dolphin("01-gz2e-gczelda2", 50),
+        ];
+        games.games = vec![lemusync_api::GameInfo {
+            emulator: "dolphin".into(),
+            key: "01-gz2e".into(),
+            name: Some("Twilight Princess".into()),
+            path: Some("/roms/tp.rvz".into()),
+            source: lemusync_api::GameSource::Config,
+            aliases: vec![],
+        }];
+        let r = recent_games(&st, &games, &I18n::new("en"));
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].id, play_ref("Ana", "dolphin", "01-gz2e"));
+        assert_eq!(r[0].label, "Twilight Princess");
     }
 
     #[test]

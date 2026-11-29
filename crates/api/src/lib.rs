@@ -475,12 +475,22 @@ pub enum PlayLease {
 pub struct PlayReport {
     /// Shape version, always `API_VERSION`.
     pub api_version: u32,
-    /// The pull before launch.
+    /// The pull before launch. With one save stream, that stream's report; otherwise a
+    /// summary named after the game (sync-model §Play sessions): the most telling action,
+    /// files and bytes added up, no version or heads.
     pub pulled: StreamReport,
     /// The emulator's exit code (-1 when killed by a signal).
     pub exit_code: i32,
-    /// The upload after exit; `action` is `nothing` when no file changed.
+    /// The upload after exit, summed up like `pulled`; `action` is `nothing` when no file
+    /// changed.
     pub uploaded: StreamReport,
+    /// The pull of each save stream, sorted by game id. Empty from a daemon older than D59.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pulled_streams: Vec<StreamReport>,
+    /// The upload of each save stream after exit, sorted by game id, including streams made
+    /// during the session. Empty from a daemon older than D59.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uploaded_streams: Vec<StreamReport>,
     /// How the lease was used.
     pub lease: PlayLease,
     /// Lease renewals written while the emulator ran.

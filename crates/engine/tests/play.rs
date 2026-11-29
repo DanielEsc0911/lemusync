@@ -5,7 +5,7 @@ mod common;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,14 +19,48 @@ use lemusync_store::{Fault, Faults};
 
 const GAME: &str = "101c9400";
 
-/// Writes `content` (if any) into the save after `ms`, then exits 0. Records the save it saw.
+/// Writes `content` (if any) into the save after `ms` and after its `until` holds, then exits
+/// 0. Records the save it saw and sets `launched` at spawn.
 struct FakeLauncher {
     save: PathBuf,
     content: Option<Vec<u8>>,
     ms: u64,
     fail: bool,
+    until: Until,
+    launched: Arc<AtomicBool>,
     seen: Arc<Mutex<Option<Vec<u8>>>>,
     argv: Arc<Mutex<Vec<OsString>>>,
+}
+
+/// What a fake emulator waits for before it writes and exits: ordering by events, not sleeps.
+#[derive(Clone, Default)]
+enum Until {
+    #[default]
+    Nothing,
+    /// Another launcher has started.
+    Launched(Arc<AtomicBool>),
+    /// The remote holds at least this many versions.
+    Versions(PathBuf, usize),
+}
+
+impl Until {
+    fn wait(&self) -> std::io::Result<()> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let done = match self {
+                Until::Nothing => true,
+                Until::Launched(flag) => flag.load(Ordering::SeqCst),
+                Until::Versions(remote, n) => versions(remote) >= *n,
+            };
+            if done {
+                return Ok(());
+            }
+            if std::time::Instant::now() > deadline {
+                return Err(std::io::Error::other("fake emulator waited too long"));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 impl FakeLauncher {
@@ -36,6 +70,8 @@ impl FakeLauncher {
             content: content.map(<[u8]>::to_vec),
             ms,
             fail: false,
+            until: Until::Nothing,
+            launched: Arc::default(),
             seen: Arc::default(),
             argv: Arc::default(),
         }
@@ -46,6 +82,7 @@ struct FakeChild {
     save: PathBuf,
     content: Option<Vec<u8>>,
     ms: u64,
+    until: Until,
 }
 
 impl Launcher for FakeLauncher {
@@ -55,10 +92,12 @@ impl Launcher for FakeLauncher {
         }
         *self.argv.lock().unwrap() = argv.to_vec();
         *self.seen.lock().unwrap() = std::fs::read(&self.save).ok();
+        self.launched.store(true, Ordering::SeqCst);
         Ok(Box::new(FakeChild {
             save: self.save.clone(),
             content: self.content.clone(),
             ms: self.ms,
+            until: self.until.clone(),
         }))
     }
 }
@@ -66,6 +105,7 @@ impl Launcher for FakeLauncher {
 impl Child for FakeChild {
     fn wait(&mut self) -> std::io::Result<i32> {
         std::thread::sleep(Duration::from_millis(self.ms));
+        self.until.wait()?;
         if let Some(c) = &self.content {
             std::fs::write(&self.save, c)?;
         }
@@ -189,6 +229,8 @@ async fn a_handoff_starts_b_from_a_s_version_sc2() {
             .await
             .unwrap();
     assert_eq!(r.uploaded.action, StreamAction::Upload);
+    assert_eq!(r.pulled_streams, vec![r.pulled.clone()], "Cemu: one stream");
+    assert_eq!(r.uploaded_streams, vec![r.uploaded.clone()]);
     assert_eq!(r.lease, PlayLease::Held);
     assert_eq!(
         *la.argv.lock().unwrap(),
@@ -259,9 +301,13 @@ async fn playing_anyway_on_both_ends_ends_as_a_conflict_with_both_versions_sc3()
     let (mut a, mut b) = (t.a, t.b);
     let before = versions(&t.remote);
     let p = Prompt::new(LeaseChoice::PlayAnyway);
-    let la = FakeLauncher::new(&a, Some(b"A's run"), 300);
-    // B exits later, so its upload sees A's version and reports the divergence.
-    let lb = FakeLauncher::new(&b, Some(b"B's run"), 800);
+    // Ordered by events, not run times (a slow runner once let B upload first): A exits only
+    // once B has launched (so B pulled before A's upload), and B exits only once A's upload is
+    // on the remote, so B's upload sees it and reports the divergence.
+    let mut la = FakeLauncher::new(&a, Some(b"A's run"), 0);
+    let mut lb = FakeLauncher::new(&b, Some(b"B's run"), 0);
+    la.until = Until::Launched(lb.launched.clone());
+    lb.until = Until::Versions(t.remote.clone(), before + 1);
     let (ra, rb) = tokio::join!(
         a.engine.play("P", "cemu", GAME, &[], &p, &la),
         b.engine.play("P", "cemu", GAME, &[], &p, &lb),

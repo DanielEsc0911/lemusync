@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use lemusync_api::{
     API_VERSION, ConflictInfo, DoctorReport, ErrorBody, ErrorReport, HistoryReport, LeaseInfo,
-    PlayReport, ScanReport, StatusReport, StreamAction, SyncReport, Warning,
+    PlayReport, ScanReport, StatusReport, StreamAction, StreamReport, SyncReport, Warning,
 };
 use lemusync_engine::EngineError;
 use serde::Serialize;
@@ -222,8 +222,8 @@ pub fn sync(t: &I18n, r: &SyncReport, color: bool, elapsed: Option<Duration>) {
     }
 }
 
-/// After `play`: how the emulator exited, then the upload's stream line and warnings.
-/// `game` is the game as [`label`] shows it.
+/// After `play`: how the emulator exited, then the upload's stream line (one per save stream
+/// when the game has several, D59) and warnings. `game` is the game as [`label`] shows it.
 pub fn play(t: &I18n, emulator: &str, r: &PlayReport, game: &str, color: bool) {
     line(
         t,
@@ -233,7 +233,17 @@ pub fn play(t: &I18n, emulator: &str, r: &PlayReport, game: &str, color: bool) {
             ("code", FluentValue::from(r.exit_code)),
         ],
     );
-    let st = &r.uploaded;
+    if r.uploaded_streams.len() > 1 {
+        for st in &r.uploaded_streams {
+            upload_line(t, st, &format!("{game} ({})", st.game), color);
+        }
+    } else {
+        upload_line(t, &r.uploaded, game, color);
+    }
+    warnings(t, &r.warnings);
+}
+
+fn upload_line(t: &I18n, st: &StreamReport, game: &str, color: bool) {
     let action = paint(
         st.action,
         t.t(&format!("action-{}", snake(&st.action)), &[]),
@@ -252,7 +262,6 @@ pub fn play(t: &I18n, emulator: &str, r: &PlayReport, game: &str, color: bool) {
         "sync-line"
     };
     line(t, key, &args);
-    warnings(t, &r.warnings);
 }
 
 /// Every conflict with its heads, numbered as `play` asks.
@@ -633,24 +642,6 @@ mod tests {
                 game.contains("lemusync games")
                     && game.contains("lemusync config set emulators.cemu.games.101c9500"),
                 "{game}"
-            );
-            let none = error_text(
-                &t,
-                &EngineError::Usage("play_no_save:dolphin/01-gz2e".into()),
-            );
-            assert!(
-                none.contains("dolphin/01-gz2e") && none.contains("lemusync sync"),
-                "{none}"
-            );
-            let many = error_text(
-                &t,
-                &EngineError::Usage("play_many_saves:01-gz2e-a, 01-gz2e-b".into()),
-            );
-            assert!(
-                many.contains("01-gz2e-a, 01-gz2e-b")
-                    && many.contains("lemusync play")
-                    && !many.contains("play_many_saves"),
-                "{many}"
             );
             for (code, want) in [
                 ("game_no_save:dolphin/01-gz2e", "dolphin/01-gz2e"),
