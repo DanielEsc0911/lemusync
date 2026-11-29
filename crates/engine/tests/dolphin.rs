@@ -378,38 +378,106 @@ async fn a_native_install_without_exe_is_not_set_up() {
     ));
 }
 
-/// Records the argv and exits 0 at once.
+/// Records the argv and the lease files on the remote at launch, writes `writes` while the
+/// "emulator" runs, then exits 0. `fail` refuses to start.
 #[derive(Default)]
-struct Recorder(std::sync::Mutex<Vec<std::ffi::OsString>>);
+struct Writer {
+    writes: Vec<(PathBuf, Vec<u8>)>,
+    remote: Option<PathBuf>,
+    fail: bool,
+    argv: std::sync::Mutex<Vec<std::ffi::OsString>>,
+    locks_at_launch: std::sync::Mutex<Option<usize>>,
+}
 
-struct Done;
+impl Writer {
+    fn writing(writes: &[(PathBuf, &[u8])], remote: &Path) -> Self {
+        Self {
+            writes: writes
+                .iter()
+                .map(|(p, c)| (p.clone(), c.to_vec()))
+                .collect(),
+            remote: Some(remote.to_path_buf()),
+            ..Self::default()
+        }
+    }
 
-impl lemusync_engine::Child for Done {
+    fn launched(&self) -> bool {
+        !self.argv.lock().unwrap().is_empty()
+    }
+}
+
+struct Writes(Vec<(PathBuf, Vec<u8>)>);
+
+impl lemusync_engine::Child for Writes {
     fn wait(&mut self) -> std::io::Result<i32> {
+        for (p, c) in &self.0 {
+            std::fs::write(p, c)?;
+        }
         Ok(0)
     }
 }
 
-impl lemusync_engine::Launcher for Recorder {
+impl lemusync_engine::Launcher for Writer {
     fn spawn(
         &self,
         argv: &[std::ffi::OsString],
     ) -> std::io::Result<Box<dyn lemusync_engine::Child>> {
-        *self.0.lock().unwrap() = argv.to_vec();
-        Ok(Box::new(Done))
+        if self.fail {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "no dolphin",
+            ));
+        }
+        *self.argv.lock().unwrap() = argv.to_vec();
+        *self.locks_at_launch.lock().unwrap() = self.remote.as_deref().map(lock_files);
+        Ok(Box::new(Writes(self.writes.clone())))
     }
 }
 
-struct NoQuestions;
+/// Lease files on the remote, every stream and device.
+fn lock_files(remote: &Path) -> usize {
+    std::fs::read_dir(remote.join("lemusync/locks")).map_or(0, |d| {
+        d.flatten()
+            .map(|s| std::fs::read_dir(s.path()).map_or(0, Iterator::count))
+            .sum()
+    })
+}
 
-impl lemusync_engine::PlayPrompt for NoQuestions {
+/// Answers a held lease with `choice` (`None` refuses, as the CLI without a terminal does),
+/// deleting `unlock` first (the holder releasing). Never sees a conflict.
+struct Answer {
+    choice: Option<lemusync_engine::LeaseChoice>,
+    unlock: Option<PathBuf>,
+    asked: std::sync::atomic::AtomicU32,
+}
+
+impl Answer {
+    fn new(choice: Option<lemusync_engine::LeaseChoice>) -> Self {
+        Self {
+            choice,
+            unlock: None,
+            asked: std::sync::atomic::AtomicU32::new(0),
+        }
+    }
+
+    fn asked(&self) -> u32 {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl lemusync_engine::PlayPrompt for Answer {
     fn lease_held(
         &self,
-        _by: &str,
+        by: &str,
         _ago: u64,
         _stale: bool,
     ) -> Result<lemusync_engine::LeaseChoice, lemusync_engine::EngineError> {
-        panic!("no other device")
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(p) = &self.unlock {
+            let _ = std::fs::remove_file(p);
+        }
+        self.choice
+            .ok_or_else(|| lemusync_engine::EngineError::LeaseHeld(by.to_owned()))
     }
 
     fn conflict(
@@ -420,17 +488,20 @@ impl lemusync_engine::PlayPrompt for NoQuestions {
     }
 }
 
-#[tokio::test]
-async fn until_one_session_covers_every_save_play_needs_exactly_one_save_of_the_game() {
-    let root = tempfile::tempdir().unwrap();
-    let mut pc = Pc::new(root.path(), true);
-    let roms = root.path().join("ROMS");
+/// `(stream, action)` of each report, in order.
+fn games_of(list: &[lemusync_api::StreamReport]) -> Vec<(&str, StreamAction)> {
+    list.iter().map(|s| (s.game.as_str(), s.action)).collect()
+}
+
+/// A Flatpak Dolphin PC with the fixture's two saves, Twilight Princess and Melee installed,
+/// player Ana mapped and synced to `remote`, short play timings.
+async fn dolphin_player(root: &Path, remote: &Path) -> Pc {
+    let mut pc = Pc::new(root, true);
+    let roms = root.join("ROMS");
     rvz(&roms.join("tp.rvz"), b"GZ2E01", TP);
     rvz(&roms.join("melee.rvz"), b"GALE01", "Melee");
     pc.list_games(&roms);
-    pc.engine
-        .backend_add_fs(&root.path().join("remote"))
-        .unwrap();
+    pc.engine.backend_add_fs(remote).unwrap();
     pc.engine.init("pass phrase").await.unwrap();
     pc.engine.players_add("Ana").await.unwrap();
     pc.engine
@@ -440,60 +511,302 @@ async fn until_one_session_covers_every_save_play_needs_exactly_one_save_of_the_
     pc.sync().await;
     let short = std::time::Duration::from_millis(20);
     pc.engine.set_play_timings(short, short, short);
+    pc
+}
 
-    // The catalog key and a stream key both reach the game's one save stream.
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one game through 0, 1 and 2 saves, in order
+async fn play_covers_every_save_of_the_game_and_picks_up_new_ones_d59() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = root.path().join("remote");
+    let mut pc = dolphin_player(&root.path().join("pc"), &remote).await;
+    let nobody = Answer::new(None);
+
+    // One save: the disc key and the stream key both reach it.
     for query in ["01-gz2e", "01-GZ2E-gczelda2"] {
-        let launcher = Recorder::default();
+        let launcher = Writer::default();
         let r = pc
             .engine
-            .play("Ana", "dolphin", query, &[], &NoQuestions, &launcher)
+            .play("Ana", "dolphin", query, &[], &nobody, &launcher)
             .await
             .unwrap();
         assert_eq!(r.exit_code, 0);
         assert_eq!(r.uploaded.game, "01-gz2e-gczelda2", "{query}");
-        assert_eq!(launcher.0.lock().unwrap()[2], FLATPAK_ID);
+        assert_eq!(
+            games_of(&r.uploaded_streams),
+            [("01-gz2e-gczelda2", StreamAction::Nothing)]
+        );
+        assert_eq!(launcher.argv.lock().unwrap()[2], FLATPAK_ID);
     }
-    // No save yet, or several: a clear refusal before anything starts.
-    let usage = |r: Result<lemusync_api::PlayReport, lemusync_engine::EngineError>| match r {
-        Err(lemusync_engine::EngineError::Usage(d)) => d,
-        other => panic!("{other:?}"),
-    };
-    let launcher = Recorder::default();
+
+    // No save yet: Melee launches, and the file it writes becomes the game's stream.
+    let melee = pc.card().join("01-GALE-melee.gci");
+    let launcher = Writer::writing(&[(melee, b"melee: first save")], &remote);
+    let r = pc
+        .engine
+        .play("Ana", "dolphin", "01-gale", &[], &nobody, &launcher)
+        .await
+        .unwrap();
+    assert!(launcher.launched());
+    assert_eq!(*launcher.locks_at_launch.lock().unwrap(), Some(0));
+    assert_eq!(r.pulled_streams, vec![]);
     assert_eq!(
-        usage(
-            pc.engine
-                .play("Ana", "dolphin", "01-gale", &[], &NoQuestions, &launcher)
-                .await
-        ),
-        "play_no_save:dolphin/01-gale"
+        games_of(&r.uploaded_streams),
+        [("01-gale-melee", StreamAction::Upload)]
     );
+    assert_eq!(
+        r.uploaded, r.uploaded_streams[0],
+        "one stream: its own report"
+    );
+    assert_eq!(
+        r.pulled.game, "01-gale",
+        "none: a summary named after the game"
+    );
+    let status = pc.engine.status().await.unwrap();
+    assert!(status.streams.iter().any(|s| s.game == "01-gale-melee"));
+
+    // Two saves: both pulled and leased, one launch; a file new during play is uploaded too;
+    // another game's file changed meanwhile is left to the next sync.
     std::fs::write(pc.card().join("01-GZ2E-gczelda.gci"), b"second file").unwrap();
     pc.sync().await;
-    assert_eq!(
-        usage(
-            pc.engine
-                .play("Ana", "dolphin", "01-gz2e", &[], &NoQuestions, &launcher)
-                .await
-        ),
-        "play_many_saves:01-gz2e-gczelda, 01-gz2e-gczelda2"
+    let card = pc.card();
+    let launcher = Writer::writing(
+        &[
+            (card.join("01-GZ2E-gczelda.gci"), b"second file, played"),
+            (card.join("01-GZ2E-gczelda2.gci"), b"first file, played"),
+            (card.join("01-GZ2E-gczelda3.gci"), b"made while playing"),
+            (card.join(SONIC), b"not this game"),
+        ],
+        &remote,
     );
-    assert!(launcher.0.lock().unwrap().is_empty(), "nothing launched");
-    // A save stream key still names that one save.
+    let r = pc
+        .engine
+        .play("Ana", "dolphin", "01-gz2e", &[], &nobody, &launcher)
+        .await
+        .unwrap();
+    assert_eq!(
+        *launcher.locks_at_launch.lock().unwrap(),
+        Some(2),
+        "every lease taken before launch"
+    );
+    assert_eq!(
+        games_of(&r.pulled_streams),
+        [
+            ("01-gz2e-gczelda", StreamAction::Nothing),
+            ("01-gz2e-gczelda2", StreamAction::Nothing),
+        ]
+    );
+    assert_eq!(
+        games_of(&r.uploaded_streams),
+        [
+            ("01-gz2e-gczelda", StreamAction::Upload),
+            ("01-gz2e-gczelda2", StreamAction::Upload),
+            ("01-gz2e-gczelda3", StreamAction::Upload),
+        ]
+    );
+    assert_eq!(r.uploaded.game, "01-gz2e");
+    assert_eq!(r.uploaded.files, 3, "the summary adds the streams up");
+    assert_eq!(r.lease, lemusync_api::PlayLease::Held);
+    assert_eq!(lock_files(&remote), 0, "every lease released");
+    let again = pc.sync().await;
+    assert_eq!(
+        actions(&again)
+            .into_iter()
+            .filter(|(_, a)| *a != StreamAction::Nothing)
+            .collect::<Vec<_>>(),
+        [("8p-gsae-sonicadv".to_owned(), StreamAction::Upload)]
+    );
+
+    // A launch error releases every lease.
+    let failing = Writer {
+        fail: true,
+        ..Writer::default()
+    };
+    let e = pc
+        .engine
+        .play("Ana", "dolphin", "01-gz2e", &[], &nobody, &failing)
+        .await;
+    assert!(
+        matches!(e, Err(lemusync_engine::EngineError::Io(_))),
+        "{e:?}"
+    );
+    assert_eq!(lock_files(&remote), 0);
+
+    // A save stream key still plays just that save.
+    let launcher = Writer::writing(
+        &[(card.join("01-GZ2E-gczelda.gci"), b"only this one")],
+        &remote,
+    );
+    let r = pc
+        .engine
+        .play("Ana", "dolphin", "01-GZ2E-gczelda", &[], &nobody, &launcher)
+        .await
+        .unwrap();
+    assert_eq!(*launcher.locks_at_launch.lock().unwrap(), Some(1));
+    assert_eq!(
+        games_of(&r.uploaded_streams),
+        [("01-gz2e-gczelda", StreamAction::Upload)]
+    );
+}
+
+#[tokio::test]
+async fn a_held_lease_on_one_of_two_saves_asks_once_and_a_refusal_keeps_no_lease_d59() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = root.path().join("remote");
+    let mut a = dolphin_player(&root.path().join("a"), &remote).await;
+    std::fs::write(a.card().join("01-GZ2E-gczelda.gci"), b"second file").unwrap();
+    a.sync().await;
+    let mut b = Pc::new(&root.path().join("b"), false);
+    std::fs::create_dir_all(b.app.join("config/dolphin-emu")).unwrap();
+    let roms = root.path().join("b/ROMS");
+    rvz(&roms.join("tp.rvz"), b"GZ2E01", TP);
+    b.list_games(&roms);
+    b.engine.backend_add_fs(&remote).unwrap();
+    b.engine
+        .join(JoinSecret::Passphrase("pass phrase".into()))
+        .await
+        .unwrap();
+    b.engine
+        .accounts_map("Ana", "dolphin", "main", MapChoice::Ask)
+        .await
+        .unwrap();
+    b.sync().await;
+    let short = std::time::Duration::from_millis(20);
+    b.engine.set_play_timings(short, short, short);
+
+    // A holds the lease of one of the two saves.
+    let (stream, player) = a
+        .engine
+        .stream_for("Ana", "dolphin", "01-gz2e-gczelda")
+        .await
+        .unwrap();
+    let (got, _) = a.engine.lease_acquire(stream, player, false).await.unwrap();
+    assert!(matches!(got, lemusync_engine::Acquire::Ours(_)));
+    let a_lock = remote
+        .join("lemusync/locks")
+        .join(stream.to_string())
+        .join(a.engine.device_id().to_string().to_lowercase());
+    assert!(a_lock.exists());
+
+    // Refused: nothing launches and B keeps no lease.
+    let refuse = Answer::new(None);
+    let launcher = Writer::writing(&[], &remote);
+    let e = b
+        .engine
+        .play("Ana", "dolphin", "01-gz2e", &[], &refuse, &launcher)
+        .await;
+    assert!(
+        matches!(e, Err(lemusync_engine::EngineError::LeaseHeld(_))),
+        "{e:?}"
+    );
+    assert_eq!(refuse.asked(), 1);
+    assert!(!launcher.launched());
+    assert_eq!(lock_files(&remote), 1, "only A's lease");
+
+    // Play anyway: asked once, B holds the free one while it plays, then releases it.
+    let anyway = Answer::new(Some(lemusync_engine::LeaseChoice::PlayAnyway));
+    let launcher = Writer::writing(&[], &remote);
+    let r = b
+        .engine
+        .play("Ana", "dolphin", "01-gz2e", &[], &anyway, &launcher)
+        .await
+        .unwrap();
+    assert_eq!(anyway.asked(), 1);
+    assert_eq!(r.lease, lemusync_api::PlayLease::PlayedAnyway);
+    assert_eq!(
+        r.warnings
+            .iter()
+            .filter(|w| w.code == lemusync_api::WarningCode::PlayedWithoutLease)
+            .map(|w| w.detail.as_str())
+            .collect::<Vec<_>>(),
+        ["01-gz2e-gczelda"],
+        "one warning per save played without its lease"
+    );
+    assert_eq!(*launcher.locks_at_launch.lock().unwrap(), Some(2));
+    assert_eq!(lock_files(&remote), 1, "only A's lease");
+
+    // Wait: once A releases, B takes both.
+    let wait = Answer {
+        unlock: Some(a_lock),
+        ..Answer::new(Some(lemusync_engine::LeaseChoice::Wait))
+    };
+    let launcher = Writer::writing(&[], &remote);
+    let r = b
+        .engine
+        .play("Ana", "dolphin", "01-gz2e", &[], &wait, &launcher)
+        .await
+        .unwrap();
+    assert_eq!(wait.asked(), 1);
+    assert_eq!(r.lease, lemusync_api::PlayLease::Held);
+    assert_eq!(*launcher.locks_at_launch.lock().unwrap(), Some(2));
+    assert_eq!(lock_files(&remote), 0);
+}
+
+#[tokio::test]
+async fn one_failed_upload_keeps_the_report_and_the_other_save_d59() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = root.path().join("remote");
+    let mut pc = dolphin_player(&root.path().join("pc"), &remote).await;
+    std::fs::write(pc.card().join("01-GZ2E-gczelda.gci"), b"second file").unwrap();
+    pc.sync().await;
+    let card = pc.card();
+    let launcher = Writer::writing(
+        &[
+            (card.join("01-GZ2E-gczelda.gci"), b"second file, played"),
+            (card.join("01-GZ2E-gczelda2.gci"), b"first file, played"),
+        ],
+        &remote,
+    );
+    // The first upload after exit (streams go in order: gczelda first) fails once.
+    pc.engine.arm_failpoint("upload.before_manifest");
     let r = pc
         .engine
         .play(
             "Ana",
             "dolphin",
-            "01-GZ2E-gczelda",
+            "01-gz2e",
             &[],
-            &NoQuestions,
+            &Answer::new(None),
             &launcher,
         )
         .await
         .unwrap();
-    assert_eq!(r.uploaded.game, "01-gz2e-gczelda");
+    let done: Vec<_> = r
+        .uploaded_streams
+        .iter()
+        .map(|s| (s.game.as_str(), s.action, s.done))
+        .collect();
+    assert_eq!(
+        done,
+        [
+            ("01-gz2e-gczelda", StreamAction::Nothing, false),
+            ("01-gz2e-gczelda2", StreamAction::Upload, true),
+        ]
+    );
+    assert!(!r.uploaded.done, "the summary shows one isn't done");
+    let failed: Vec<_> = r
+        .warnings
+        .iter()
+        .filter(|w| w.code == lemusync_api::WarningCode::UploadFailed)
+        .map(|w| w.detail.as_str())
+        .collect();
+    assert_eq!(failed, ["01-gz2e-gczelda: injected"]);
+    assert_eq!(lock_files(&remote), 0, "every lease released");
+    // The failed save kept its files and base: the next sync uploads it.
+    let again = pc.sync().await;
+    assert!(
+        actions(&again).contains(&("01-gz2e-gczelda".to_owned(), StreamAction::Upload)),
+        "{:?}",
+        actions(&again)
+    );
+}
 
-    // history, restore and resolve map a disc key with the same rule.
+#[tokio::test]
+async fn history_and_restore_still_need_one_save_of_the_game() {
+    let root = tempfile::tempdir().unwrap();
+    let mut pc = dolphin_player(root.path(), &root.path().join("remote")).await;
+    std::fs::write(pc.card().join("01-GZ2E-gczelda.gci"), b"second file").unwrap();
+    pc.sync().await;
     let err = |r: Result<lemusync_api::HistoryReport, lemusync_engine::EngineError>| match r {
         Err(lemusync_engine::EngineError::Usage(d)) => d,
         other => panic!("{other:?}"),

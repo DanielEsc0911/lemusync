@@ -30,13 +30,13 @@ pub struct LibraryEntry {
     pub streams: Vec<PlayerStream>,
 }
 
-/// One stream in the recent-games list.
+/// One game of one player in the recent-games list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecentItem {
     pub emulator: String,
     /// The catalog key, or the stream's game id when the catalog does not know the game.
     pub key: String,
-    /// The stream's own game id.
+    /// The game id of the newest stream (the only one, but for a Dolphin game with several saves).
     pub game: String,
     /// The catalog name, else the stream's own name; `None` when neither is known.
     pub name: Option<String>,
@@ -138,9 +138,10 @@ pub fn library(status: &StatusReport, games: &GamesReport) -> Vec<LibraryEntry> 
     entries
 }
 
-/// The recent-games list: one item per synced stream (also those this device cannot launch,
+/// The recent-games list: one item per player and game (also those this device cannot launch,
 /// flagged, so the tray can say why), newest first, items without a time last, then by name
-/// and player; at most [`RECENT_MAX`], cut after sorting.
+/// and player; at most [`RECENT_MAX`], cut after sorting. A game with several save streams
+/// (Dolphin, D59) is one item, timed and named by its newest stream: playing it plays them all.
 #[must_use]
 pub fn recent(status: &StatusReport, games: &GamesReport) -> Vec<RecentItem> {
     let mut items: Vec<RecentItem> = status
@@ -167,6 +168,8 @@ pub fn recent(status: &StatusReport, games: &GamesReport) -> Vec<RecentItem> {
             .then_with(|| shown(a).cmp(&shown(b)))
             .then_with(|| a.player.cmp(&b.player))
     });
+    let mut seen = std::collections::HashSet::new();
+    items.retain(|i| seen.insert((i.player.clone(), i.emulator.clone(), i.key.clone())));
     items.truncate(RECENT_MAX);
     items
 }
@@ -316,8 +319,9 @@ mod tests {
             "no dash after the prefix: not that game"
         );
         let r = recent(&st, &g);
+        assert_eq!(r.len(), 2, "one item for the disc's two saves");
         assert_eq!(r[0].key, "01-gz2e");
-        assert_eq!(r[0].game, "01-GZ2E-gczelda2");
+        assert_eq!(r[0].game, "01-GZ2E-gczelda2", "its newest save");
         assert_eq!(r[0].name.as_deref(), Some("Game 01-gz2e"));
         assert!(r[0].launchable);
         assert!(!r[1].launchable, "01-gz2ex-other is not the disc's");
@@ -332,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn recent_has_one_item_per_stream_ordered_across_games() {
+    fn recent_has_one_item_per_player_and_game_ordered_across_games() {
         let st = status(
             &["Ana"],
             vec![

@@ -5,7 +5,7 @@ mod common;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,14 +19,48 @@ use lemusync_store::{Fault, Faults};
 
 const GAME: &str = "101c9400";
 
-/// Writes `content` (if any) into the save after `ms`, then exits 0. Records the save it saw.
+/// Writes `content` (if any) into the save after `ms` and after its `until` holds, then exits
+/// 0. Records the save it saw and sets `launched` at spawn.
 struct FakeLauncher {
     save: PathBuf,
     content: Option<Vec<u8>>,
     ms: u64,
     fail: bool,
+    until: Until,
+    launched: Arc<AtomicBool>,
     seen: Arc<Mutex<Option<Vec<u8>>>>,
     argv: Arc<Mutex<Vec<OsString>>>,
+}
+
+/// What a fake emulator waits for before it writes and exits: ordering by events, not sleeps.
+#[derive(Clone, Default)]
+enum Until {
+    #[default]
+    Nothing,
+    /// Another launcher has started.
+    Launched(Arc<AtomicBool>),
+    /// The remote holds at least this many versions.
+    Versions(PathBuf, usize),
+}
+
+impl Until {
+    fn wait(&self) -> std::io::Result<()> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let done = match self {
+                Until::Nothing => true,
+                Until::Launched(flag) => flag.load(Ordering::SeqCst),
+                Until::Versions(remote, n) => versions(remote) >= *n,
+            };
+            if done {
+                return Ok(());
+            }
+            if std::time::Instant::now() > deadline {
+                return Err(std::io::Error::other("fake emulator waited too long"));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 impl FakeLauncher {
@@ -36,6 +70,8 @@ impl FakeLauncher {
             content: content.map(<[u8]>::to_vec),
             ms,
             fail: false,
+            until: Until::Nothing,
+            launched: Arc::default(),
             seen: Arc::default(),
             argv: Arc::default(),
         }
@@ -46,6 +82,7 @@ struct FakeChild {
     save: PathBuf,
     content: Option<Vec<u8>>,
     ms: u64,
+    until: Until,
 }
 
 impl Launcher for FakeLauncher {
@@ -55,10 +92,12 @@ impl Launcher for FakeLauncher {
         }
         *self.argv.lock().unwrap() = argv.to_vec();
         *self.seen.lock().unwrap() = std::fs::read(&self.save).ok();
+        self.launched.store(true, Ordering::SeqCst);
         Ok(Box::new(FakeChild {
             save: self.save.clone(),
             content: self.content.clone(),
             ms: self.ms,
+            until: self.until.clone(),
         }))
     }
 }
@@ -66,6 +105,7 @@ impl Launcher for FakeLauncher {
 impl Child for FakeChild {
     fn wait(&mut self) -> std::io::Result<i32> {
         std::thread::sleep(Duration::from_millis(self.ms));
+        self.until.wait()?;
         if let Some(c) = &self.content {
             std::fs::write(&self.save, c)?;
         }
@@ -73,11 +113,13 @@ impl Child for FakeChild {
     }
 }
 
-/// Answers `choice` to a held lease; deletes `unlock` first (the holder releasing).
+/// Answers `choice` to a held lease; deletes `unlock` first (the holder releasing). Sets
+/// `on_ask` when asked.
 struct Prompt {
     choice: LeaseChoice,
     unlock: Option<PathBuf>,
     asked: AtomicU32,
+    on_ask: Arc<AtomicBool>,
 }
 
 impl Prompt {
@@ -86,6 +128,7 @@ impl Prompt {
             choice,
             unlock: None,
             asked: AtomicU32::new(0),
+            on_ask: Arc::default(),
         }
     }
 }
@@ -93,6 +136,7 @@ impl Prompt {
 impl PlayPrompt for Prompt {
     fn lease_held(&self, _by: &str, _ago: u64, _stale: bool) -> Result<LeaseChoice, EngineError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        self.on_ask.store(true, Ordering::SeqCst);
         if let Some(p) = &self.unlock {
             let _ = std::fs::remove_file(p);
         }
@@ -189,6 +233,8 @@ async fn a_handoff_starts_b_from_a_s_version_sc2() {
             .await
             .unwrap();
     assert_eq!(r.uploaded.action, StreamAction::Upload);
+    assert_eq!(r.pulled_streams, vec![r.pulled.clone()], "Cemu: one stream");
+    assert_eq!(r.uploaded_streams, vec![r.uploaded.clone()]);
     assert_eq!(r.lease, PlayLease::Held);
     assert_eq!(
         *la.argv.lock().unwrap(),
@@ -253,15 +299,88 @@ async fn a_held_lease_waits_until_the_holder_releases() {
     assert_eq!(lock_files(&t.remote), 0);
 }
 
+/// Waits (on the tokio clock) until `flag` is set; fails the test after 30 s.
+async fn until_set(flag: &AtomicBool) {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while !flag.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("event within 30 s");
+}
+
+#[tokio::test]
+async fn after_a_wait_b_launches_on_the_save_a_uploaded_meanwhile() {
+    let t = two().await;
+    let (mut a, mut b) = (t.a, t.b);
+    let p = Prompt::new(LeaseChoice::Wait);
+    // A plays first and exits only once B was asked (B pulled before A's upload); B waits
+    // until A releases, then must pull A's new save before it launches.
+    let mut la = FakeLauncher::new(&a, Some(b"played on A"), 0);
+    la.until = Until::Launched(p.on_ask.clone());
+    let lb = FakeLauncher::new(&b, Some(b"played on B, after the wait"), 10);
+    let a_started = la.launched.clone();
+    let (ra, rb) = tokio::join!(a.engine.play("P", "cemu", GAME, &[], &p, &la), async {
+        until_set(&a_started).await;
+        b.engine.play("P", "cemu", GAME, &[], &p, &lb).await
+    });
+    let (ra, rb) = (ra.unwrap(), rb.unwrap());
+    assert_eq!(ra.uploaded.action, StreamAction::Upload);
+    assert!(p.asked.load(Ordering::SeqCst) >= 1, "B waited");
+    assert_eq!(rb.lease, PlayLease::Held);
+    assert_eq!(rb.pulled.action, StreamAction::FastForward, "pulled again");
+    assert_eq!(
+        lb.seen.lock().unwrap().as_deref(),
+        Some(&b"played on A"[..]),
+        "B launched on A's new save"
+    );
+    assert_eq!(rb.uploaded.action, StreamAction::Upload, "no conflict");
+    assert_eq!(a.engine.conflicts().await.unwrap().0, vec![]);
+    assert_eq!(lock_files(&t.remote), 0);
+}
+
+#[tokio::test]
+async fn a_play_dropped_mid_game_releases_its_lease() {
+    let mut t = two().await;
+    // The fake emulator runs until the test lets it go.
+    let quit = Arc::new(AtomicBool::new(false));
+    let mut la = FakeLauncher::new(&t.a, None, 0);
+    la.until = Until::Launched(quit.clone());
+    let p = Prompt::new(LeaseChoice::Wait);
+    let launched = la.launched.clone();
+    {
+        let play = t.a.engine.play("P", "cemu", GAME, &[], &p, &la);
+        tokio::select! {
+            r = play => panic!("play ended early: {r:?}"),
+            () = until_set(&launched) => {}
+        }
+        // `play` is dropped here, mid-session.
+    }
+    assert_eq!(lock_files(&t.remote), 1, "held while the game runs");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while lock_files(&t.remote) != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the dropped play's lease is released");
+    quit.store(true, Ordering::SeqCst);
+}
+
 #[tokio::test]
 async fn playing_anyway_on_both_ends_ends_as_a_conflict_with_both_versions_sc3() {
     let t = two().await;
     let (mut a, mut b) = (t.a, t.b);
     let before = versions(&t.remote);
     let p = Prompt::new(LeaseChoice::PlayAnyway);
-    let la = FakeLauncher::new(&a, Some(b"A's run"), 300);
-    // B exits later, so its upload sees A's version and reports the divergence.
-    let lb = FakeLauncher::new(&b, Some(b"B's run"), 800);
+    // Ordered by events, not run times (a slow runner once let B upload first): A exits only
+    // once B has launched (so B pulled before A's upload), and B exits only once A's upload is
+    // on the remote, so B's upload sees it and reports the divergence.
+    let mut la = FakeLauncher::new(&a, Some(b"A's run"), 0);
+    let mut lb = FakeLauncher::new(&b, Some(b"B's run"), 0);
+    la.until = Until::Launched(lb.launched.clone());
+    lb.until = Until::Versions(t.remote.clone(), before + 1);
     let (ra, rb) = tokio::join!(
         a.engine.play("P", "cemu", GAME, &[], &p, &la),
         b.engine.play("P", "cemu", GAME, &[], &p, &lb),
