@@ -20,6 +20,7 @@ Each phase ends with a demo of its exit criteria on real devices. Scenario IDs (
 - **Goal:** always-on desktop sync with native presence. Plan: [phase-2-daemon](plans/phase-2-daemon.md), Linux first ([D36](../decisions.md#d36-phase-2-builds-the-daemon-on-linux-first-2026-10-28)).
 - **Deliverables:** `lemusyncd` + `ipc`; service install on all three OSes; tray/menu bar; actionable notifications (Fluent en/es); launcher and watch modes with process detection; sleep inhibition and resume handling; `doctor`.
 - **Exit (M2):** 72-hour soak on Windows, macOS and Linux with sleep/resume cycles. No missed or late sync beyond the budgets. Tray states verified. The Linux soak comes first; Windows and macOS follow Phase 3's first usable UI ([D40](../decisions.md#d40-the-desktop-ui-comes-before-the-windows-and-macos-daemon-2026-11-01)).
+- **Linux soak closed on 2026-11-29** with a 48.8 h run (about 16 sleep/resume cycles) and about 90 h in total instead of one 72 h run ([D50](../decisions.md#d50-the-linux-m2-soak-accepts-a-488-h-run-plus-about-90-h-in-total-2026-11-29)). Windows and macOS remain.
 
 ## Phase 3: Flutter app (desktop)
 - **Goal:** the beautiful, parity-locked UI.
