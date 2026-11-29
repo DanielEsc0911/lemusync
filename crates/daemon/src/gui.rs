@@ -3,9 +3,12 @@
 //!
 //! The lookup is pure over (the daemon's own folder, `PATH`, an exists check) so it is
 //! tested without touching the file system. The spawn is argv only, never a shell (B2).
+//! Under systemd the GUI gets its own transient scope (`systemd-run --user --scope`).
 
+use std::cell::Cell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// The Linux GUI executable's name (release §Install layout).
 pub const GUI_NAME: &str = "lemusync-gui";
@@ -56,6 +59,37 @@ pub fn library_argv(gui: &Path) -> [&OsStr; 2] {
     [gui.as_os_str(), OsStr::new(LIBRARY_LINK)]
 }
 
+/// Where `systemd-run` may be, in order. Absolute paths only, never `PATH` (B2).
+pub const SYSTEMD_RUN: [&str; 2] = ["/usr/bin/systemd-run", "/bin/systemd-run"];
+
+/// True when the daemon runs as a systemd unit: systemd sets `INVOCATION_ID` for every unit.
+#[must_use]
+pub fn under_systemd(var: impl Fn(&str) -> Option<String>) -> bool {
+    var("INVOCATION_ID").is_some_and(|v| !v.is_empty())
+}
+
+/// The first `systemd-run` of [`SYSTEMD_RUN`] that exists.
+#[must_use]
+pub fn find_systemd_run(exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    SYSTEMD_RUN.iter().map(PathBuf::from).find(|p| exists(p))
+}
+
+/// The argv that starts the GUI in its own transient scope, out of the daemon's cgroup, so
+/// `systemctl --user stop/restart lemusyncd` doesn't kill the window.
+#[must_use]
+pub fn scoped_argv<'a>(systemd_run: &'a Path, gui: &'a Path) -> Vec<&'a OsStr> {
+    let mut argv: Vec<&OsStr> = [systemd_run.as_os_str()]
+        .into_iter()
+        .chain(
+            ["--user", "--scope", "--collect", "--quiet", "--"]
+                .into_iter()
+                .map(OsStr::new),
+        )
+        .collect();
+    argv.extend(library_argv(gui));
+    argv
+}
+
 /// The GUI this daemon would start, if it can show one now. Linux only: the other desktops
 /// have no tray yet (Phase 2 Task 11), so there is nothing to click.
 #[must_use]
@@ -72,26 +106,107 @@ pub fn locate() -> Option<PathBuf> {
     )
 }
 
-/// Starts the GUI on the library: no shell, null stdio, its own process group (so a signal
-/// to the daemon's group doesn't reach it). A detached thread reaps it, so no zombie stays.
+/// How long the tray trusts the last [`locate`] when it rebuilds the menu.
+pub const PRESENCE_TTL: Duration = Duration::from_secs(30);
+
+/// The last "is the GUI there" answer and when it was found, so a status rebuild doesn't
+/// walk the file system each time. A click re-checks for real ([`PresenceCache::set`]).
+#[derive(Debug, Default)]
+pub struct PresenceCache(Cell<Option<(Instant, bool)>>);
+
+impl PresenceCache {
+    /// The cached answer while it is younger than [`PRESENCE_TTL`], else `check()`'s.
+    pub fn get(&self, now: Instant, check: impl FnOnce() -> bool) -> bool {
+        match self.0.get() {
+            Some((at, found)) if now.saturating_duration_since(at) < PRESENCE_TTL => found,
+            _ => {
+                let found = check();
+                self.set(now, found);
+                found
+            }
+        }
+    }
+
+    /// Records a fresh answer (the click path's own lookup).
+    pub fn set(&self, now: Instant, found: bool) {
+        self.0.set(Some((now, found)));
+    }
+}
+
+/// Starts the GUI on the library: no shell, null stdio, its own process group. Under systemd
+/// it runs through `systemd-run --user --scope` so it leaves the daemon's cgroup (a stop or
+/// restart of the unit would kill it otherwise); if `systemd-run` is missing, can't be
+/// spawned or exits with a failure within [`SCOPE_GRACE`], the GUI is started directly. A
+/// detached thread reaps the child, so no zombie stays.
 ///
 /// # Errors
-/// The spawn's error (missing file, no permission).
+/// The GUI isn't an executable file, or the direct spawn's error.
 pub fn open_library(gui: &Path) -> std::io::Result<()> {
+    // Checked up front: a scoped launch would only report it from inside `systemd-run`.
+    runnable(gui)?;
+    let scoped = under_systemd(|k| std::env::var(k).ok())
+        .then(|| find_systemd_run(Path::is_file))
+        .flatten();
+    if let Some(sr) = scoped {
+        match spawn(&scoped_argv(&sr, gui)) {
+            Ok(child) => {
+                let gui = gui.to_owned();
+                return reap(child, move |failed_fast| {
+                    if failed_fast {
+                        tracing::warn!("systemd-run failed; starting the app directly");
+                        if let Ok(c) = spawn(&library_argv(&gui)) {
+                            let _ = reap(c, |_| {});
+                        }
+                    }
+                });
+            }
+            Err(e) => tracing::warn!("systemd-run did not start ({e}); starting the app directly"),
+        }
+    }
+    let child = spawn(&library_argv(gui))?;
+    reap(child, |_| {})
+}
+
+/// A scoped launch that exits with a failure this soon is taken as `systemd-run` failing
+/// (no user bus, no manager) and the GUI is started directly.
+pub const SCOPE_GRACE: Duration = Duration::from_secs(2);
+
+fn runnable(gui: &Path) -> std::io::Result<()> {
+    let meta = std::fs::metadata(gui)?;
+    if !meta.is_file() {
+        return Err(std::io::ErrorKind::NotFound.into());
+    }
+    #[cfg(unix)]
+    if std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o111 == 0 {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(())
+}
+
+fn spawn(argv: &[&OsStr]) -> std::io::Result<std::process::Child> {
     use std::process::{Command, Stdio};
-    let [program, link] = library_argv(gui);
+    let (program, rest) = argv.split_first().ok_or(std::io::ErrorKind::InvalidInput)?;
     let mut cmd = Command::new(program);
-    cmd.arg(link)
+    cmd.args(rest)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-    let mut child = cmd.spawn()?;
+    cmd.spawn()
+}
+
+/// Waits on `child` in a detached thread; `then(failed_fast)` runs after it exits.
+fn reap(
+    mut child: std::process::Child,
+    then: impl FnOnce(bool) + Send + 'static,
+) -> std::io::Result<()> {
+    let started = Instant::now();
     std::thread::Builder::new()
         .name("gui-reaper".into())
         .spawn(move || {
-            let _ = child.wait();
+            let failed = child.wait().map_or(true, |s| !s.success());
+            then(failed && started.elapsed() < SCOPE_GRACE);
         })?;
     Ok(())
 }
@@ -195,6 +310,61 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(std::fs::read_to_string(&out).unwrap(), LIBRARY_LINK);
+    }
+
+    #[test]
+    fn under_systemd_the_gui_gets_its_own_scope() {
+        let sr = Path::new("/usr/bin/systemd-run");
+        let gui = Path::new("/home/u/.cargo/bin/lemusync-gui");
+        assert_eq!(
+            scoped_argv(sr, gui),
+            [
+                "/usr/bin/systemd-run",
+                "--user",
+                "--scope",
+                "--collect",
+                "--quiet",
+                "--",
+                "/home/u/.cargo/bin/lemusync-gui",
+                "lemusync://games",
+            ]
+            .map(OsStr::new)
+        );
+    }
+
+    #[test]
+    fn systemd_run_is_found_only_at_absolute_paths() {
+        assert_eq!(
+            find_systemd_run(|p| p == Path::new("/bin/systemd-run")),
+            Some(PathBuf::from("/bin/systemd-run"))
+        );
+        assert_eq!(
+            find_systemd_run(|_| true),
+            Some(PathBuf::from("/usr/bin/systemd-run"))
+        );
+        assert_eq!(find_systemd_run(|_| false), None);
+        assert!(SYSTEMD_RUN.iter().all(|p| Path::new(p).is_absolute()));
+    }
+
+    #[test]
+    fn invocation_id_means_systemd() {
+        assert!(under_systemd(|_| Some("abc".into())));
+        assert!(!under_systemd(|_| Some(String::new())));
+        assert!(!under_systemd(|_| None));
+    }
+
+    #[test]
+    fn presence_is_cached_for_the_ttl() {
+        let cache = PresenceCache::default();
+        let t0 = Instant::now();
+        assert!(cache.get(t0, || true));
+        // Within the TTL the old answer stands without a lookup.
+        assert!(cache.get(t0 + Duration::from_secs(29), || panic!("looked up")));
+        // After it, a fresh lookup.
+        assert!(!cache.get(t0 + PRESENCE_TTL, || false));
+        // A click's own lookup replaces the answer at once.
+        cache.set(t0 + PRESENCE_TTL, true);
+        assert!(cache.get(t0 + PRESENCE_TTL, || panic!("looked up")));
     }
 
     #[test]

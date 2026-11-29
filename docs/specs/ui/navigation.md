@@ -66,7 +66,7 @@ As built (Linux desktop, [D53](../../decisions.md#d53-the-trays-open-library-sta
 | anything else (other host, a path, a query or fragment, over 256 characters, not a URI) | Home |
 
 - The first launch takes the link as its first argument (passed to Dart as an entrypoint argument) and opens on that destination.
-- A later launch raises the running window **and** switches it to the link's destination. The runner sets `G_APPLICATION_HANDLES_COMMAND_LINE`, so a second process forwards its arguments over D-Bus to the primary's `command_line` handler and exits; the primary presents its window and sends the first argument to Dart on the `lemusync/link` `MethodChannel` (method `open`, a string). A launch without arguments only raises the window.
+- A later launch raises the running window **and** switches it to the link's destination. The runner sets `G_APPLICATION_HANDLES_COMMAND_LINE`, so a second process forwards its arguments over D-Bus to the primary's `command_line` handler and exits; the primary presents its window and sends the first argument to Dart on the `lemusync/link` `MethodChannel` (method `open`, a string). A launch without arguments only raises the window. A link that arrives before Dart listens on the channel (the window is still starting) is dropped: that second launch only raises the window.
 - The mapping is one pure function, `destinationForLink` in `app/lib/app/deep_link.dart`; the runner forwards the raw argument and never interprets it.
 
 ## Desktop extras

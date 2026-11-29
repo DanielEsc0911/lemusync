@@ -428,15 +428,41 @@ struct Presence {
     recent: Vec<RecentItem>,
     /// Foreign-lease notices that offer "Wait": the stream and the game's label.
     waitable: HashMap<NoticeId, (Stream, String)>,
+    /// Whether "Open library" has an app to start, re-checked at most every 30 s.
+    gui: crate::gui::PresenceCache,
 }
 
 impl Presence {
+    fn new(
+        tray: Box<dyn Tray>,
+        notifier: Box<dyn Notifier>,
+        power: Box<dyn Power>,
+        i18n: I18n,
+        status: Status,
+    ) -> Self {
+        Self {
+            tray,
+            notifier,
+            power,
+            i18n,
+            status,
+            session: None,
+            coalesce: Coalescer::default(),
+            idle: None,
+            recent: Vec::new(),
+            waitable: HashMap::new(),
+            gui: crate::gui::PresenceCache::default(),
+        }
+    }
+
     fn show(&self) {
         let session = self.session.as_ref().map(session_input);
         let mut input = status_input(&self.status);
         input.recent.clone_from(&self.recent);
-        // Checked on every rebuild: the app may have been installed or removed since.
-        input.open_library = crate::gui::locate().is_some();
+        // The app may have been installed or removed since: re-checked once the cache ages.
+        input.open_library = self
+            .gui
+            .get(std::time::Instant::now(), || crate::gui::locate().is_some());
         let view = tray_view(&input, session.as_ref(), &self.i18n);
         self.tray.show(&view);
     }
@@ -531,12 +557,24 @@ fn tray_click(
 /// "Open library": starts the desktop app on Games (D53). Found again at click time, since
 /// the menu may be stale; a failed spawn becomes a notice.
 fn open_library(presence: Option<&Presence>) {
+    open_library_with(presence, crate::gui::locate, crate::gui::open_library);
+}
+
+/// [`open_library`] over its lookup and spawn, so the click path is tested without either.
+/// It never sends an IPC request: the app is started, not asked.
+fn open_library_with(
+    presence: Option<&Presence>,
+    locate: impl FnOnce() -> Option<std::path::PathBuf>,
+    spawn: impl FnOnce(&std::path::Path) -> std::io::Result<()>,
+) {
     let Some(p) = presence else {
         return;
     };
-    let result = crate::gui::locate().map_or_else(
+    let gui = locate();
+    p.gui.set(std::time::Instant::now(), gui.is_some());
+    let result = gui.map_or_else(
         || Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
-        |gui| crate::gui::open_library(&gui),
+        |gui| spawn(&gui),
     );
     if let Err(e) = result {
         tracing::warn!("open library failed: {e}");
@@ -565,18 +603,7 @@ pub async fn run(
     let mut presence = desktop.map(|d| {
         tray_rx = Some(d.tray_actions);
         notice_rx = Some(d.notice_actions);
-        Presence {
-            tray: d.tray,
-            notifier: d.notifier,
-            power: d.power,
-            i18n,
-            status: handle.status(),
-            session: None,
-            coalesce: Coalescer::default(),
-            idle: None,
-            recent: Vec::new(),
-            waitable: HashMap::new(),
-        }
+        Presence::new(d.tray, d.notifier, d.power, i18n, handle.status())
     });
     let mut sleep_rx = presence.as_ref().map(|p| p.power.sleep_events());
     // Notices from background tasks (tray "Play", "Wait"), with the stream "Wait" would poll.
@@ -671,6 +698,7 @@ async fn recv_opt<T>(rx: Option<&mut mpsc::Receiver<T>>) -> Option<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::{FakeNotifier, FakePower, FakeTray};
     use lemusync_api::{ConflictInfo, LeaseInfo, StatusFacts};
     use lemusync_engine::RECENT_MAX;
 
@@ -1007,5 +1035,53 @@ mod tests {
             panic!("play failed")
         };
         assert!(reason.contains("Cemu"), "{reason}");
+    }
+
+    fn presence_with(tray: &FakeTray, notifier: &FakeNotifier) -> Presence {
+        Presence::new(
+            Box::new(tray.clone()),
+            Box::new(notifier.clone()),
+            Box::new(FakePower::default()),
+            I18n::new("en"),
+            Status::from_facts(&StatusFacts::default()),
+        )
+    }
+
+    #[test]
+    fn open_library_failures_become_a_notice_and_drop_the_item() {
+        // Not found: a notice, and the menu is rebuilt without the item.
+        let (tray, notifier) = (FakeTray::default(), FakeNotifier::default());
+        let p = presence_with(&tray, &notifier);
+        open_library_with(Some(&p), || None, |_| panic!("spawned"));
+        assert_eq!(notifier.sent.lock().unwrap().len(), 1);
+        let shown = tray.shown.lock().unwrap();
+        assert_eq!(shown.len(), 1);
+        assert!(!shown[0].open_library);
+        drop(shown);
+
+        // Found but the spawn fails: a notice with the OS's error.
+        let (tray, notifier) = (FakeTray::default(), FakeNotifier::default());
+        let p = presence_with(&tray, &notifier);
+        open_library_with(
+            Some(&p),
+            || Some("/x/lemusync-gui".into()),
+            |_| Err(std::io::ErrorKind::PermissionDenied.into()),
+        );
+        let sent = notifier.sent.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        assert!(
+            sent[0].body.contains("ermission denied"),
+            "{}",
+            sent[0].body
+        );
+
+        // A spawn that works says nothing and leaves the menu alone.
+        let (tray, notifier) = (FakeTray::default(), FakeNotifier::default());
+        let p = presence_with(&tray, &notifier);
+        open_library_with(Some(&p), || Some("/x/lemusync-gui".into()), |_| Ok(()));
+        assert!(notifier.sent.lock().unwrap().is_empty());
+        assert!(tray.shown.lock().unwrap().is_empty());
+        // The click is no IPC request.
+        assert_eq!(tray_request(&TrayAction::OpenLibrary, 0), None);
     }
 }
