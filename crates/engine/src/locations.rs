@@ -17,7 +17,14 @@ pub struct Locations {
 }
 
 /// Where `flatpak` lives on a Linux system (D56).
-pub const FLATPAK_PATHS: [&str; 3] = ["/usr/bin/flatpak", "/bin/flatpak", "/usr/local/bin/flatpak"];
+/// `is_file` follows symlinks and the exe bit isn't checked: a non-executable file fails at
+/// spawn with a clear error.
+pub const FLATPAK_PATHS: [&str; 4] = [
+    "/usr/bin/flatpak",
+    "/bin/flatpak",
+    "/usr/local/bin/flatpak",
+    "/run/current-system/sw/bin/flatpak", // NixOS
+];
 
 impl Locations {
     /// # Errors

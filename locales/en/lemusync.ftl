@@ -492,5 +492,5 @@ error-usage-play_no_save = { $detail } has no save file synced yet. Start it onc
 error-usage-play_many_saves = This game has several save files: { $detail }. Until one session covers them all, play one by its key, e.g. `lemusync play <save key>`.
 error-usage-game_no_save = { $detail } has no save file synced yet.
 error-usage-game_many_saves = This game has several save files: { $detail }. Name one by its key.
-error-usage-flatpak_not_found = Flatpak wasn't found in /usr/bin, /bin or /usr/local/bin. Set the emulator's program with `lemusync config set emulators.{ $detail }.exe <program>`.
+error-usage-flatpak_not_found = Flatpak wasn't found in /usr/bin, /bin, /usr/local/bin or /run/current-system/sw/bin. Set the emulator's program with `lemusync config set emulators.{ $detail }.exe <program>`.
 error-usage-flatpak_app_invalid = The Flatpak app id of { $detail } isn't one `flatpak run` accepts. Set the emulator's program with `lemusync config set emulators.{ $detail }.exe <program>`.

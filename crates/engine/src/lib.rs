@@ -123,8 +123,8 @@ pub struct Engine {
     play_timings: play::Timings,
     /// The last game catalog built (`Engine::catalog`), and what it is checked against.
     catalog_cache: std::sync::Mutex<Option<games::CatalogCache>>,
-    /// Bumped on every config write (`config_changed`): a cached catalog of an older one is stale.
-    config_generation: std::sync::atomic::AtomicU64,
+    /// Bumped on every `refresh_games` (config writes too): an older catalog or build is stale.
+    catalog_generation: std::sync::atomic::AtomicU64,
     /// Times the catalog was read from disk (a test hook).
     catalog_builds: std::sync::atomic::AtomicU64,
     /// Test-only request faults for every store opened (`set_store_faults`).
@@ -164,7 +164,7 @@ impl Engine {
             store_faults: None,
             play_timings: play::Timings::default(),
             catalog_cache: std::sync::Mutex::default(),
-            config_generation: std::sync::atomic::AtomicU64::default(),
+            catalog_generation: std::sync::atomic::AtomicU64::default(),
             catalog_builds: std::sync::atomic::AtomicU64::default(),
         };
         // A running emulator only postpones recovery (to `sync`/`restore`); the CLI still starts.

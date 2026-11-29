@@ -310,7 +310,8 @@ impl Engine {
         if streams.contains(&game) {
             return Ok(Ok(game));
         }
-        let catalog = self.catalog().unwrap_or_default();
+        // A wrong or empty catalog could hand the stream to another game: errors propagate.
+        let catalog = self.catalog_for(emulator, &game)?;
         let keys: Vec<&str> = catalog
             .iter()
             .filter(|g| g.emulator == emulator)

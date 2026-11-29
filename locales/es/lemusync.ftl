@@ -491,5 +491,5 @@ error-usage-play_no_save = { $detail } todavía no tiene ningún archivo de guar
 error-usage-play_many_saves = Este juego tiene varios archivos de guardado: { $detail }. Hasta que una sesión los cubra todos, juega uno por su clave, p. ej. `lemusync play <clave del guardado>`.
 error-usage-game_no_save = { $detail } todavía no tiene ningún archivo de guardado sincronizado.
 error-usage-game_many_saves = Este juego tiene varios archivos de guardado: { $detail }. Indica uno por su clave.
-error-usage-flatpak_not_found = No se encontró Flatpak en /usr/bin, /bin ni /usr/local/bin. Indica el programa del emulador con `lemusync config set emulators.{ $detail }.exe <programa>`.
+error-usage-flatpak_not_found = No se encontró Flatpak en /usr/bin, /bin, /usr/local/bin ni /run/current-system/sw/bin. Indica el programa del emulador con `lemusync config set emulators.{ $detail }.exe <programa>`.
 error-usage-flatpak_app_invalid = El id de la app Flatpak de { $detail } no es uno que acepte `flatpak run`. Indica el programa del emulador con `lemusync config set emulators.{ $detail }.exe <programa>`.

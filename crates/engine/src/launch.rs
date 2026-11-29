@@ -43,7 +43,7 @@ impl Engine {
             exe.iter().map(OsString::from).collect()
         };
         let game = game.to_ascii_lowercase();
-        let games = self.catalog()?;
+        let games = self.catalog_for(emulator, &game)?;
         let entry = games::catalog_entry(&games, emulator, &game);
         let key = entry.map_or(game.as_str(), |g| g.key.as_str());
         let path = entry.and_then(|g| g.path.clone()).ok_or_else(|| {
@@ -278,5 +278,23 @@ mod tests {
         e.config_changed();
         let argv = e.launch_argv("cemu", "1010aa00", "80000001").unwrap();
         assert_eq!(argv[2], other.as_os_str());
+    }
+
+    #[test]
+    fn a_game_added_inside_a_watched_folder_launches_without_waiting_for_the_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let mine = dir.path().join("mine");
+        // The game folder exists when the catalog is cached; its metadata comes later, so no
+        // watched folder changes its modification time.
+        std::fs::create_dir_all(mine.join("G")).unwrap();
+        let mut e = engine(dir.path(), &["/usr/bin/cemu"], &[]);
+        e.config.emulators.get_mut("cemu").unwrap().game_dirs = vec![mine.clone()];
+        e.config_changed();
+        assert!(e.game_name("cemu", "1010aa00").is_none());
+        let before = e.catalog_builds();
+        meta(&mine.join("G"), "000500001010AA00");
+        let argv = e.launch_argv("cemu", "1010aa00", "80000001").unwrap();
+        assert_eq!(argv[2], mine.join("G").as_os_str());
+        assert_eq!(e.catalog_builds(), before + 1, "one read again on the miss");
     }
 }

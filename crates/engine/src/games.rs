@@ -423,7 +423,7 @@ impl Engine {
     /// # Errors
     /// As [`Engine::games`].
     pub(crate) fn catalog(&self) -> Result<Arc<Vec<GameEntry>>, EngineError> {
-        let generation = self.config_generation.load(Ordering::Acquire);
+        let generation = self.catalog_generation.load(Ordering::Acquire);
         if let Some(c) = self
             .catalog_cache
             .lock()
@@ -436,18 +436,42 @@ impl Engine {
         self.build_catalog()
     }
 
-    /// Drops the cached catalog: the next lookup reads the disk again. Called on every config
-    /// write, `scan`, and after each sync; callers that know the games changed call it too.
-    pub fn refresh_games(&self) {
-        *self
-            .catalog_cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
+    /// The catalog to find `game` of `emulator` in: [`Engine::catalog`], read again once when
+    /// the game is missing or its path no longer exists. Only top folders' modification times
+    /// are watched, so a disc just added in a subfolder would otherwise wait for
+    /// [`CATALOG_MAX_AGE`].
+    ///
+    /// # Errors
+    /// As [`Engine::games`].
+    pub(crate) fn catalog_for(
+        &self,
+        emulator: &str,
+        game: &str,
+    ) -> Result<Arc<Vec<GameEntry>>, EngineError> {
+        let games = self.catalog()?;
+        let found = catalog_entry(&games, emulator, game)
+            .is_some_and(|g| g.path.as_deref().is_some_and(Path::exists));
+        if found {
+            return Ok(games);
+        }
+        self.refresh_games();
+        self.catalog()
     }
 
-    /// The config changed: bumps the generation the cached catalog is checked against.
+    /// Drops the cached catalog and bumps its generation: the next lookup reads the disk
+    /// again, and a build that started earlier isn't kept. Called on every config write,
+    /// `scan`, and after each sync; callers that know the games changed call it too.
+    pub fn refresh_games(&self) {
+        let mut cache = self
+            .catalog_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.catalog_generation.fetch_add(1, Ordering::AcqRel);
+        *cache = None;
+    }
+
+    /// The config changed: the cached catalog is dropped.
     pub(crate) fn config_changed(&self) {
-        self.config_generation.fetch_add(1, Ordering::AcqRel);
         self.refresh_games();
     }
 
@@ -458,7 +482,11 @@ impl Engine {
     }
 
     fn build_catalog(&self) -> Result<Arc<Vec<GameEntry>>, EngineError> {
-        let generation = self.config_generation.load(Ordering::Acquire);
+        self.build_catalog_at(self.catalog_generation.load(Ordering::Acquire))
+    }
+
+    /// Builds the catalog; caches it only if no refresh happened since `generation` was read.
+    fn build_catalog_at(&self, generation: u64) -> Result<Arc<Vec<GameEntry>>, EngineError> {
         self.catalog_builds.fetch_add(1, Ordering::Relaxed);
         let mut watched: Vec<PathBuf> = Vec::new();
         let grants = self.config.grants.clone();
@@ -533,15 +561,19 @@ impl Engine {
             let t = stamp(&p);
             (p, t)
         });
-        *self
+        let mut cache = self
             .catalog_cache
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(CatalogCache {
-            generation,
-            built: Instant::now(),
-            stamps: stamps.collect(),
-            games: Arc::clone(&games),
-        });
+            .unwrap_or_else(PoisonError::into_inner);
+        // Checked under the lock `refresh_games` bumps it under: a stale build is not kept.
+        if self.catalog_generation.load(Ordering::Acquire) == generation {
+            *cache = Some(CatalogCache {
+                generation,
+                built: Instant::now(),
+                stamps: stamps.collect(),
+                games: Arc::clone(&games),
+            });
+        }
         Ok(games)
     }
 
@@ -979,6 +1011,21 @@ mod tests {
             before + 4,
             "games() refreshed the cache"
         );
+    }
+
+    #[test]
+    fn a_build_that_started_before_a_refresh_is_not_cached() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::open(crate::tests::test_env(dir.path())).unwrap();
+        let started = e.catalog_generation.load(Ordering::Acquire);
+        e.refresh_games();
+        e.build_catalog_at(started).unwrap();
+        assert!(
+            e.catalog_cache.lock().unwrap().is_none(),
+            "stale build kept"
+        );
+        e.build_catalog().unwrap();
+        assert!(e.catalog_cache.lock().unwrap().is_some());
     }
 
     #[test]
