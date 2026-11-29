@@ -20,5 +20,6 @@
 | [phase-3a-brand](plans/phase-3a-brand.md) | 3 | In progress (Tasks 1–12 done, Task 9 awaiting maintainer review; V-BRAND-2 pending) | 2026-11-01 |
 | [phase-3b-shell](plans/phase-3b-shell.md) | 3 | In progress (Tasks 1–11 done, Task 11 awaiting maintainer review) | 2026-11-25 |
 | [phase-3c-flows](plans/phase-3c-flows.md) | 3 | In progress (Tasks 1–4 done: plan, D46–D49, bridge game-flow calls, play session, FRB surface and Dart link; next Task 5, components; UI tasks after the 3b review) | 2026-11-26 |
+| [library-launch-discovery](plans/library-launch-discovery.md) | 3 | In progress (Tasks 1–3 started; Task 4 after Task 3) | 2026-11-29 |
 
 Status values: Not started · In progress · Blocked (reason) · Done (awaiting cleanup).
