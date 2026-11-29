@@ -3,12 +3,9 @@ import 'package:flutter/material.dart';
 import '../../app/app_state.dart';
 import '../../bridge/link/model.dart' as dto;
 import '../../design/components/game_card.dart';
-import '../../design/icons.dart';
 import '../../design/status.dart';
-import '../../design/tokens/colors.g.dart';
 import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
-import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../home/status_mapper.dart';
 
@@ -32,8 +29,18 @@ class _GameGridSliverState extends State<GameGridSliver> {
   /// The last cell built for each game, reused while its inputs are equal.
   final Map<String, _Cell> _cells = {};
 
-  _Cell _cell(dto.GameEntry game, LsStatus status, String? lastSynced) {
-    final fresh = _Cell(game: game, status: status, lastSynced: lastSynced);
+  _Cell _cell(
+    dto.GameEntry game,
+    LsStatus status,
+    String? lastSynced,
+    bool reserveNote,
+  ) {
+    final fresh = _Cell(
+      game: game,
+      status: status,
+      lastSynced: lastSynced,
+      reserveNote: reserveNote,
+    );
     final id = '${game.emulator}/${game.key}';
     final old = _cells[id];
     if (old != null && old.sameInputs(fresh)) return old;
@@ -46,6 +53,7 @@ class _GameGridSliverState extends State<GameGridSliver> {
     final now = widget.now;
     final games = state.games;
     final l = AppLocalizations.of(context);
+    final reserveNote = games.any((g) => !g.launchable);
     // Forget cells of games that left the library, so the cache stays the
     // size of the library.
     if (_cells.length > games.length) {
@@ -61,7 +69,7 @@ class _GameGridSliverState extends State<GameGridSliver> {
           separatorBuilder: (_, _) => const SizedBox(height: LsSpace.md),
           itemBuilder: (context, r) => IntrinsicHeight(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: LsSpace.md,
               children: [
                 for (var i = r * cols; i < (r + 1) * cols; i++)
@@ -71,6 +79,7 @@ class _GameGridSliverState extends State<GameGridSliver> {
                             games[i],
                             state.cardStatus(games[i]),
                             _lastSyncedText(l, now, games[i]),
+                            reserveNote,
                           )
                         : const SizedBox.shrink(),
                   ),
@@ -103,54 +112,34 @@ class _Cell extends StatelessWidget {
     required this.game,
     required this.status,
     required this.lastSynced,
+    required this.reserveNote,
   });
 
   final dto.GameEntry game;
   final LsStatus status;
   final String? lastSynced;
+  final bool reserveNote;
 
   bool sameInputs(_Cell other) =>
       game == other.game &&
       status == other.status &&
-      lastSynced == other.lastSynced;
+      lastSynced == other.lastSynced &&
+      reserveNote == other.reserveNote;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final c = Theme.of(context).extension<LsColors>()!;
     final players = game.streams.length;
     final emulator = players == 0
         ? game.emulator
         : '${game.emulator} · ${l.gamesPlayers(players)}';
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: LsSpace.xs,
-      children: [
-        GameCard(
-          title: gameTitle(game.name, game.key),
-          emulator: emulator,
-          status: status,
-          lastSynced: lastSynced,
-        ),
-        if (!game.launchable)
-          Row(
-            spacing: LsSpace.xs,
-            children: [
-              Icon(
-                LsIcons.folder,
-                size: LsSize.iconSm,
-                color: c.onSurfaceMuted,
-              ),
-              Expanded(
-                child: Text(
-                  l.gamesNoFile,
-                  style: LsType.caption.copyWith(color: c.onSurfaceMuted),
-                ),
-              ),
-            ],
-          ),
-      ],
+    return GameCard(
+      title: gameTitle(game.name, game.key),
+      emulator: emulator,
+      status: status,
+      lastSynced: lastSynced,
+      note: game.launchable ? null : l.gamesNoFile,
+      reserveNote: reserveNote,
     );
   }
 }

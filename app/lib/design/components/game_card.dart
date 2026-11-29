@@ -22,6 +22,8 @@ class GameCard extends StatelessWidget {
     this.status = LsStatus.synced,
     this.lastSynced,
     this.lease,
+    this.note,
+    this.reserveNote = false,
     this.onPlay,
     this.onTap,
   });
@@ -35,6 +37,14 @@ class GameCard extends StatelessWidget {
 
   /// Preformatted lease text, for example "In use on Desktop".
   final String? lease;
+
+  /// A muted line with a folder icon in the caption slot, for example "No game
+  /// file on this device".
+  final String? note;
+
+  /// Reserve the [note] line even when there is none, so cards of one grid
+  /// stay the same height when some of them have a note.
+  final bool reserveNote;
   final VoidCallback? onPlay;
   final VoidCallback? onTap;
 
@@ -54,6 +64,7 @@ class GameCard extends StatelessWidget {
       emulator,
       status.label(l),
       ?lease,
+      ?note,
       if (lastSynced != null) l.gameLastSynced(lastSynced!),
     ].join(', ');
 
@@ -116,6 +127,31 @@ class GameCard extends StatelessWidget {
                     style: LsType.caption.copyWith(color: c.onSurfaceMuted),
                   ),
           ),
+          if (note != null || reserveNote)
+            ConstrainedBox(
+              constraints: _minLines(context, LsType.caption, 1),
+              child: note == null
+                  ? null
+                  : Row(
+                      key: const ValueKey('game-card-note'),
+                      spacing: LsSpace.xs,
+                      children: [
+                        Icon(
+                          LsIcons.folder,
+                          size: LsSize.iconSm,
+                          color: c.onSurfaceMuted,
+                        ),
+                        Expanded(
+                          child: Text(
+                            note!,
+                            style: LsType.caption.copyWith(
+                              color: c.onSurfaceMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
         ],
       ),
     );
@@ -155,35 +191,45 @@ class GameCard extends StatelessWidget {
                           LsSpace.md,
                           LsSpace.md,
                         ),
+                        // When a grid stretches the card to its row, the grip
+                        // stays at the bottom and the spare room is above it.
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: LsSpace.sm,
                           children: [
-                            info,
-                            Row(
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: LsSpace.sm,
                               children: [
-                                ExcludeSemantics(
-                                  child: StatusBadge(
-                                    status: status,
-                                    compact: true,
-                                  ),
+                                info,
+                                Row(
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: StatusBadge(
+                                        status: status,
+                                        compact: true,
+                                      ),
+                                    ),
+                                    if (onPlay != null) ...[
+                                      const Spacer(),
+                                      IconButton.outlined(
+                                        onPressed: onPlay,
+                                        tooltip: l.gamePlay,
+                                        icon: const Icon(
+                                          LsIcons.play,
+                                          size: LsSize.iconMd,
+                                        ),
+                                        color: c.accent,
+                                        style: IconButton.styleFrom(
+                                          side: BorderSide(color: c.outline),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                                if (onPlay != null) ...[
-                                  const Spacer(),
-                                  IconButton.outlined(
-                                    onPressed: onPlay,
-                                    tooltip: l.gamePlay,
-                                    icon: const Icon(
-                                      LsIcons.play,
-                                      size: LsSize.iconMd,
-                                    ),
-                                    color: c.accent,
-                                    style: IconButton.styleFrom(
-                                      side: BorderSide(color: c.outline),
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                             const _GripRidges(),

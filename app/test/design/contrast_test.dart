@@ -73,6 +73,8 @@ void main() {
         'danger': c.danger,
         'offline': c.offline,
         'outline': c.outline,
+        'bevelLight': c.bevelLight,
+        'bevelDark': c.bevelDark,
       };
       for (final MapEntry(key: f, value: fg) in fgs.entries) {
         for (final MapEntry(key: s, value: bg) in surfaces.entries) {

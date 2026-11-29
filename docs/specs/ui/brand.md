@@ -25,8 +25,8 @@ Roles (21, every theme defines all of them):
 | `onSurface` | Primary text | Text and icons on surfaces |
 | `onSurfaceMuted` | Secondary text | Captions, hints |
 | `outline` | Boundary | Input and outlined-control boundaries (at least 3:1) |
-| `bevelLight` | Bevel highlight | Decorative bevel, dividers |
-| `bevelDark` | Bevel shade | Decorative bevel, dividers |
+| `bevelLight` | Bevel highlight | Bevel edge of panels, cards and rows, grip ridges (at least 3:1 on every surface, so the edge identifies the component, WCAG 1.4.11) |
+| `bevelDark` | Bevel shade | Same as `bevelLight`, the shaded side (at least 3:1 on every surface) |
 | `accent` | Brand accent | Primary actions, selection |
 | `onAccent` | On accent | Text and icons on `accent` |
 | `focus` | Focus ring | Focus ring, drawn outside the control; same primitive as `onSurface` |
