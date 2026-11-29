@@ -1,6 +1,6 @@
 # Navigation
 
-> **Status:** Draft · **Related:** [rules](../../rules.md) (F3, P5, B2), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [players-and-accounts](../players-and-accounts.md), [sync-model](../sync-model.md), [security](../security.md) · **Code:** `app/lib/app/destination.dart`, `app/lib/app/app_shell.dart`, `app/lib/app/shortcuts.dart`
+> **Status:** Draft · **Related:** [rules](../../rules.md) (F3, P5, B2), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [players-and-accounts](../players-and-accounts.md), [sync-model](../sync-model.md), [security](../security.md) · **Code:** `app/lib/app/destination.dart`, `app/lib/app/app_shell.dart`, `app/lib/app/shortcuts.dart`, `app/lib/app/deep_link.dart`, `app/linux/runner/my_application.cc`
 
 ## Purpose
 The single source of truth for where everything is and how every flow goes, the same on every platform (F3).
@@ -57,9 +57,24 @@ Settings → Storage → edit or test → probe → save. Changing provider mean
 ## Deep links
 `lemusync://` opens Home, a game, a conflict, or a lease. Links **only navigate**. Every action needs an explicit confirmation ([security](../security.md#profiles-deep-links-launching)). Notifications use these links.
 
+As built (Linux desktop, [D53](../../decisions.md#d53-the-trays-open-library-starts-the-desktop-app-with-lemusyncgames-2026-11-29)):
+
+| Link | Opens |
+|---|---|
+| `lemusync://games` | Games (the tray's "Open library") |
+| `lemusync://home` | Home |
+| anything else (other host, a path, a query or fragment, over 256 characters, not a URI) | Home |
+
+- The first launch takes the link as its first argument (passed to Dart as an entrypoint argument) and opens on that destination.
+- A later launch raises the running window **and** switches it to the link's destination. The runner sets `G_APPLICATION_HANDLES_COMMAND_LINE`, so a second process forwards its arguments over D-Bus to the primary's `command_line` handler and exits; the primary presents its window and sends the first argument to Dart on the `lemusync/link` `MethodChannel` (method `open`, a string). A launch without arguments only raises the window. A link that arrives before Dart listens on the channel (the window is still starting) is dropped: that second launch only raises the window.
+- The mapping is one pure function, `destinationForLink` in `app/lib/app/deep_link.dart`; the runner forwards the raw argument and never interprets it.
+
 ## Desktop extras
 - Keyboard shortcuts (⌘/Ctrl+1–5 for destinations, ⌘/Ctrl+, for Settings, ⌘/Ctrl+R to sync now).
 - As built in 3b (Linux): Ctrl/Cmd+1 and 2 (the visible destinations), Ctrl/Cmd+R (sync now, only when the daemon is online, otherwise nothing happens), one window per user (a second launch raises the first) and a 360 x 480 dp minimum window. Ctrl/Cmd+, waits for Settings (3d).
-- "Open LemuSync" in the tray is deferred to 3d: it needs the app's installed path or `.desktop` id and a spawn, which belong with packaging.
+- The tray's "Open library" starts the app with `lemusync://games` ([status-and-notifications](status-and-notifications.md#desktop-tray-and-menu-bar), [Deep links](#deep-links)). Linux only until the Windows and macOS trays exist (Phase 2 Task 11).
 - Closing the window quits the app only. The tray belongs to the daemon ([D35](../../decisions.md)), so the sync and the tray keep running; there is no close-to-tray in the app.
 - The tray menu mirrors Home's quick actions ([status-and-notifications](status-and-notifications.md#desktop-tray-and-menu-bar)).
+
+## Verify
+- **V-LIB-3** A second launch's link reaches the running window and raises it on KDE Plasma Wayland (focus-stealing prevention may only flash the task bar entry without an activation token). Checked in the library plan's Task 5 on the maintainer's PC.

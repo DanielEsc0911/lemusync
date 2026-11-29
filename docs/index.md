@@ -53,7 +53,7 @@ Read this file, then only the docs your task needs. Headings are stable: grep th
 ### Delivery
 | Doc | Covers | Status |
 |---|---|---|
-| [specs/release.md](specs/release.md) | Versioning, CI, artifacts (`.apk` `.msi` `.exe` `.dmg` `.deb` `.rpm` `.AppImage` `.tar.gz`), install layout, signing, channels | Draft |
+| [specs/release.md](specs/release.md) | Versioning, CI, artifacts (`.apk` `.msi` `.exe` `.dmg` `.deb` `.rpm` `.AppImage` `.tar.gz`), install layout, local install (`just install-local`), signing, channels | Draft |
 | [specs/git-workflow.md](specs/git-workflow.md) | Branches, commit format, co-authorship, PR checklist | Decided |
 
 ## Progress

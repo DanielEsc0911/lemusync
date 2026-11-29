@@ -39,6 +39,10 @@ pub enum NoticeEvent {
         game: String,
         reason: String,
     },
+    /// "Open library" from the tray couldn't start the desktop app; `error` is the OS's.
+    OpenLibraryFailed {
+        error: String,
+    },
 }
 
 /// The window in which one stream's notification of one kind is sent once
@@ -126,6 +130,15 @@ pub fn notice(ev: &NoticeEvent, t: &I18n) -> Notice {
             body: reason.clone(),
             actions: vec![],
         },
+        NoticeEvent::OpenLibraryFailed { error } => Notice {
+            kind: NoticeKind::Error,
+            title: t.t("notice-open-library-failed-title", &[]),
+            body: t.t(
+                "notice-open-library-failed-body",
+                &[("error", s(error.clone()))],
+            ),
+            actions: vec![],
+        },
     }
 }
 
@@ -157,6 +170,9 @@ mod tests {
                 game: "BotW".into(),
                 reason: "Deck holds the lease".into(),
             },
+            NoticeEvent::OpenLibraryFailed {
+                error: "Permission denied".into(),
+            },
         ];
         for lang in ["en", "es"] {
             let t = I18n::new(lang);
@@ -182,6 +198,9 @@ mod tests {
             assert!(n.actions.iter().all(|(id, _)| id == ACTION_WAIT), "{ev:?}");
         }
         assert_eq!(es.actions.len(), 1);
+        let es = notice(&events[7], &I18n::new("es"));
+        assert_eq!(es.title, "No se pudo abrir la biblioteca");
+        assert!(es.body.ends_with("Permission denied"), "{}", es.body);
     }
 
     #[test]

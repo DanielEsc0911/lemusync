@@ -74,6 +74,7 @@ The desktop app (Phase 3c) collects the same secrets in an obscured Flutter fiel
 - Profiles are data: schema-validated, allow-listed variables, linear-time regex, no executable fields ([emulator-profiles §Validation](emulator-profiles.md#validation)). Bundled profiles change only through reviewed PRs and signed releases. Nothing is downloaded at runtime.
 - `lemusync://` deep links only **navigate**. Any action they lead to needs an explicit confirmation in the UI.
 - Emulators are launched with the user-chosen executable and an argv array. Never through a shell; arguments are never parsed by a shell.
+- The daemon starts the desktop app (tray "Open library") as `[<lemusync-gui>, "lemusync://games"]`: a fixed link, no shell, the executable found next to the daemon or in an absolute `PATH` entry, never a relative one ([D53](../decisions.md#d53-the-trays-open-library-starts-the-desktop-app-with-lemusyncgames-2026-11-29)).
 
 ## Credentials
 - Stored in the OS keystore: macOS/iOS Keychain, Windows Credential Manager, Linux Secret Service, Android Keystore-backed encrypted storage. Android and iOS have no keystore client yet (Phases 4 and 5): until then `os_secrets()` there fails every call with `no_keystore_on_this_platform`.

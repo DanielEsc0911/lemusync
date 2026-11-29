@@ -1,6 +1,6 @@
 # Release
 
-> **Status:** Draft · **Related:** [rules](../rules.md) (B2, F2, P6, P7), [decisions](../decisions.md) (D16, D22, D23, D24), [security §Supply chain](security.md#supply-chain), [testing](testing.md#device-lab), [git-workflow](git-workflow.md), [progress](../progress/README.md) · **Code:** `.github/workflows/release.yml`, `packaging/`, `xtask/src/version.rs`
+> **Status:** Draft · **Related:** [rules](../rules.md) (B2, F2, P6, P7), [decisions](../decisions.md) (D16, D22, D23, D24), [security §Supply chain](security.md#supply-chain), [testing](testing.md#device-lab), [git-workflow](git-workflow.md), [progress](../progress/README.md) · **Code:** `.github/workflows/release.yml`, `packaging/`, `xtask/src/version.rs`, `scripts/install-local.sh`
 
 ## Purpose
 Ship verifiable builds for every platform from one pipeline, without ever shipping something half-wired (F2). Repository: `github.com/DanielEsc0911/lemusync`.
@@ -89,6 +89,20 @@ GUI and CLI never share a folder, because Windows and macOS file systems are cas
 Display name: "LemuSync" on every platform (window title, launcher label, Start Menu, bundle display name).
 
 GUI executable names: `LemuSync.exe` (Windows), `LemuSync.app` (macOS), `lemusync-gui` (Linux). App and bundle id: `io.github.danielesc0911.lemusync` ([D22](../decisions.md#d22-app-and-bundle-id-iogithubdanielesc0911lemusync-2026-10-07)).
+
+## Local install
+`just install-local` (`scripts/install-local.sh`, Linux) builds the current checkout and installs it for the developer's own user, outside any package manager. `--dry-run` prints every step and changes nothing.
+
+1. Refuses while an emulator runs (checked at the start and again right before the service stops, since the build takes minutes): `pgrep -x` for every `process` name of the bundled profiles (`profiles/*.toml`), cut to the 15 characters the kernel keeps in `comm` (`Cemu_relwithdebinfo` → `Cemu_relwithdeb`). Exact names only, so it never matches itself or the repo path.
+2. Builds `lemusync-cli` and `lemusync-daemon` (`cargo build --release --locked`; the binaries are taken from the `target_directory` that `cargo metadata` reports) and the Flutter Linux release bundle. `~/development/flutter/bin` is appended to `PATH` before the tool check.
+3. Backs up `~/.cargo/bin/lemusync` and `lemusyncd` as `*.bak-<YYYYMMDD>`. If that day's backup exists and holds the same file (`cmp -s`), nothing is copied; if it differs, the installed build gets an extra `*.bak-<YYYYMMDD-HHMMSS>`. An existing backup is never overwritten.
+4. Refuses while the desktop app runs (`pgrep -x lemusync-gui`; its bundle is about to be swapped), checked before the service stops, so a refusal never leaves the daemon stopped. Then stops `lemusyncd.service` if it is active, and starts it again on exit even if a later step fails (an `EXIT` trap).
+5. Installs both binaries through a temp file and a rename. The daemon stays a real file in `~/.cargo/bin`, which the tray's GUI lookup needs ([status-and-notifications](ui/status-and-notifications.md#desktop-tray-and-menu-bar)).
+6. Copies the app bundle to `~/.local/opt/lemusync.new`, keeps the old bundle as `~/.local/opt/lemusync.bak`, renames the new one into place and links `~/.cargo/bin/lemusync-gui` to it.
+7. Writes `~/.local/share/applications/io.github.danielesc0911.lemusync.desktop` (the packaged entry with an absolute `Exec`, built without a sed replacement and quoted per the desktop entry spec when the path has a reserved character such as a space) and the hicolor 256 px icon.
+8. Ends with `lemusync status` and `lemusync doctor`.
+
+It never touches config, keys, state, saves or the service unit file. `CARGO_HOME` and `XDG_DATA_HOME` are honoured.
 
 ## Signing
 | Platform | Now ([D23](../decisions.md#d23-distribution-before-store-accounts-2026-10-07)) | Later |
