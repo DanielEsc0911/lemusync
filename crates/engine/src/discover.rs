@@ -386,6 +386,7 @@ mod tests {
         // Not games: another extension, a name that isn't a key, a symlink.
         std::fs::write(card.join("notes.txt"), b"x").unwrap();
         std::fs::write(card.join("Has Space.gci"), b"x").unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(card.join("notes.txt"), card.join("link.gci")).unwrap();
         let d = discover(&profile, &i).unwrap();
         assert_eq!(d.accounts.len(), 1);
@@ -444,6 +445,7 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(outside.path().join("Card A")).unwrap();
         std::fs::write(outside.path().join("Card A/evil.gci"), b"x").unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(outside.path(), dir.path().join("GC/JAP")).unwrap();
         let d = discover(&profile, &i).unwrap();
         assert!(d.saves.iter().all(|s| s.game != "evil"));
