@@ -217,6 +217,8 @@ warning-setup_incomplete = The repo was created, but this device isn't fully set
 warning-unreadable_folder = A save folder couldn't be read safely and was skipped: { $detail }
 warning-lease_renew_failed = Couldn't renew the lease ({ $detail }); retrying. The game keeps running.
 warning-lease_release_failed = Couldn't release the lease ({ $detail }); it expires on its own.
+warning-upload_failed = Couldn't upload { $detail }; the save stays on this device and the next sync uploads it.
+warning-played_without_lease = Played { $detail } without its lease; if another device changed it too, you get a conflict, never a lost save.
 
 scan-install = { $emulator } at { $base }
 scan-needs-grant = Allow it: lemusync grant add { $path }
@@ -268,6 +270,8 @@ play-running = { $emulator } is running. Your save uploads when you close it.
 play-uploading = { $emulator } closed. Uploading your save…
 play-ctrl-c = The game is still running. Close it there; LemuSync then uploads your save.
 play-done = { $emulator } exited with code { $code }.
+play-kept-local = not uploaded: it stays on this device and the next sync uploads it
+play-nothing = { $game } has no save yet: nothing to sync.
 prompt-lease-held = { $device } is playing this save (last seen { $ago } s ago).
 prompt-lease-stale = { $device } was playing this save but stopped answering { $ago } s ago.
 prompt-lease-keys = [w]ait / [p]lay anyway (a conflict if both save):

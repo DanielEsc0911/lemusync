@@ -4,12 +4,12 @@
 //!
 //! The emulator's blocking `wait` runs on `spawn_blocking` while this task keeps `&mut Engine`
 //! and renews the leases on a tokio interval. A failed renewal is a warning and is retried; it
-//! never touches the game. Every lease is released on every path after it was taken (D6: a
-//! lease left behind by a crash only goes stale). A failed upload after exit leaves the files and the
+//! never touches the game. Every lease is released on every path after it was taken, by a drop
+//! guard if the future is dropped (D6: a lease left behind by a crash only goes stale). A failed upload after exit leaves the files and the
 //! stream's base untouched, so the next sync sees them as changed and uploads them (B3).
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use lemusync_api::{
@@ -19,8 +19,8 @@ use lemusync_api::{
 use lemusync_core::lease::RENEW_MS;
 use lemusync_core::{StreamId, VersionId};
 
-use crate::discover::save_folder;
-use crate::lease::{Acquire, LeaseHandle};
+use crate::discover::{SaveFolder, save_folder};
+use crate::lease::{Acquire, LeaseGuard, LeaseHandle};
 use crate::process::Launcher;
 use crate::sync::process_names;
 use crate::{Engine, EngineError, fsx, now_ms};
@@ -95,16 +95,30 @@ fn newest_mtime(dir: &Path) -> i64 {
         .unwrap_or(0)
 }
 
-/// Waits until no file under `dir` changed for `quiet` (sync-model §Snapshot rules).
-async fn wait_quiet(dir: &Path, quiet: Duration) {
+/// Waits until no file under any of `dirs` changed for `quiet` (sync-model §Snapshot rules).
+async fn wait_quiet(dirs: &[PathBuf], quiet: Duration) {
     let quiet_ms = i64::try_from(quiet.as_millis()).unwrap_or(i64::MAX);
     loop {
         let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
-        let left = quiet_ms.saturating_sub(now.saturating_sub(newest_mtime(dir)));
+        let newest = dirs.iter().map(|d| newest_mtime(d)).max().unwrap_or(0);
+        let left = quiet_ms.saturating_sub(now.saturating_sub(newest));
         if left <= 0 {
             return;
         }
         tokio::time::sleep(Duration::from_millis(left.unsigned_abs())).await;
+    }
+}
+
+/// The `GC` region folder a disc's saves go to, from the region letter of its game code (the
+/// 4th letter: `01-gz2e` → `E`): Dolphin's `GetDirectoryForRegion` names them `USA`, `EUR`
+/// and `JAP`. `None` for a key without a game code or another region letter.
+fn region_dir(key: &str) -> Option<&'static str> {
+    let code = key.split('-').nth(1)?;
+    match code.chars().nth(3)?.to_ascii_uppercase() {
+        'E' => Some("USA"),
+        'P' => Some("EUR"),
+        'J' => Some("JAP"),
+        _ => None,
     }
 }
 
@@ -204,7 +218,9 @@ impl Engine {
     /// # Errors
     /// `EmulatorRunning` if the emulator is already open (I3); `Usage` for an unknown player,
     /// a mapping or install that is missing, or `TakeOver` of a live lease; launch, storage
-    /// and file errors. Every lease taken is released before any error returns.
+    /// and file errors. Every lease taken is released before any error returns, and on drop
+    /// ([`LeaseGuard`]). After exit, a stream that fails to upload is an `upload_failed`
+    /// warning with `done: false`; only when every upload failed is the first error returned.
     pub async fn play(
         &mut self,
         player: &str,
@@ -232,44 +248,60 @@ impl Engine {
         if self.env.processes.running(&names) {
             return Err(EngineError::EmulatorRunning(profile.name.clone()));
         }
-        // New `.gci` files may land in any region folder: watch the whole card root.
         let quiet = if crate::games::stream_prefix(emulator) {
-            install.saves_root.clone()
+            self.quiet_dirs(emulator, &account, &owned, &install.saves_root)?
         } else {
-            save_folder(&profile, &install, &owned.key, &account)?.dir
+            vec![save_folder(&profile, &install, &owned.key, &account)?.dir]
         };
         let mut argv = self.launch_argv(emulator, &owned.key, &account)?;
         argv.extend(extra.iter().cloned());
         let mut warnings = Vec::new();
 
         prompt.event(PlayEvent::Pulling);
-        let mut pulled = Vec::with_capacity(owned.streams.len());
-        for game in &owned.streams {
-            pulled.push(
-                self.pull_one(pid, player, emulator, game, prompt, &mut warnings)
-                    .await?,
-            );
-        }
+        let mut pulled =
+            Box::pin(self.pull_all(pid, player, emulator, &owned.streams, prompt, &mut warnings))
+                .await?;
 
         let mut streams = Vec::with_capacity(owned.streams.len());
         for game in &owned.streams {
-            streams.push(self.stream_for(player, emulator, game).await?.0);
+            streams.push((
+                self.stream_for(player, emulator, game).await?.0,
+                game.as_str(),
+            ));
         }
-        let (handles, lease) = self
+        let (mut guard, lease, waited) = self
             .take_leases(&streams, pid, prompt, &mut warnings)
             .await?;
-        let session = self
-            .session(
-                handles.clone(),
-                &argv,
-                &names,
-                &quiet,
-                launcher,
+        if waited {
+            // The holder may have uploaded while this device waited: start from its save.
+            match Box::pin(self.pull_all(
+                pid,
+                player,
+                emulator,
+                &owned.streams,
                 prompt,
                 &mut warnings,
-            )
-            .await;
-        self.release_all(handles, &mut warnings).await;
+            ))
+            .await
+            {
+                Ok(again) => pulled = again,
+                Err(e) => {
+                    self.release_all(guard.take(), &mut warnings).await;
+                    return Err(e);
+                }
+            }
+        }
+        let session = Box::pin(self.session(
+            guard.handles().to_vec(),
+            &argv,
+            &names,
+            &quiet,
+            launcher,
+            prompt,
+            &mut warnings,
+        ))
+        .await;
+        self.release_all(guard.take(), &mut warnings).await;
         let (exit_code, renewals) = session?;
 
         let mut after = owned.streams.clone();
@@ -278,20 +310,9 @@ impl Engine {
             after.sort();
             after.dedup();
         }
-        let mut uploaded = Vec::with_capacity(after.len());
-        let mut first_err = None;
-        for game in &after {
-            // Each stream on its own: one failure leaves the others' uploads done (B3).
-            match self.sync_one(pid, emulator, game, &mut warnings).await {
-                Ok(r) => uploaded.push(r),
-                Err(e) => {
-                    first_err.get_or_insert(e);
-                }
-            }
-        }
-        if let Some(e) = first_err {
-            return Err(e);
-        }
+        let uploaded =
+            Box::pin(self.upload_all(pid, player, emulator, &account, &after, &mut warnings))
+                .await?;
         Ok(PlayReport {
             api_version: API_VERSION,
             pulled: summary(&owned.key, player, emulator, &account, &pulled),
@@ -303,6 +324,114 @@ impl Engine {
             uploaded_streams: uploaded,
             warnings,
         })
+    }
+
+    /// Step 6 over every stream after exit. Each stream on its own: one failure leaves the
+    /// others' uploads done (B3); a failed one is an `upload_failed` warning and a `done:
+    /// false` report, and keeps its files and base, so the next sync uploads it.
+    ///
+    /// # Errors
+    /// The first error, only when every upload failed.
+    async fn upload_all(
+        &mut self,
+        pid: lemusync_core::PlayerId,
+        player: &str,
+        emulator: &str,
+        account: &str,
+        games: &[String],
+        warnings: &mut Vec<Warning>,
+    ) -> Result<Vec<StreamReport>, EngineError> {
+        let mut uploaded = Vec::with_capacity(games.len());
+        let mut first_err = None;
+        let mut any_ok = false;
+        for game in games {
+            match self.sync_one(pid, emulator, game, warnings).await {
+                Ok(r) => {
+                    any_ok = true;
+                    uploaded.push(r);
+                }
+                Err(e) => {
+                    warnings.push(Warning {
+                        code: WarningCode::UploadFailed,
+                        detail: format!("{game}: {}", e.code()),
+                    });
+                    uploaded.push(StreamReport {
+                        player: player.to_owned(),
+                        emulator: emulator.to_owned(),
+                        game: game.clone(),
+                        account: Some(account.to_owned()),
+                        action: StreamAction::Nothing,
+                        version: None,
+                        heads: vec![],
+                        done: false,
+                        files: 0,
+                        bytes: 0,
+                    });
+                    first_err.get_or_insert(e);
+                }
+            }
+        }
+        // Every upload failed: the error, as before D59. Otherwise the report names each.
+        match (first_err, any_ok) {
+            (Some(e), false) => Err(e),
+            _ => Ok(uploaded),
+        }
+    }
+
+    /// Step 2 over every stream, in order.
+    async fn pull_all(
+        &mut self,
+        pid: lemusync_core::PlayerId,
+        player: &str,
+        emulator: &str,
+        games: &[String],
+        prompt: &dyn PlayPrompt,
+        warnings: &mut Vec<Warning>,
+    ) -> Result<Vec<StreamReport>, EngineError> {
+        let mut pulled = Vec::with_capacity(games.len());
+        for game in games {
+            pulled.push(
+                self.pull_one(pid, player, emulator, game, prompt, warnings)
+                    .await?,
+            );
+        }
+        Ok(pulled)
+    }
+
+    /// The folders the quiet period watches for a `stream_prefix` game: the region folder of
+    /// each of its saves (the parent of the card folder), plus the one its disc key names
+    /// ([`region_dir`]), so a first save there is waited for too. The whole saves root when
+    /// none is known.
+    ///
+    /// # Errors
+    /// `Config` for a broken bundled profile; `Io` while discovering saves.
+    fn quiet_dirs(
+        &self,
+        emulator: &str,
+        account: &str,
+        owned: &Owned,
+        root: &Path,
+    ) -> Result<Vec<PathBuf>, EngineError> {
+        let mut dirs: Vec<PathBuf> = self
+            .saves_of(emulator)?
+            .into_iter()
+            .filter(|s| {
+                s.account == account && {
+                    let g = s.game.to_lowercase();
+                    owned.streams.contains(&g) || owned.owns(&g)
+                }
+            })
+            .filter_map(|s| s.path.parent().map(Path::to_path_buf))
+            .collect();
+        if let Some(region) = region_dir(&owned.key) {
+            dirs.push(root.join(region));
+        }
+        dirs.sort();
+        dirs.dedup();
+        if dirs.is_empty() {
+            dirs.push(root.to_path_buf());
+        }
+        Ok(dirs)
     }
 
     /// Step 2 for one stream: sync it; a conflict asks `prompt` for a head to keep.
@@ -337,24 +466,27 @@ impl Engine {
 
     /// Step 3 over every stream, in order. A lease held elsewhere asks `prompt` once per
     /// round: wait releases what this round took and starts over after the poll interval;
-    /// play anyway keeps the leases taken and plays the held streams without; take over
-    /// retries a stale one. A refusal (`Err`) or a take over of a live lease releases every
-    /// lease taken, so nothing is kept.
+    /// play anyway keeps the leases taken and plays the held streams without (a
+    /// `played_without_lease` warning each); take over retries a stale one. A refusal (`Err`)
+    /// or a take over of a live lease releases every lease taken, so nothing is kept. The
+    /// leases taken are held in a [`LeaseGuard`], so a dropped `play` still releases them.
+    /// The `bool` is true when a wait round ran (the caller pulls again).
     ///
     /// # Errors
     /// The prompt's error, `Usage("lease_live")`, storage errors; no lease kept on any.
     async fn take_leases(
         &mut self,
-        streams: &[StreamId],
+        streams: &[(StreamId, &str)],
         pid: lemusync_core::PlayerId,
         prompt: &dyn PlayPrompt,
         warnings: &mut Vec<Warning>,
-    ) -> Result<(Vec<LeaseHandle>, PlayLease), EngineError> {
-        let mut handles: Vec<LeaseHandle> = Vec::new();
+    ) -> Result<(LeaseGuard, PlayLease, bool), EngineError> {
+        let mut guard = self.lease_guard().await?;
+        let mut waited = false;
         'round: loop {
             let mut anyway = false;
             let mut took_over = false;
-            for stream in streams {
+            for (stream, game) in streams {
                 let mut takeover = false;
                 loop {
                     let got = match self.lease_acquire(*stream, pid, takeover).await {
@@ -363,14 +495,13 @@ impl Engine {
                             got
                         }
                         Err(e) => {
-                            self.release_all(std::mem::take(&mut handles), warnings)
-                                .await;
+                            self.release_all(guard.take(), warnings).await;
                             return Err(e);
                         }
                     };
                     let (device_name, renewed_at_ms, stale) = match got {
                         Acquire::Ours(h) => {
-                            handles.push(h);
+                            guard.push(h);
                             took_over |= takeover;
                             break;
                         }
@@ -381,33 +512,35 @@ impl Engine {
                             ..
                         } => (device_name, renewed_at_ms, stale),
                     };
-                    if anyway {
-                        break;
-                    }
-                    let ago = self.lease_now().saturating_sub(renewed_at_ms).max(0) / 1000;
-                    let choice = prompt.lease_held(&device_name, ago.unsigned_abs(), stale);
-                    match choice {
-                        Ok(LeaseChoice::Wait) => {
-                            self.release_all(std::mem::take(&mut handles), warnings)
-                                .await;
-                            prompt.event(PlayEvent::WaitingForLease);
-                            tokio::time::sleep(self.play_timings.poll).await;
-                            continue 'round;
-                        }
-                        Ok(LeaseChoice::PlayAnyway) => {
-                            anyway = true;
-                            break;
-                        }
-                        Ok(LeaseChoice::TakeOver) if stale => takeover = true,
-                        refused => {
-                            self.release_all(std::mem::take(&mut handles), warnings)
-                                .await;
-                            return Err(match refused {
-                                Err(e) => e,
-                                Ok(_) => EngineError::Usage("lease_live".into()),
-                            });
+                    if !anyway {
+                        let ago = self.lease_now().saturating_sub(renewed_at_ms).max(0) / 1000;
+                        match prompt.lease_held(&device_name, ago.unsigned_abs(), stale) {
+                            Ok(LeaseChoice::Wait) => {
+                                self.release_all(guard.take(), warnings).await;
+                                prompt.event(PlayEvent::WaitingForLease);
+                                tokio::time::sleep(self.play_timings.poll).await;
+                                waited = true;
+                                continue 'round;
+                            }
+                            Ok(LeaseChoice::PlayAnyway) => anyway = true,
+                            Ok(LeaseChoice::TakeOver) if stale => {
+                                takeover = true;
+                                continue;
+                            }
+                            refused => {
+                                self.release_all(guard.take(), warnings).await;
+                                return Err(match refused {
+                                    Err(e) => e,
+                                    Ok(_) => EngineError::Usage("lease_live".into()),
+                                });
+                            }
                         }
                     }
+                    warnings.push(Warning {
+                        code: WarningCode::PlayedWithoutLease,
+                        detail: (*game).to_owned(),
+                    });
+                    break;
                 }
             }
             let lease = if anyway {
@@ -417,7 +550,7 @@ impl Engine {
             } else {
                 PlayLease::Held
             };
-            return Ok((handles, lease));
+            return Ok((guard, lease, waited));
         }
     }
 
@@ -444,19 +577,27 @@ impl Engine {
         account: &str,
         owned: &Owned,
     ) -> Result<Vec<String>, EngineError> {
-        let saves = self
-            .installs()?
-            .into_iter()
-            .find(|(p, i, d)| p.id == emulator && d.is_some() && !i.provisional)
-            .and_then(|(_, _, d)| d)
-            .map(|d| d.saves)
-            .unwrap_or_default();
-        Ok(saves
+        Ok(self
+            .saves_of(emulator)?
             .into_iter()
             .filter(|s| !s.orphaned && s.account == account && owned.owns(&s.game))
             .map(|s| s.game.to_lowercase())
             .filter(|g| !owned.streams.contains(g))
             .collect())
+    }
+
+    /// The saves discovered now in `emulator`'s set-up install; none without one.
+    ///
+    /// # Errors
+    /// `Config` for a broken bundled profile; `Io` while discovering saves.
+    fn saves_of(&self, emulator: &str) -> Result<Vec<SaveFolder>, EngineError> {
+        Ok(self
+            .installs()?
+            .into_iter()
+            .find(|(p, i, d)| p.id == emulator && d.is_some() && !i.provisional)
+            .and_then(|(_, _, d)| d)
+            .map(|d| d.saves)
+            .unwrap_or_default())
     }
 
     /// The one save stream `history`, `restore` and `resolve` work on ([`Engine::owned_streams`]).
@@ -553,7 +694,7 @@ impl Engine {
     }
 
     /// Steps 4–6 up to the quiet period: launch, renew every lease until exit, wait for quiet
-    /// files under `quiet`. Returns the exit code and the number of renewal rounds in which
+    /// files under every folder of `quiet`. Returns the exit code and the number of renewal rounds in which
     /// every lease was renewed.
     #[allow(clippy::too_many_arguments)] // one session's inputs, passed once
     async fn session(
@@ -561,7 +702,7 @@ impl Engine {
         mut handles: Vec<LeaseHandle>,
         argv: &[OsString],
         names: &[String],
-        quiet: &Path,
+        quiet: &[PathBuf],
         launcher: &dyn Launcher,
         prompt: &dyn PlayPrompt,
         warnings: &mut Vec<Warning>,
@@ -606,5 +747,21 @@ impl Engine {
         prompt.event(PlayEvent::Uploading);
         wait_quiet(quiet, self.play_timings.quiet).await;
         Ok((code, renewals))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disc_key_names_its_region_folder() {
+        assert_eq!(region_dir("01-gz2e"), Some("USA"));
+        assert_eq!(region_dir("01-gz2e-gczelda2"), Some("USA"));
+        assert_eq!(region_dir("8p-gsap-sonicadv"), Some("EUR"));
+        assert_eq!(region_dir("01-galj"), Some("JAP"));
+        assert_eq!(region_dir("01-galk"), None, "another region letter");
+        assert_eq!(region_dir("101c9400"), None, "no game code");
+        assert_eq!(region_dir("01-ga"), None);
     }
 }

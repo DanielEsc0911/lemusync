@@ -113,11 +113,13 @@ impl Child for FakeChild {
     }
 }
 
-/// Answers `choice` to a held lease; deletes `unlock` first (the holder releasing).
+/// Answers `choice` to a held lease; deletes `unlock` first (the holder releasing). Sets
+/// `on_ask` when asked.
 struct Prompt {
     choice: LeaseChoice,
     unlock: Option<PathBuf>,
     asked: AtomicU32,
+    on_ask: Arc<AtomicBool>,
 }
 
 impl Prompt {
@@ -126,6 +128,7 @@ impl Prompt {
             choice,
             unlock: None,
             asked: AtomicU32::new(0),
+            on_ask: Arc::default(),
         }
     }
 }
@@ -133,6 +136,7 @@ impl Prompt {
 impl PlayPrompt for Prompt {
     fn lease_held(&self, _by: &str, _ago: u64, _stale: bool) -> Result<LeaseChoice, EngineError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        self.on_ask.store(true, Ordering::SeqCst);
         if let Some(p) = &self.unlock {
             let _ = std::fs::remove_file(p);
         }
@@ -293,6 +297,75 @@ async fn a_held_lease_waits_until_the_holder_releases() {
         "B launched after the wait"
     );
     assert_eq!(lock_files(&t.remote), 0);
+}
+
+/// Waits (on the tokio clock) until `flag` is set; fails the test after 30 s.
+async fn until_set(flag: &AtomicBool) {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while !flag.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("event within 30 s");
+}
+
+#[tokio::test]
+async fn after_a_wait_b_launches_on_the_save_a_uploaded_meanwhile() {
+    let t = two().await;
+    let (mut a, mut b) = (t.a, t.b);
+    let p = Prompt::new(LeaseChoice::Wait);
+    // A plays first and exits only once B was asked (B pulled before A's upload); B waits
+    // until A releases, then must pull A's new save before it launches.
+    let mut la = FakeLauncher::new(&a, Some(b"played on A"), 0);
+    la.until = Until::Launched(p.on_ask.clone());
+    let lb = FakeLauncher::new(&b, Some(b"played on B, after the wait"), 10);
+    let a_started = la.launched.clone();
+    let (ra, rb) = tokio::join!(a.engine.play("P", "cemu", GAME, &[], &p, &la), async {
+        until_set(&a_started).await;
+        b.engine.play("P", "cemu", GAME, &[], &p, &lb).await
+    });
+    let (ra, rb) = (ra.unwrap(), rb.unwrap());
+    assert_eq!(ra.uploaded.action, StreamAction::Upload);
+    assert!(p.asked.load(Ordering::SeqCst) >= 1, "B waited");
+    assert_eq!(rb.lease, PlayLease::Held);
+    assert_eq!(rb.pulled.action, StreamAction::FastForward, "pulled again");
+    assert_eq!(
+        lb.seen.lock().unwrap().as_deref(),
+        Some(&b"played on A"[..]),
+        "B launched on A's new save"
+    );
+    assert_eq!(rb.uploaded.action, StreamAction::Upload, "no conflict");
+    assert_eq!(a.engine.conflicts().await.unwrap().0, vec![]);
+    assert_eq!(lock_files(&t.remote), 0);
+}
+
+#[tokio::test]
+async fn a_play_dropped_mid_game_releases_its_lease() {
+    let mut t = two().await;
+    // The fake emulator runs until the test lets it go.
+    let quit = Arc::new(AtomicBool::new(false));
+    let mut la = FakeLauncher::new(&t.a, None, 0);
+    la.until = Until::Launched(quit.clone());
+    let p = Prompt::new(LeaseChoice::Wait);
+    let launched = la.launched.clone();
+    {
+        let play = t.a.engine.play("P", "cemu", GAME, &[], &p, &la);
+        tokio::select! {
+            r = play => panic!("play ended early: {r:?}"),
+            () = until_set(&launched) => {}
+        }
+        // `play` is dropped here, mid-session.
+    }
+    assert_eq!(lock_files(&t.remote), 1, "held while the game runs");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while lock_files(&t.remote) != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the dropped play's lease is released");
+    quit.store(true, Ordering::SeqCst);
 }
 
 #[tokio::test]

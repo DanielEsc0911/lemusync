@@ -216,6 +216,8 @@ warning-setup_incomplete = Se creó el repo, pero este dispositivo no quedó con
 warning-unreadable_folder = No se pudo leer una carpeta de guardado de forma segura y se omitió: { $detail }
 warning-lease_renew_failed = No se pudo renovar el bloqueo ({ $detail }); se reintenta. El juego sigue abierto.
 warning-lease_release_failed = No se pudo liberar el bloqueo ({ $detail }); vence solo.
+warning-upload_failed = No se pudo subir { $detail }; la partida queda en este dispositivo y la próxima sincronización la sube.
+warning-played_without_lease = Se jugó { $detail } sin su bloqueo; si otro dispositivo también la cambió, verás un conflicto, nunca una partida perdida.
 
 scan-install = { $emulator } en { $base }
 scan-needs-grant = Permítelo: lemusync grant add { $path }
@@ -267,6 +269,8 @@ play-running = { $emulator } está abierto. Tu partida se sube cuando lo cierres
 play-uploading = Se cerró { $emulator }. Subiendo tu partida…
 play-ctrl-c = El juego sigue abierto. Ciérralo ahí; luego LemuSync sube tu partida.
 play-done = { $emulator } terminó con el código { $code }.
+play-kept-local = no se subió: queda en este dispositivo y la próxima sincronización la sube
+play-nothing = { $game } todavía no tiene partida guardada: no hay nada que sincronizar.
 prompt-lease-held = { $device } está jugando esta partida (visto hace { $ago } s).
 prompt-lease-stale = { $device } estaba jugando esta partida pero dejó de responder hace { $ago } s.
 prompt-lease-keys = [e]sperar / [j]ugar de todos modos (habrá conflicto si ambos guardan):

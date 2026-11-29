@@ -713,6 +713,15 @@ async fn a_held_lease_on_one_of_two_saves_asks_once_and_a_refusal_keeps_no_lease
         .unwrap();
     assert_eq!(anyway.asked(), 1);
     assert_eq!(r.lease, lemusync_api::PlayLease::PlayedAnyway);
+    assert_eq!(
+        r.warnings
+            .iter()
+            .filter(|w| w.code == lemusync_api::WarningCode::PlayedWithoutLease)
+            .map(|w| w.detail.as_str())
+            .collect::<Vec<_>>(),
+        ["01-gz2e-gczelda"],
+        "one warning per save played without its lease"
+    );
     assert_eq!(*launcher.locks_at_launch.lock().unwrap(), Some(2));
     assert_eq!(lock_files(&remote), 1, "only A's lease");
 
@@ -731,6 +740,65 @@ async fn a_held_lease_on_one_of_two_saves_asks_once_and_a_refusal_keeps_no_lease
     assert_eq!(r.lease, lemusync_api::PlayLease::Held);
     assert_eq!(*launcher.locks_at_launch.lock().unwrap(), Some(2));
     assert_eq!(lock_files(&remote), 0);
+}
+
+#[tokio::test]
+async fn one_failed_upload_keeps_the_report_and_the_other_save_d59() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = root.path().join("remote");
+    let mut pc = dolphin_player(&root.path().join("pc"), &remote).await;
+    std::fs::write(pc.card().join("01-GZ2E-gczelda.gci"), b"second file").unwrap();
+    pc.sync().await;
+    let card = pc.card();
+    let launcher = Writer::writing(
+        &[
+            (card.join("01-GZ2E-gczelda.gci"), b"second file, played"),
+            (card.join("01-GZ2E-gczelda2.gci"), b"first file, played"),
+        ],
+        &remote,
+    );
+    // The first upload after exit (streams go in order: gczelda first) fails once.
+    pc.engine.arm_failpoint("upload.before_manifest");
+    let r = pc
+        .engine
+        .play(
+            "Ana",
+            "dolphin",
+            "01-gz2e",
+            &[],
+            &Answer::new(None),
+            &launcher,
+        )
+        .await
+        .unwrap();
+    let done: Vec<_> = r
+        .uploaded_streams
+        .iter()
+        .map(|s| (s.game.as_str(), s.action, s.done))
+        .collect();
+    assert_eq!(
+        done,
+        [
+            ("01-gz2e-gczelda", StreamAction::Nothing, false),
+            ("01-gz2e-gczelda2", StreamAction::Upload, true),
+        ]
+    );
+    assert!(!r.uploaded.done, "the summary shows one isn't done");
+    let failed: Vec<_> = r
+        .warnings
+        .iter()
+        .filter(|w| w.code == lemusync_api::WarningCode::UploadFailed)
+        .map(|w| w.detail.as_str())
+        .collect();
+    assert_eq!(failed, ["01-gz2e-gczelda: injected"]);
+    assert_eq!(lock_files(&remote), 0, "every lease released");
+    // The failed save kept its files and base: the next sync uploads it.
+    let again = pc.sync().await;
+    assert!(
+        actions(&again).contains(&("01-gz2e-gczelda".to_owned(), StreamAction::Upload)),
+        "{:?}",
+        actions(&again)
+    );
 }
 
 #[tokio::test]

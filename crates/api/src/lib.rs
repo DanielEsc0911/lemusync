@@ -179,6 +179,11 @@ pub enum WarningCode {
     LeaseRenewFailed,
     /// The lease couldn't be deleted after play; it goes stale after its TTL.
     LeaseReleaseFailed,
+    /// One save stream of a `play` couldn't upload after exit; its files stay on this device
+    /// and the next sync uploads them. `detail` is `<stream>: <error code>`.
+    UploadFailed,
+    /// `play anyway` played this save stream without its lease; `detail` is the stream.
+    PlayedWithoutLease,
 }
 
 /// Result of `lemusync scan`: what was found on this machine.

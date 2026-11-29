@@ -454,6 +454,11 @@ impl Repo {
         Ok(())
     }
 
+    /// A handle to the store for work that outlives `&self` (the lease drop guard).
+    pub(crate) fn store(&self) -> Store {
+        self.store.clone()
+    }
+
     pub(crate) async fn delete_lease(
         &self,
         stream: &StreamId,

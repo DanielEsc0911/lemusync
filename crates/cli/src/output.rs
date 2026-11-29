@@ -7,6 +7,7 @@ use std::time::Duration;
 use lemusync_api::{
     API_VERSION, ConflictInfo, DoctorReport, ErrorBody, ErrorReport, HistoryReport, LeaseInfo,
     PlayReport, ScanReport, StatusReport, StreamAction, StreamReport, SyncReport, Warning,
+    WarningCode,
 };
 use lemusync_engine::EngineError;
 use serde::Serialize;
@@ -225,35 +226,77 @@ pub fn sync(t: &I18n, r: &SyncReport, color: bool, elapsed: Option<Duration>) {
 /// After `play`: how the emulator exited, then the upload's stream line (one per save stream
 /// when the game has several, D59) and warnings. `game` is the game as [`label`] shows it.
 pub fn play(t: &I18n, emulator: &str, r: &PlayReport, game: &str, color: bool) {
-    line(
-        t,
+    for l in play_lines(t, emulator, r, game, color) {
+        println!("{l}");
+    }
+    warnings(t, &r.warnings);
+}
+
+/// The stdout lines of [`play`]. A stream whose upload failed (an `upload_failed` warning)
+/// reads as kept on this device; a game with no save as nothing to sync.
+fn play_lines(t: &I18n, emulator: &str, r: &PlayReport, game: &str, color: bool) -> Vec<String> {
+    let mut out = vec![t.t(
         "play-done",
         &[
             ("emulator", s(emulator.to_owned())),
             ("code", FluentValue::from(r.exit_code)),
         ],
-    );
+    )];
+    let failed: Vec<&str> = r
+        .warnings
+        .iter()
+        .filter(|w| w.code == WarningCode::UploadFailed)
+        .filter_map(|w| w.detail.split_once(": ").map(|(g, _)| g))
+        .collect();
+    let nothing = r.uploaded_streams.is_empty()
+        && r.uploaded.action == StreamAction::Nothing
+        && r.uploaded.files == 0
+        && r.uploaded.version.is_none();
     if r.uploaded_streams.len() > 1 {
         for st in &r.uploaded_streams {
-            upload_line(t, st, &format!("{game} ({})", st.game), color);
+            let label = format!("{game} ({})", st.game);
+            out.push(upload_line(
+                t,
+                st,
+                &label,
+                failed.contains(&st.game.as_str()),
+                color,
+            ));
         }
+    } else if let [st] = r.uploaded_streams.as_slice() {
+        out.push(upload_line(
+            t,
+            st,
+            game,
+            failed.contains(&st.game.as_str()),
+            color,
+        ));
+    } else if nothing {
+        out.push(t.t("play-nothing", &[("game", s(game.to_owned()))]));
     } else {
-        upload_line(t, &r.uploaded, game, color);
+        out.push(upload_line(t, &r.uploaded, game, false, color));
     }
-    warnings(t, &r.warnings);
+    out
 }
 
-fn upload_line(t: &I18n, st: &StreamReport, game: &str, color: bool) {
+fn upload_line(t: &I18n, st: &StreamReport, game: &str, failed: bool, color: bool) -> String {
+    let player = ("player", s(st.player.clone()));
+    let game = ("game", s(game.to_owned()));
+    if failed {
+        let kept = t.t("play-kept-local", &[]);
+        let kept = if color {
+            format!("\x1b[33m{kept}\x1b[0m")
+        } else {
+            kept
+        };
+        return t.t("sync-line", &[player, game, ("action", s(kept))]);
+    }
     let action = paint(
         st.action,
         t.t(&format!("action-{}", snake(&st.action)), &[]),
         color,
     );
-    let mut args = vec![
-        ("player", s(st.player.clone())),
-        ("game", s(game.to_owned())),
-        ("action", s(action)),
-    ];
+    let mut args = vec![player, game, ("action", s(action))];
     let key = if st.files > 0 {
         args.push(("files", FluentValue::from(st.files)));
         args.push(("size", s(crate::progress::mb(st.bytes))));
@@ -261,7 +304,7 @@ fn upload_line(t: &I18n, st: &StreamReport, game: &str, color: bool) {
     } else {
         "sync-line"
     };
-    line(t, key, &args);
+    t.t(key, &args)
 }
 
 /// Every conflict with its heads, numbered as `play` asks.
@@ -547,6 +590,82 @@ mod tests {
         );
         assert!(paint(StreamAction::Conflict, "c".into(), true).starts_with("\x1b[31m"));
         assert!(paint(StreamAction::Skipped, "s".into(), true).starts_with("\x1b[33m"));
+    }
+
+    fn play_report(uploaded: Vec<StreamReport>, warnings: Vec<Warning>) -> PlayReport {
+        let stream = |game: &str, action, files| StreamReport {
+            player: "Ana".into(),
+            emulator: "dolphin".into(),
+            game: game.into(),
+            account: Some("main".into()),
+            action,
+            version: None,
+            heads: vec![],
+            done: true,
+            files,
+            bytes: 0,
+        };
+        PlayReport {
+            api_version: API_VERSION,
+            pulled: stream("01-gale", StreamAction::Nothing, 0),
+            exit_code: 0,
+            uploaded: stream("01-gale", StreamAction::Nothing, 0),
+            pulled_streams: vec![],
+            uploaded_streams: uploaded,
+            lease: lemusync_api::PlayLease::Held,
+            renewals: 0,
+            warnings,
+        }
+    }
+
+    #[test]
+    fn a_play_with_no_save_reads_as_nothing_to_sync() {
+        let r = play_report(vec![], vec![]);
+        for (lang, want) in [("en", "nothing to sync"), ("es", "nada que sincronizar")] {
+            let lines = play_lines(&I18n::new(lang), "dolphin", &r, "Melee", false);
+            assert_eq!(lines.len(), 2, "{lines:?}");
+            assert!(
+                lines[1].contains("Melee") && lines[1].contains(want),
+                "{lines:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_play_names_the_saves_uploaded_and_the_ones_kept_local() {
+        let mut ok = play_report(vec![], vec![]).uploaded;
+        ok.game = "01-gz2e-gczelda2".into();
+        ok.action = StreamAction::Upload;
+        ok.files = 1;
+        let mut bad = ok.clone();
+        bad.game = "01-gz2e-gczelda".into();
+        bad.action = StreamAction::Nothing;
+        bad.files = 0;
+        bad.done = false;
+        let r = play_report(
+            vec![bad, ok],
+            vec![Warning {
+                code: WarningCode::UploadFailed,
+                detail: "01-gz2e-gczelda: backend_offline".into(),
+            }],
+        );
+        for (lang, up, kept) in [
+            ("en", "uploaded", "stays on this device"),
+            ("es", "subida", "queda en este dispositivo"),
+        ] {
+            let lines = play_lines(&I18n::new(lang), "dolphin", &r, "TP", false);
+            assert_eq!(lines.len(), 3, "{lines:?}");
+            assert!(
+                lines[1].contains("TP (01-gz2e-gczelda)") && lines[1].contains(kept),
+                "{lines:?}"
+            );
+            assert!(
+                lines[2].contains("TP (01-gz2e-gczelda2)")
+                    && lines[2].contains(up)
+                    && !lines[2].contains(kept),
+                "{lines:?}"
+            );
+        }
     }
 
     #[test]
