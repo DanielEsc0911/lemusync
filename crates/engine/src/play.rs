@@ -216,7 +216,7 @@ impl Engine {
                 handle.clone(),
                 &argv,
                 &names,
-                &folder,
+                &folder.dir,
                 launcher,
                 prompt,
                 &mut warnings,

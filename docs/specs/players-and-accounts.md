@@ -92,6 +92,9 @@ A scan lists the accounts it finds (id, plus the display name if the profile say
 ### Shared folders
 Some games write to a folder shared by all accounts (Wii U `user/common`). Per-player separation is impossible for those files. That part of the game drops to Basic (one lease for all players), and the UI says so. Profiles list such paths under `saves.shared`.
 
+## Emulators without accounts
+A profile with no `[accounts]` (Dolphin GameCube) has one implicit account per device, `main`, for the whole install ([D51](../decisions.md#d51-an-emulator-without-accounts-has-one-implicit-account-main-for-its-whole-install-2026-11-29)). `lemusync scan` lists it. `lemusync accounts map <player> <emulator> main` maps a player to it, and from then on every game the install holds syncs for that player. It is never orphaned, and `accounts create` does not apply.
+
 ## Single-user emulators (Standard tier)
 The emulator has one save location per game. Per-player saves work by **swapping**:
 - **Launcher mode:** before launch, the chosen player's latest version is restored into the emulator's save location. The current content is backed up first, and if it's dirty it's uploaded to its own stream first. After the emulator exits, the snapshot goes to the chosen player's stream.

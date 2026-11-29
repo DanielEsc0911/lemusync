@@ -1,7 +1,6 @@
 //! Conflicts: list them and write resolution versions (sync-model §Conflicts).
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use lemusync_api::{ConflictInfo, HeadInfo, StreamAction, StreamReport, Warning};
 use lemusync_core::heads::{Graph, heads};
@@ -22,7 +21,7 @@ pub(crate) struct Resolution<'a> {
     pub player: PlayerId,
     pub emulator: &'a str,
     pub game: &'a str,
-    pub folder: &'a Path,
+    pub folder: &'a crate::fsx::SaveDir,
     pub names: &'a [String],
     pub max_file_bytes: u64,
     pub versions: &'a BTreeMap<VersionId, Version>,
@@ -212,7 +211,7 @@ impl Engine {
             replace_local: false,
         });
         row.base = Some(v.id);
-        row.base_files = on_disk(r.folder, &v.files);
+        row.base_files = on_disk(&r.folder.dir, &v.files);
         row.highest_seen = row.highest_seen.max(Some(v.id));
         row.replace_local = false;
         self.state.put_stream(&row)?;

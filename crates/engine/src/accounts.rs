@@ -81,7 +81,7 @@ impl Engine {
                 continue;
             }
             let folder = save_folder(profile, install, &game, account)?;
-            let has_files = folder.is_dir() && !fsx::list_files(&folder)?.is_empty();
+            let has_files = folder.dir.is_dir() && !fsx::Scope::from(&folder).list()?.is_empty();
             let stream = self.repo_ref()?.stream_id(pid, &profile.id, &game);
             if has_files && !self.repo_ref()?.list_versions(&stream).await?.is_empty() {
                 relevant.push(game);
@@ -162,7 +162,7 @@ impl Engine {
         }
         let dest = history_dir(&self.env.locations.data_dir, &stream)
             .join(format!("{}-recover", now_ms()));
-        let snap = snapshot::take(&save.path, &dest, profile.max_file_bytes(), &|d| {
+        let snap = snapshot::take(save.scope(), &dest, profile.max_file_bytes(), &|d| {
             repo.blob_id(d)
         })?
         .ok_or_else(|| EngineError::Usage("folder_empty".into()))?;

@@ -134,7 +134,7 @@ mod tests {
             Err(EngineError::Config(_))
         ));
         assert!(matches!(
-            e.launch_argv("dolphin", "x", "80000001"),
+            e.launch_argv("nonesuch", "x", "80000001"),
             Err(EngineError::Usage(_))
         ));
     }
