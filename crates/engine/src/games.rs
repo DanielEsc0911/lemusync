@@ -30,6 +30,10 @@ pub const MAX_DEPTH: usize = 4;
 /// Entries a recursive file scan looks at in total, over every level.
 pub const MAX_SCAN_ENTRIES: usize = 50_000;
 
+/// Title `meta.xml`/`app.xml` files whose modification times the catalog cache watches, per
+/// install; past that, a launch miss or [`CATALOG_MAX_AGE`] picks up a change.
+const MAX_TITLE_STAMPS: usize = 512;
+
 /// How long a built catalog answers name and game lookups ([`Engine::catalog`]).
 pub const CATALOG_MAX_AGE: Duration = Duration::from_secs(60);
 
@@ -63,9 +67,19 @@ pub struct Found {
     pub name: Option<String>,
     /// `None`: a name only (a Wii U update or DLC folder, a title known from its save).
     pub path: Option<PathBuf>,
-    /// Lower wins within one source: the disc number for a `GameCube` disc (0 for the first
-    /// disc); for Wii U, [`RANK_FOLDER`], [`RANK_WUA`], [`RANK_DISC`].
-    pub rank: u8,
+    /// Which kind of find wins within one source, lower first: for Wii U [`RANK_FOLDER`],
+    /// [`RANK_WUA`], [`RANK_DISC`]; 0 for everything else.
+    pub source_rank: u8,
+    /// The `GameCube` disc number (0 for the first disc); 0 for everything else. Compared
+    /// after `source_rank`.
+    pub disc: u8,
+}
+
+impl Found {
+    /// Lower wins within one source: `source_rank`, then `disc`.
+    fn order(&self) -> (u8, u8) {
+        (self.source_rank, self.disc)
+    }
 }
 
 /// An unpacked Wii U title folder: wins over any archive or image of the same title.
@@ -290,7 +304,8 @@ fn disc_in(path: &Path) -> Option<Found> {
         key,
         name: disc.name.as_deref().and_then(clean_name),
         path: Some(path.to_path_buf()),
-        rank: disc.disc,
+        source_rank: 0,
+        disc: disc.disc,
     })
 }
 
@@ -307,7 +322,7 @@ fn wiiu_in(path: &Path, ctx: &Context) -> Option<Found> {
         let title = ctx.products.get(&code)?;
         return Some(Found {
             path: Some(path.to_path_buf()),
-            rank: RANK_DISC,
+            source_rank: RANK_DISC,
             ..title.clone()
         });
     }
@@ -324,7 +339,8 @@ fn wiiu_in(path: &Path, ctx: &Context) -> Option<Found> {
         key: title.key,
         name: title.name,
         path: Some(path.to_path_buf()),
-        rank: RANK_WUA,
+        source_rank: RANK_WUA,
+        disc: 0,
     })
 }
 
@@ -341,7 +357,7 @@ fn file_in(rule: &GameFiles, path: &Path, ctx: &Context) -> Option<Found> {
 /// profile's reader. With `recursive`, folders down to [`MAX_DEPTH`] levels, at most
 /// [`MAX_ENTRIES`] entries per folder and [`MAX_SCAN_ENTRIES`] in all (entries that could be
 /// read; the scan ends as soon as the total is spent). Symlinks are never followed. One entry
-/// per key: the lowest rank, then the first path.
+/// per key: the lowest [`Found::order`], then the first path.
 #[must_use]
 pub fn scan_files(rule: &GameFiles, dir: &Path, recursive: bool, ctx: &Context) -> Vec<Found> {
     if !usable_dir(dir) {
@@ -373,7 +389,7 @@ pub fn scan_files(rule: &GameFiles, dir: &Path, recursive: bool, ctx: &Context) 
             }
         }
     }
-    hits.sort_by(|a, b| (&a.key, a.rank, &a.path).cmp(&(&b.key, b.rank, &b.path)));
+    hits.sort_by(|a, b| (&a.key, a.order(), &a.path).cmp(&(&b.key, b.order(), &b.path)));
     hits.dedup_by(|b, a| a.key == b.key);
     hits
 }
@@ -477,7 +493,8 @@ fn title_found(title: Title, dir: PathBuf) -> Found {
         key: title.key,
         name: title.name,
         path: title.base.then_some(dir),
-        rank: RANK_FOLDER,
+        source_rank: RANK_FOLDER,
+        disc: 0,
     }
 }
 
@@ -561,18 +578,26 @@ fn context(
     }
     let lang = ctx.lang_name.as_deref();
     let mut listed = Vec::new();
+    let mut stamped = 0;
     let dirs = &install.title_dirs;
     for (dir, list) in [(&dirs.saves, true), (&dirs.installed, false)] {
         let Some(dir) = dir.as_deref().filter(|d| granted(d)) else {
             continue;
         };
         watched.push(dir.to_path_buf());
-        for (_, title) in titles_below(scan, dir, lang) {
+        for (path, title) in titles_below(scan, dir, lang) {
+            // A meta.xml rewritten in place doesn't touch its folder's modification time.
+            let files = std::iter::once(&scan.marker).chain(&scan.app);
+            for file in files.take(MAX_TITLE_STAMPS.saturating_sub(stamped)) {
+                watched.push(path.join(file));
+                stamped += 1;
+            }
             let found = Found {
                 key: title.key.clone(),
                 name: title.name.clone(),
                 path: None,
-                rank: u8::MAX,
+                source_rank: u8::MAX,
+                disc: 0,
             };
             if title.base
                 && let Some(code) = &title.product
@@ -715,9 +740,9 @@ impl Engine {
         let mut out = Vec::new();
         for profile in bundled()? {
             let settings = self.config.emulators.get(&profile.id);
-            let mut merged: BTreeMap<String, (GameEntry, u8)> = BTreeMap::new();
+            let mut merged: BTreeMap<String, (GameEntry, (u8, u8))> = BTreeMap::new();
             let mut add = |found: Found, source: GameSource| {
-                let (e, rank) = merged.entry(found.key.clone()).or_insert_with(|| {
+                let (e, order) = merged.entry(found.key.clone()).or_insert_with(|| {
                     (
                         GameEntry {
                             emulator: profile.id.clone(),
@@ -726,19 +751,20 @@ impl Engine {
                             path: None,
                             source,
                         },
-                        u8::MAX,
+                        (u8::MAX, u8::MAX),
                     )
                 });
                 // The first name found is kept. A later source wins the path; within one
-                // source the lowest rank, then the first folder. A name-only find leaves the
+                // source the lowest order, then the first folder. A name-only find leaves the
                 // path and the source as they are.
+                let rank = found.order();
                 e.name = e.name.take().or(found.name);
                 if let Some(path) = found.path
-                    && (e.path.is_none() || e.source != source || found.rank < *rank)
+                    && (e.path.is_none() || e.source != source || rank < *order)
                 {
                     e.path = Some(path);
                     e.source = source;
-                    *rank = found.rank;
+                    *order = rank;
                 }
             };
             if let Some(rules) = &profile.games {
@@ -775,7 +801,8 @@ impl Engine {
                             key,
                             name: None,
                             path: Some(path.clone()),
-                            rank: 0,
+                            source_rank: 0,
+                            disc: 0,
                         },
                         GameSource::Config,
                     );
@@ -1322,13 +1349,15 @@ mod tests {
                     key: "10101c00".into(),
                     name: Some("Game A".into()),
                     path: Some(a.clone()),
-                    rank: 0,
+                    source_rank: 0,
+                    disc: 0,
                 },
                 Found {
                     key: "101ddd00".into(),
                     name: None,
                     path: Some(b),
-                    rank: 0,
+                    source_rank: 0,
+                    disc: 0,
                 },
             ]
         );
@@ -1389,7 +1418,8 @@ mod tests {
                 // Joined part by part: under the `\\?\` prefix canonicalize gives on
                 // Windows, `/` is not a separator.
                 path: Some(root.join("games").join("Synthetic Game")),
-                rank: 0,
+                source_rank: 0,
+                disc: 0,
             }]
         );
     }
@@ -1670,6 +1700,39 @@ mod tests {
             (Some("Mario Kart 8"), None)
         );
         assert_eq!(mk8.source, GameSource::Emulator);
+    }
+
+    #[test]
+    fn a_title_meta_xml_rewritten_in_place_refreshes_the_cached_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        let listed = dir.path().join("listed");
+        std::fs::create_dir_all(&listed).unwrap();
+        let (e, mlc) = cemu_install(dir.path(), &listed, None);
+        title_meta(&mlc, "save", "000500001010EC00", "WUP-P-AMKE", "Old", "");
+        let name = |e: &Engine| {
+            let games = e.catalog().unwrap();
+            entry(&games, "1010ec00").unwrap().name.clone()
+        };
+        assert_eq!(name(&e).as_deref(), Some("Old"));
+        let builds = e.catalog_builds();
+        assert_eq!(name(&e).as_deref(), Some("Old"));
+        assert_eq!(e.catalog_builds(), builds, "cached");
+        // Same folder, same file: only the file's own modification time changes.
+        let file = mlc.join("usr/save/00050000/1010ec00/meta/meta.xml");
+        let old = std::fs::metadata(&file).unwrap().modified().unwrap();
+        std::fs::write(
+            &file,
+            wiiu_meta("000500001010EC00", "WUP-P-AMKE", "New", ""),
+        )
+        .unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(old + Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(name(&e).as_deref(), Some("New"));
+        assert_eq!(e.catalog_builds(), builds + 1);
     }
 
     #[test]

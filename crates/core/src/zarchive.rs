@@ -3,7 +3,8 @@
 //! or `None`). Untrusted input (B2): every section is checked against the file size, every tree
 //! index against the tree, every block against the compressed-data section; the file read is
 //! capped at [`MAX_FILE`] and only the blocks it spans are read and decompressed, each to exactly
-//! one 64 KiB block. Format from Exzap/ZArchive `include/zarchive/zarchivecommon.h`,
+//! one 64 KiB block; folder walks are capped and the whole lookup has a read budget
+//! ([`MAX_READS`], [`MAX_READ_BYTES`]). Format from Exzap/ZArchive `include/zarchive/zarchivecommon.h`,
 //! `src/zarchivereader.cpp` and `src/zarchivewriter.cpp`, cited in
 //! docs/specs/emulator-profiles.md (Game discovery, Cemu).
 
@@ -16,16 +17,26 @@ pub const FOOTER_LEN: usize = 16 * 6 + 32 + 8 + 4 + 4;
 pub const BLOCK: usize = 64 * 1024;
 /// Largest file this reader returns.
 pub const MAX_FILE: u64 = 1024 * 1024;
-/// Entries of one folder looked at.
-pub const MAX_DIR_ENTRIES: u32 = 4096;
+/// Entries of the root folder looked at.
+pub const MAX_ROOT_ENTRIES: u32 = 4096;
+/// Entries of any other folder looked at.
+pub const MAX_DIR_ENTRIES: u32 = 256;
+/// Title folders tried.
+pub const MAX_TITLES: usize = 16;
+/// Reads of the archive per [`title_meta`], the footer included.
+pub const MAX_READS: u32 = 512;
+/// Bytes read from the archive per [`title_meta`], the footer included.
+pub const MAX_READ_BYTES: u64 = 4 * 1024 * 1024;
+/// Longest title folder name: 16 hex digits, `_v`, a `u32` version (10 digits).
+const MAX_TITLE_NAME: u64 = 16 + 2 + 10;
 const MAGIC: u32 = 0x169F_52D6;
 const VERSION_1: u32 = 0x61BF_3A01;
 /// Blocks per offset record: a `u64` base offset, then 16 `u16` sizes minus one.
 const PER_RECORD: u64 = 16;
 const RECORD_LEN: u64 = 8 + 2 * PER_RECORD;
 const ENTRY_LEN: u64 = 16;
-/// A zstd window larger than this is refused (a block is 64 KiB).
-const MAX_WINDOW: u64 = 8 * 1024 * 1024;
+/// A zstd window larger than one block is refused: a block decompresses to exactly 64 KiB.
+const MAX_WINDOW: u64 = BLOCK as u64;
 
 type ReadAt<'a> = &'a mut dyn FnMut(u64, usize) -> Option<Vec<u8>>;
 
@@ -110,19 +121,37 @@ impl Entry {
     }
 }
 
-/// An open archive: the footer and the reader of its bytes.
+/// An open archive: the footer, the reader of its bytes, what is left of the read budget
+/// ([`MAX_READS`], [`MAX_READ_BYTES`]) and the last offset record read.
 struct Archive<'a> {
     footer: Footer,
-    read_at: ReadAt<'a>,
+    source: ReadAt<'a>,
+    reads: u32,
+    bytes: u64,
+    /// A read was refused because the budget was spent.
+    spent: bool,
+    record: Option<(u64, Vec<u8>)>,
 }
 
 impl Archive<'_> {
+    /// `len` bytes at `at`, counted against the budget; `None` once it is spent.
+    fn read_at(&mut self, at: u64, len: usize) -> Option<Vec<u8>> {
+        let bytes = self.bytes.saturating_add(len as u64);
+        if self.reads >= MAX_READS || bytes > MAX_READ_BYTES {
+            self.spent = true;
+            return None;
+        }
+        self.reads += 1;
+        self.bytes = bytes;
+        (self.source)(at, len)
+    }
+
     fn entry(&mut self, index: u32) -> Option<Entry> {
         let at = u64::from(index).checked_mul(ENTRY_LEN)?;
         if at.checked_add(ENTRY_LEN)? > self.footer.tree.size {
             return None;
         }
-        let b = (self.read_at)(self.footer.tree.offset + at, 16)?;
+        let b = self.read_at(self.footer.tree.offset + at, 16)?;
         let flag = be_u32(&b, 0)?;
         let (w1, w2, w3) = (be_u32(&b, 4)?, be_u32(&b, 8)?, be_u32(&b, 12)?);
         let name = flag & 0x7FFF_FFFF;
@@ -141,16 +170,18 @@ impl Archive<'_> {
         })
     }
 
-    /// A node name: a length byte (MSB set: a second byte holds bits 7..15, as the writer stores
-    /// it), then the bytes. `None` for the root's `0x7FFFFFFF` or anything outside the table.
-    fn name(&mut self, offset: u32) -> Option<Vec<u8>> {
+    /// Where a node name's bytes are: (file offset, length). The name is a length byte (MSB
+    /// set: a second byte holds bits 7..15, as the writer stores it), then the bytes; only the
+    /// length is read. `None` for the root's `0x7FFFFFFF`, an empty name, or one that runs
+    /// past the name table.
+    fn name_span(&mut self, offset: u32) -> Option<(u64, u64)> {
         let names = self.footer.names;
         let off = u64::from(offset);
         if offset == 0x7FFF_FFFF || off >= names.size {
             return None;
         }
         let head_len = usize::try_from((names.size - off).min(2)).ok()?;
-        let head = (self.read_at)(names.offset + off, head_len)?;
+        let head = self.read_at(names.offset + off, head_len)?;
         let first = *head.first()?;
         let (len, skip) = if first & 0x80 == 0 {
             (u64::from(first), 1)
@@ -161,36 +192,66 @@ impl Archive<'_> {
         if start.checked_add(len)? > names.size || len == 0 {
             return None;
         }
-        (self.read_at)(names.offset + start, usize::try_from(len).ok()?)
+        Some((names.offset + start, len))
     }
 
-    /// The direct children of a folder entry: (index, entry, name), at most
-    /// [`MAX_DIR_ENTRIES`].
-    fn children(&mut self, dir: Entry) -> Vec<(Entry, Vec<u8>)> {
+    /// The name at `offset`, read only when it is at most `max` bytes long.
+    fn name_upto(&mut self, offset: u32, max: u64) -> Option<Vec<u8>> {
+        let (at, len) = self.name_span(offset)?;
+        if len > max {
+            return None;
+        }
+        self.read_at(at, usize::try_from(len).ok()?)
+    }
+
+    /// The child of `dir` named `name`, ASCII case ignored (`CompareNodeNameBool`): the first
+    /// match among its first [`MAX_DIR_ENTRIES`] entries. A name of another length is not read.
+    fn child(&mut self, dir: Entry, name: &str) -> Option<Entry> {
         let Entry::Dir { start, count, .. } = dir else {
-            return Vec::new();
+            return None;
         };
-        let mut out = Vec::new();
+        let want = name.as_bytes();
         for i in 0..count.min(MAX_DIR_ENTRIES) {
-            let Some(index) = start.checked_add(i) else {
+            let entry = self.entry(start.checked_add(i)?)?;
+            let len = want.len() as u64;
+            if let Some((at, n)) = self.name_span(entry.name())
+                && n == len
+                && self
+                    .read_at(at, want.len())
+                    .is_some_and(|got| got.eq_ignore_ascii_case(want))
+            {
+                return Some(entry);
+            }
+        }
+        None
+    }
+
+    /// The root's title folders (named `<16 hex>_v<n>`), in archive order: at most
+    /// [`MAX_TITLES`] among its first [`MAX_ROOT_ENTRIES`] entries. Files and names longer than
+    /// a title folder name are skipped unread.
+    fn titles(&mut self, root: Entry) -> Vec<(Entry, u64)> {
+        let mut out = Vec::new();
+        let Entry::Dir { start, count, .. } = root else {
+            return out;
+        };
+        for i in 0..count.min(MAX_ROOT_ENTRIES) {
+            if out.len() >= MAX_TITLES {
+                break;
+            }
+            let Some(entry) = start.checked_add(i).and_then(|i| self.entry(i)) else {
                 break;
             };
-            let Some(entry) = self.entry(index) else {
-                break;
-            };
-            if let Some(name) = self.name(entry.name()) {
-                out.push((entry, name));
+            if !matches!(entry, Entry::Dir { .. }) {
+                continue;
+            }
+            if let Some(id) = self
+                .name_upto(entry.name(), MAX_TITLE_NAME)
+                .and_then(|n| title_folder(&n))
+            {
+                out.push((entry, id));
             }
         }
         out
-    }
-
-    /// The child of `dir` named `name`, ASCII case ignored (`CompareNodeNameBool`).
-    fn child(&mut self, dir: Entry, name: &str) -> Option<Entry> {
-        self.children(dir)
-            .into_iter()
-            .find(|(_, n)| n.eq_ignore_ascii_case(name.as_bytes()))
-            .map(|(e, _)| e)
     }
 
     /// The bytes of the file at `rel` (`a/b/c`) below `dir`, at most 8 levels.
@@ -205,18 +266,30 @@ impl Archive<'_> {
         self.read(node)
     }
 
+    /// Offset record `index`, kept for the next block (a file's blocks share records).
+    fn record(&mut self, index: u64) -> Option<Vec<u8>> {
+        if let Some((i, rec)) = &self.record
+            && *i == index
+        {
+            return Some(rec.clone());
+        }
+        let rec_at = index.checked_mul(RECORD_LEN)?;
+        if rec_at.checked_add(RECORD_LEN)? > self.footer.records.size {
+            return None;
+        }
+        let rec = self.read_at(
+            self.footer.records.offset + rec_at,
+            usize::try_from(RECORD_LEN).ok()?,
+        )?;
+        self.record = Some((index, rec.clone()));
+        Some(rec)
+    }
+
     /// One decompressed block (`LoadBlock`): its compressed offset is the record's base plus
     /// the sizes before it; a block stored at exactly 64 KiB is raw, anything else is one zstd
     /// frame that must decompress to exactly 64 KiB.
     fn block(&mut self, index: u64) -> Option<Vec<u8>> {
-        let rec_at = (index / PER_RECORD).checked_mul(RECORD_LEN)?;
-        if rec_at.checked_add(RECORD_LEN)? > self.footer.records.size {
-            return None;
-        }
-        let rec = (self.read_at)(
-            self.footer.records.offset + rec_at,
-            usize::try_from(RECORD_LEN).ok()?,
-        )?;
+        let rec = self.record(index / PER_RECORD)?;
         let sub = usize::try_from(index % PER_RECORD).ok()?;
         let mut offset = be_u64(&rec, 0)?;
         for i in 0..sub {
@@ -226,7 +299,7 @@ impl Archive<'_> {
         if offset.checked_add(size as u64)? > self.footer.data.size {
             return None;
         }
-        let raw = (self.read_at)(self.footer.data.offset + offset, size)?;
+        let raw = self.read_at(self.footer.data.offset + offset, size)?;
         if size == BLOCK {
             return Some(raw);
         }
@@ -289,9 +362,10 @@ pub struct TitleMeta {
 
 /// `<title folder>/<marker>` (`meta/meta.xml`) of a `.wua` of `file_len` bytes, and
 /// `<title folder>/<app>` (`code/app.xml`) when given. Title folders are the root's folders
-/// named `<16 hex>_v<n>`; one whose id's high half is `00050000` (a base game) is tried first,
-/// then the others in archive order. Names match with ASCII case ignored. `None` when no title
-/// folder has a readable marker.
+/// named `<16 hex>_v<n>` (at most [`MAX_TITLES`]); one whose id's high half is `00050000` (a
+/// base game) is tried first, then the others in archive order. Names match with ASCII case
+/// ignored. `None` when no title folder has a readable marker, or when the read budget
+/// ([`MAX_READS`], [`MAX_READ_BYTES`]) runs out before the answer is complete.
 pub fn title_meta(
     file_len: u64,
     read_at: ReadAt<'_>,
@@ -303,26 +377,30 @@ pub fn title_meta(
         return None;
     }
     let footer = parse_footer(&read_at(footer_at, FOOTER_LEN)?, file_len)?;
-    let mut archive = Archive { footer, read_at };
+    let mut archive = Archive {
+        footer,
+        source: read_at,
+        reads: 1,
+        bytes: FOOTER_LEN as u64,
+        spent: false,
+        record: None,
+    };
     let root = archive.entry(0)?;
     if !matches!(root, Entry::Dir { .. }) {
         return None;
     }
-    let mut titles: Vec<(Entry, u64)> = archive
-        .children(root)
-        .into_iter()
-        .filter(|(e, _)| matches!(e, Entry::Dir { .. }))
-        .filter_map(|(e, n)| Some((e, title_folder(&n)?)))
-        .collect();
+    let mut titles = archive.titles(root);
     titles.sort_by_key(|(_, id)| id >> 32 != 0x0005_0000);
-    titles.into_iter().find_map(|(dir, folder_id)| {
+    let found = titles.into_iter().find_map(|(dir, folder_id)| {
         let meta = archive.file(dir, marker)?;
         Some(TitleMeta {
             folder_id,
             meta,
             app: app.and_then(|a| archive.file(dir, a)),
         })
-    })
+    });
+    // A half-read answer (app.xml cut off by the budget) could misjudge the title.
+    found.filter(|_| !archive.spent)
 }
 
 /// Builds archives for tests (this crate's and, with the `test-util` feature, the engine's).
@@ -343,14 +421,31 @@ pub mod testing {
         u32::try_from(v & 0xFFFF_FFFF).unwrap_or(0).to_be_bytes()
     }
 
+    /// The frame header as libzstd writes it for a 64 KiB block (`ZSTD_compress`, the content
+    /// size known): single segment, so the window is the 64 KiB content size. `ruzstd` writes
+    /// a window descriptor instead of the content size: the descriptor byte keeps only its
+    /// checksum flag, gains the single-segment flag and a 2-byte content size (65536 - 256).
+    fn single_segment(frame: &[u8]) -> Vec<u8> {
+        assert_eq!(
+            frame[4] & 0xE3,
+            0,
+            "no content size, single segment or dictionary"
+        );
+        let mut out = frame[..4].to_vec();
+        out.push(0x40 | 0x20 | (frame[4] & 0x04));
+        out.extend_from_slice(&u16::try_from(BLOCK - 256).unwrap_or(0).to_le_bytes());
+        out.extend_from_slice(&frame[6..]);
+        out
+    }
+
     /// Data blocks (zstd unless that isn't smaller, as `StoreBlock`) and their offset records.
     fn blocks(data: &[u8]) -> (Vec<u8>, Vec<u8>) {
         let (mut out, mut records) = (Vec::new(), Vec::new());
         for (i, block) in data.chunks(BLOCK).enumerate() {
-            let packed = ruzstd::encoding::compress_to_vec(
+            let packed = single_segment(&ruzstd::encoding::compress_to_vec(
                 block,
                 ruzstd::encoding::CompressionLevel::Fastest,
-            );
+            ));
             let stored: &[u8] = if packed.len() < BLOCK { &packed } else { block };
             if i % 16 == 0 {
                 records.extend_from_slice(&(out.len() as u64).to_be_bytes());
@@ -516,6 +611,86 @@ mod tests {
         let big = vec![b' '; usize::try_from(MAX_FILE).unwrap() + 1];
         let f = build(&[("0005000010172600_v0/meta/meta.xml", &big)]);
         assert_eq!(meta_of(&f), None);
+    }
+
+    /// Every read's (offset, length), and the title found.
+    fn reads_of(file: &[u8]) -> (Option<TitleMeta>, Vec<(u64, usize)>) {
+        let mut log = Vec::new();
+        let mut inner = reader(file);
+        let got = title_meta(
+            file.len() as u64,
+            &mut |at, len| {
+                log.push((at, len));
+                inner(at, len)
+            },
+            "meta/meta.xml",
+            Some("code/app.xml"),
+        );
+        (got, log)
+    }
+
+    #[test]
+    fn long_names_are_never_read() {
+        const LONG: usize = 120;
+        let long_name =
+            |prefix: &str, i: usize| format!("{prefix}{i:0>w$}", w = LONG - prefix.len());
+        let roots: Vec<String> = (0..100)
+            .map(|i| format!("{}/f", long_name("a", i)))
+            .collect();
+        let metas: Vec<String> = (0..100)
+            .map(|i| format!("0005000010172600_v0/meta/{}", long_name("a", i)))
+            .collect();
+        let mut files: Vec<(&str, &[u8])> = vec![("0005000010172600_v0/meta/meta.xml", META)];
+        files.extend(roots.iter().chain(&metas).map(|p| (p.as_str(), &b"x"[..])));
+        let f = build(&files);
+        let (got, log) = reads_of(&f);
+        assert_eq!(got.unwrap().meta, META);
+        assert!(
+            log.iter().all(|&(_, len)| len != LONG),
+            "a long name was read"
+        );
+        let total: usize = log.iter().map(|&(_, len)| len).sum();
+        assert!(
+            log.len() <= MAX_READS as usize && total < 64 * 1024,
+            "{total}"
+        );
+    }
+
+    #[test]
+    fn many_title_folders_stop_at_the_cap() {
+        let paths: Vec<String> = (0..4096).map(|i| format!("{i:016x}_v0/x")).collect();
+        let files: Vec<(&str, &[u8])> = paths.iter().map(|p| (p.as_str(), &b"x"[..])).collect();
+        let (got, log) = reads_of(&build(&files));
+        assert_eq!(got, None);
+        // The root walk stops at 16 title folders; each one costs a handful of reads.
+        assert!(log.len() < 200, "{}", log.len());
+    }
+
+    #[test]
+    fn a_hostile_root_runs_out_of_budget() {
+        // 4096 folders that aren't titles, then the title, past the budget.
+        let paths: Vec<String> = (0..4096).map(|i| format!("0000-{i:04}/x")).collect();
+        let mut files: Vec<(&str, &[u8])> = paths.iter().map(|p| (p.as_str(), &b"x"[..])).collect();
+        files.push(("0005000010172600_v0/meta/meta.xml", META));
+        let (got, log) = reads_of(&build(&files));
+        assert_eq!(got, None);
+        assert_eq!(log.len(), MAX_READS as usize);
+        let total: usize = log.iter().map(|&(_, len)| len).sum();
+        assert!(total as u64 <= MAX_READ_BYTES);
+    }
+
+    #[test]
+    fn a_file_over_many_blocks_reads_each_record_once() {
+        let mut meta = META.to_vec();
+        meta.extend(std::iter::repeat_n(b' ', 10 * BLOCK));
+        let f = build(&[("0005000010172600_v0/meta/meta.xml", &meta)]);
+        let (got, log) = reads_of(&f);
+        assert_eq!(got.unwrap().meta, meta);
+        let records = log
+            .iter()
+            .filter(|&&(_, len)| len as u64 == RECORD_LEN)
+            .count();
+        assert_eq!(records, 1);
     }
 
     #[test]
