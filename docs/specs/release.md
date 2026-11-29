@@ -100,7 +100,7 @@ GUI executable names: `LemuSync.exe` (Windows), `LemuSync.app` (macOS), `lemusyn
 5. Installs both binaries through a temp file and a rename. The daemon stays a real file in `~/.cargo/bin`, which the tray's GUI lookup needs ([status-and-notifications](ui/status-and-notifications.md#desktop-tray-and-menu-bar)).
 6. Copies the app bundle to `~/.local/opt/lemusync.new`, keeps the old bundle as `~/.local/opt/lemusync.bak`, renames the new one into place and links `~/.cargo/bin/lemusync-gui` to it.
 7. Writes `~/.local/share/applications/io.github.danielesc0911.lemusync.desktop` (the packaged entry with an absolute `Exec`, built without a sed replacement and quoted per the desktop entry spec when the path has a reserved character such as a space) and the hicolor 256 px icon.
-8. Waits up to 20 s for the restarted daemon to answer (`lemusync status --json` carries `daemon`), then ends with `lemusync status` and `lemusync doctor`.
+8. Waits up to 20 s for the restarted daemon's socket (`$XDG_RUNTIME_DIR/lemusync/daemon.sock`, newer than the start), then ends with `lemusync status` and `lemusync doctor`. It never probes with `lemusync` itself: before the daemon answers, a command runs in-process and takes the data lock, and the starting daemon would exit "already running" until systemd retries it.
 
 It never touches config, keys, state, saves or the service unit file. `CARGO_HOME` and `XDG_DATA_HOME` are honoured.
 
