@@ -26,6 +26,9 @@ pub struct Install {
     /// granted, so the paths above come from profile defaults and may be stale. Sync must refuse
     /// provisional installs (Task 15); scan only reports them.
     pub provisional: bool,
+    /// The Flatpak app id when the winning root is a `{flatpak:<id>}` template: without a
+    /// user `exe`, `launch_argv` starts `flatpak run <id>` (D56).
+    pub flatpak_app: Option<String>,
 }
 
 /// # Errors
@@ -39,6 +42,30 @@ pub fn bundled() -> Result<Vec<Profile>, EngineError> {
 
 fn config_err(e: &impl ToString) -> EngineError {
     EngineError::Config(e.to_string())
+}
+
+/// The `<id>` of a root template that starts with `{flatpak:<id>}`.
+fn flatpak_of(template: &str) -> Option<&str> {
+    template
+        .strip_prefix("{flatpak:")
+        .and_then(|r| r.split('}').next())
+}
+
+/// An app id `flatpak run` may be given (D56): reverse-DNS, at least three dot-separated
+/// elements of ASCII letters, digits, `_` and `-`, none starting with a digit or `-`, at most
+/// 255 bytes. Stricter than [`valid_app_id`], which only keeps it a safe path component.
+#[must_use]
+pub fn valid_run_id(app: &str) -> bool {
+    let parts: Vec<&str> = app.split('.').collect();
+    app.len() <= 255
+        && parts.len() >= 3
+        && parts.iter().all(|p| {
+            p.bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        })
 }
 
 /// A Flatpak app id is a path component built from reverse-DNS names: nothing else is allowed.
@@ -65,10 +92,7 @@ fn vars(profile: &Profile, loc: &Locations) -> Result<BTreeMap<String, String>, 
             .iter()
             .chain(linux.config_roots.iter().flatten())
         {
-            if let Some(app) = t
-                .strip_prefix("{flatpak:")
-                .and_then(|r| r.split('}').next())
-            {
+            if let Some(app) = flatpak_of(t) {
                 if !valid_app_id(app) {
                     return Err(EngineError::Config("invalid_flatpak_app_id".into()));
                 }
@@ -111,16 +135,16 @@ pub fn resolve(
                 .and_then(|c| c.get(i))
                 .map_or(Ok(base.display().to_string()), |c| expand(c, &vars))
                 .map_err(|e| config_err(&e))?;
-            found = Some((base, PathBuf::from(config)));
+            found = Some((base, PathBuf::from(config), flatpak_of(root)));
             break;
         }
     }
     if found.is_none()
         && let Some(o) = override_root.filter(|o| o.is_dir())
     {
-        found = Some((o.to_path_buf(), o.to_path_buf()));
+        found = Some((o.to_path_buf(), o.to_path_buf(), None));
     }
-    let Some((base, config_dir)) = found else {
+    let Some((base, config_dir, flatpak_app)) = found else {
         return Ok(None);
     };
     vars.insert("base".to_owned(), base.display().to_string());
@@ -161,6 +185,7 @@ pub fn resolve(
         accounts_root,
         warnings,
         provisional,
+        flatpak_app: flatpak_app.map(str::to_owned),
     }))
 }
 
@@ -251,6 +276,65 @@ mod tests {
         assert_eq!(i.base, flat);
         assert_eq!(i.saves_root, flat.join("GC"));
         assert!(i.accounts_root.is_none() && !i.provisional);
+    }
+
+    #[test]
+    fn the_flatpak_app_is_known_only_when_the_flatpak_root_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let loc = Locations::under(dir.path());
+        let native = loc.xdg_data.join("dolphin-emu");
+        std::fs::create_dir_all(&native).unwrap();
+        let i = resolve(&dolphin(), &loc, None, &|_| true).unwrap().unwrap();
+        assert_eq!(i.flatpak_app, None);
+        assert_eq!(i.config_dir, loc.xdg_config.join("dolphin-emu"));
+        let app = loc.home.join(".var/app/org.DolphinEmu.dolphin-emu");
+        std::fs::create_dir_all(app.join("data/dolphin-emu")).unwrap();
+        let i = resolve(&dolphin(), &loc, None, &|_| true).unwrap().unwrap();
+        assert_eq!(i.flatpak_app.as_deref(), Some("org.DolphinEmu.dolphin-emu"));
+        assert_eq!(i.config_dir, app.join("config/dolphin-emu"));
+        // A legacy ~/.dolphin-emu wins over both and keeps Dolphin.ini in its Config folder.
+        let legacy = loc.home.join(".dolphin-emu");
+        std::fs::create_dir_all(&legacy).unwrap();
+        let i = resolve(&dolphin(), &loc, None, &|_| true).unwrap().unwrap();
+        assert_eq!(i.flatpak_app, None);
+        assert_eq!(i.config_dir, legacy.join("Config"));
+        // A user root override on the Flatpak folder is still the Flatpak install.
+        let i = resolve(
+            &dolphin(),
+            &loc,
+            Some(&app.join("data/dolphin-emu")),
+            &|_| true,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(i.flatpak_app.as_deref(), Some("org.DolphinEmu.dolphin-emu"));
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let i = resolve(&dolphin(), &loc, Some(&elsewhere), &|_| true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(i.flatpak_app, None);
+    }
+
+    #[test]
+    fn run_ids_are_reverse_dns() {
+        for ok in ["org.DolphinEmu.dolphin-emu", "info.cemu.Cemu", "a.b._c"] {
+            assert!(valid_run_id(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "info.cemu",
+            "a..b",
+            ".a.b.c",
+            "a.b.1c",
+            "a.b.-c",
+            "a.b.c d",
+            "--user.a.b",
+            "a.b/c.d",
+            &format!("a.b.{}", "c".repeat(260)),
+        ] {
+            assert!(!valid_run_id(bad), "{bad}");
+        }
     }
 
     #[test]

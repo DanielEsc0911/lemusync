@@ -112,14 +112,18 @@ impl Engine {
         Ok(self.stream_for(player, emulator, game).await?.0)
     }
 
+    /// `game` may be a Dolphin disc key: it names the one save stream the disc owns
+    /// (`Engine::game_stream`).
+    ///
     /// # Errors
-    /// `Usage` for an unknown player; storage errors.
+    /// `Usage` for an unknown player, `game_no_save` or `game_many_saves`; storage errors.
     pub async fn history(
         &mut self,
         player: &str,
         emulator: &str,
         game: &str,
     ) -> Result<HistoryReport, EngineError> {
+        let game = &self.game_stream(player, emulator, game).await?;
         let stream = self.stream_of(player, emulator, game).await?;
         let mut warnings = Vec::new();
         let versions = self.fetch_graph(&stream, &mut warnings).await?;
@@ -164,7 +168,8 @@ impl Engine {
     /// unchanged, so the next `sync` uploads the result as a new version.
     ///
     /// # Errors
-    /// `Usage` for an unknown version, backup, player or mapping; restore errors.
+    /// `Usage` for an unknown version, backup, player or mapping, `game_no_save` or
+    /// `game_many_saves` (a disc key, as [`Engine::history`]); restore errors.
     pub async fn restore(
         &mut self,
         player: &str,
@@ -173,6 +178,7 @@ impl Engine {
         what: &str,
     ) -> Result<StreamReport, EngineError> {
         self.recover_journal()?;
+        let game = &self.game_stream(player, emulator, game).await?;
         let Target {
             stream,
             account,

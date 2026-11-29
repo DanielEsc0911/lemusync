@@ -1,10 +1,12 @@
 # Verified: Dolphin 2606a, Linux (Flatpak org.DolphinEmu.dolphin-emu + source tag 2606a), 2026-10-08 (spike SP7).
+# Game discovery and launch: Dolphin 2609b source + Linux Flatpak 2609b (structure only), 2026-11-29 (D55).
 # Loaded by crates/engine/src/profiles.rs. Evidence: docs/specs/emulator-profiles.md#linux-paths-sp7
+# and docs/specs/emulator-profiles.md#dolphin-2609b-gamecube
 # windows/macos: pending SP7 device pass
 # Covers GameCube memory card folders (Core/SlotA = 8, the default): one .gci file per game in
 # GC/<USA|EUR|JAP>/Card A. Wii saves (Wii/title/00010000/<title id low>/data) are a second layout
 # and not covered: one profile declares one layout. A custom card folder (Dolphin.ini
-# Core/GCIFolderAPath) is not read: Dolphin.ini is INI and config_keys read XML only.
+# Core/GCIFolderAPath) is not read: config_keys read XML only.
 schema = 1
 id = "dolphin"
 name = "Dolphin"
@@ -16,6 +18,9 @@ requires_closed = true
 # Order follows UICommon::SetUserDirectory: portable.txt next to the exe -> "<exe_dir>/user";
 # legacy ~/.dolphin-emu if it exists (not in Flatpak); else XDG data dir.
 roots = ["{exe_dir}/user", "{home}/.dolphin-emu", "{flatpak:org.DolphinEmu.dolphin-emu}/data/dolphin-emu", "{xdg_data}/dolphin-emu"]
+# Dolphin.ini sits in <user>/Config for a portable or legacy user folder (FileUtil.cpp
+# D_CONFIG_IDX), and in the XDG config folder otherwise (UICommon.cpp). Same order as roots.
+config_roots = ["{exe_dir}/user/Config", "{home}/.dolphin-emu/Config", "{flatpak:org.DolphinEmu.dolphin-emu}/config/dolphin-emu", "{xdg_config}/dolphin-emu"]
 process = ["dolphin-emu"]
 
 [saves]
@@ -27,3 +32,17 @@ pattern = "*/Card A/{game}.gci"
 [game_key]
 from = "game"
 normalize = ["lowercase"]
+
+# Installed games (D55): the folders in Dolphin.ini [General] ISOPath0..ISOPaths-1, recursive when
+# RecursiveISOPaths is true. A GameCube disc image is one game, keyed `<maker>-<game code>`
+# (GZ2E01 -> 01-gz2e), the prefix of every .gci of that game: stream_prefix links them.
+# .gcz is skipped (its header is compressed); .nkit.iso ends with .iso.
+[games]
+dirs = { file = "Dolphin.ini", format = "ini", key = "General/ISOPath", count = "General/ISOPaths", recursive = "General/RecursiveISOPaths" }
+files = { suffixes = [".iso", ".gcm", ".ciso", ".rvz", ".wia"], reader = "gc_disc" }
+stream_prefix = true
+
+# -b: no main window, quit when emulation stops; -e: boot this file (CommandLineParse.cpp).
+# The executable is the user's exe, else `flatpak run <app id>` for a Flatpak install (D56).
+[launch]
+args = ["-b", "-e", "{game_path}"]

@@ -65,16 +65,55 @@ pub struct Profile {
 pub struct Games {
     pub dirs: Option<GameDirs>,
     pub scan: Option<GameScan>,
+    /// Game files read by a built-in header reader (Dolphin's disc images).
+    pub files: Option<GameFiles>,
+    /// A save stream belongs to the catalog game whose key is its prefix up to a `-`
+    /// (`game_ref::owns`; Dolphin: `01-gz2e` owns `01-gz2e-gczelda2`).
+    #[serde(default)]
+    pub stream_prefix: bool,
 }
 
-/// `games.dirs`: a repeated XML element whose text is one game folder.
+/// `games.dirs` format: XML, the default.
+pub const DIRS_XML: &str = "xml";
+/// `games.dirs` format: INI read with Dolphin's rules (`core::ini`).
+pub const DIRS_INI: &str = "ini";
+/// `games.files.reader`: the `GameCube` disc header reader (`core::gc_disc`).
+pub const READER_GC_DISC: &str = "gc_disc";
+
+/// `games.dirs`: where the emulator's config lists its game folders.
+/// XML: a repeated element whose text is one game folder (`key` is its element path).
+/// INI: `key` is `Section/Prefix` and the folders are `Prefix0` … `Prefix<count - 1>`, with
+/// `count` and the optional `recursive` flag as `Section/Key`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameDirs {
     /// File name in the config root, like `config_keys.file`.
     pub file: String,
-    /// Element path from the root element, `content/GamePaths/Entry`.
+    /// `xml` (default) or `ini`.
+    pub format: Option<String>,
+    /// XML: element path from the root element, `content/GamePaths/Entry`.
+    /// INI: `General/ISOPath`.
     pub key: String,
+    /// INI only: the number of folders, `General/ISOPaths`.
+    pub count: Option<String>,
+    /// INI only: a boolean that makes the scan recursive, `General/RecursiveISOPaths`.
+    pub recursive: Option<String>,
+}
+
+impl GameDirs {
+    #[must_use]
+    pub fn is_ini(&self) -> bool {
+        self.format.as_deref() == Some(DIRS_INI)
+    }
+}
+
+/// `games.files`: a file whose name ends with one of `suffixes` (ASCII case ignored) is read
+/// by `reader`; a game it recognises is one catalog game with that file as its `{game_path}`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameFiles {
+    pub suffixes: Vec<String>,
+    pub reader: String,
 }
 
 /// `games.scan`: a folder holding `marker` is one game, and that folder is its `{game_path}`;
@@ -105,13 +144,37 @@ fn check_rel(path: &str) -> bool {
 impl Games {
     fn validate(&self) -> Result<(), ProfileError> {
         let bad = || ProfileError::Field("games");
-        if let Some(d) = &self.dirs
-            && (!check_rel(&d.file)
-                || d.file.contains('/')
-                || d.file.starts_with('.')
-                || !check_rel(&d.key))
-        {
-            return Err(bad());
+        if let Some(d) = &self.dirs {
+            let two = |k: &str| check_rel(k) && k.split('/').count() == 2;
+            let shape = if d.is_ini() {
+                two(&d.key)
+                    && d.count.as_deref().is_some_and(two)
+                    && d.recursive.as_deref().is_none_or(two)
+            } else {
+                d.format.as_deref().is_none_or(|f| f == DIRS_XML)
+                    && check_rel(&d.key)
+                    && d.count.is_none()
+                    && d.recursive.is_none()
+            };
+            if !shape || !check_rel(&d.file) || d.file.contains('/') || d.file.starts_with('.') {
+                return Err(bad());
+            }
+        }
+        if let Some(f) = &self.files {
+            let suffix_ok = |s: &String| {
+                (2..=16).contains(&s.len())
+                    && s.starts_with('.')
+                    && s[1..]
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'.')
+            };
+            if f.reader != READER_GC_DISC
+                || f.suffixes.is_empty()
+                || f.suffixes.len() > 16
+                || !f.suffixes.iter().all(suffix_ok)
+            {
+                return Err(bad());
+            }
         }
         if let Some(s) = &self.scan {
             let ok = check_rel(&s.marker)
@@ -201,6 +264,13 @@ impl Profile {
         let p: Self = toml::from_str(text).map_err(|e| ProfileError::Toml(e.to_string()))?;
         p.validate()?;
         Ok(p)
+    }
+
+    /// True when a catalog game owns every save stream whose key starts with `<key>-`
+    /// (`[games] stream_prefix`).
+    #[must_use]
+    pub fn stream_prefix(&self) -> bool {
+        self.games.as_ref().is_some_and(|g| g.stream_prefix)
     }
 
     /// True for `per_game_file`: each game is one file in a folder shared by all games.
@@ -499,11 +569,30 @@ mod tests {
     fn the_bundled_dolphin_profile_is_valid_and_has_no_accounts() {
         let p = Profile::from_toml(DOLPHIN).unwrap();
         assert_eq!(p.id, "dolphin");
-        assert!(p.is_file_layout() && p.accounts.is_none() && p.launch.is_none());
-        assert!(
-            p.platforms["linux"]
-                .process
-                .contains(&"dolphin-emu".to_owned())
+        assert!(p.is_file_layout() && p.accounts.is_none() && p.stream_prefix());
+        let linux = &p.platforms["linux"];
+        assert!(linux.process.contains(&"dolphin-emu".to_owned()));
+        assert_eq!(
+            linux.config_roots.as_deref().unwrap(),
+            [
+                "{exe_dir}/user/Config",
+                "{home}/.dolphin-emu/Config",
+                "{flatpak:org.DolphinEmu.dolphin-emu}/config/dolphin-emu",
+                "{xdg_config}/dolphin-emu"
+            ]
+        );
+        let games = p.games.as_ref().unwrap();
+        let dirs = games.dirs.as_ref().unwrap();
+        assert!(dirs.is_ini() && dirs.key == "General/ISOPath");
+        assert_eq!(dirs.count.as_deref(), Some("General/ISOPaths"));
+        assert_eq!(dirs.recursive.as_deref(), Some("General/RecursiveISOPaths"));
+        let files = games.files.as_ref().unwrap();
+        assert_eq!(files.reader, READER_GC_DISC);
+        assert_eq!(files.suffixes, [".iso", ".gcm", ".ciso", ".rvz", ".wia"]);
+        assert_eq!(
+            p.launch_args(OsStr::new("/g/Zelda TP.rvz"), "main")
+                .unwrap(),
+            ["-b", "-e", "/g/Zelda TP.rvz"]
         );
         assert_eq!(
             parse_pattern(&p.saves.pattern).unwrap(),
@@ -725,6 +814,55 @@ mod tests {
         let exe = CEMU.replace("[games]\n", "[games]\nexe = \"/bin/sh\"\n");
         assert!(matches!(
             Profile::from_toml(&exe),
+            Err(ProfileError::Toml(_))
+        ));
+    }
+
+    #[test]
+    fn ini_dirs_and_file_rules_are_checked() {
+        let ok = Profile::from_toml(DOLPHIN).unwrap();
+        assert!(!Profile::from_toml(CEMU).unwrap().stream_prefix());
+        assert!(ok.games.unwrap().dirs.unwrap().format.is_some());
+        for (from, to) in [
+            ("format = \"ini\"", "format = \"json\""),
+            ("key = \"General/ISOPath\"", "key = \"ISOPath\""),
+            ("key = \"General/ISOPath\"", "key = \"General/ISOPath/x\""),
+            ("count = \"General/ISOPaths\", ", ""),
+            ("count = \"General/ISOPaths\"", "count = \"General/../x\""),
+            (
+                "recursive = \"General/RecursiveISOPaths\"",
+                "recursive = \"Recursive\"",
+            ),
+            ("reader = \"gc_disc\"", "reader = \"exec\""),
+            ("\".iso\", ", "\"iso\", "),
+            ("\".iso\", ", "\"./iso\", "),
+            ("\".iso\", ", "\".i so\", "),
+            (
+                "suffixes = [\".iso\", \".gcm\", \".ciso\", \".rvz\", \".wia\"]",
+                "suffixes = []",
+            ),
+        ] {
+            let text = DOLPHIN.replace(from, to);
+            assert_ne!(text, DOLPHIN, "{from}");
+            assert_eq!(
+                Profile::from_toml(&text).unwrap_err(),
+                ProfileError::Field("games"),
+                "{to}"
+            );
+        }
+        // XML dirs take no INI fields.
+        let text = CEMU.replace(
+            "key = \"content/GamePaths/Entry\" }",
+            "key = \"content/GamePaths/Entry\", count = \"a/b\" }",
+        );
+        assert_ne!(text, CEMU);
+        assert_eq!(
+            Profile::from_toml(&text).unwrap_err(),
+            ProfileError::Field("games")
+        );
+        let text = DOLPHIN.replace("stream_prefix = true", "stream_prefix = \"yes\"");
+        assert!(matches!(
+            Profile::from_toml(&text),
             Err(ProfileError::Toml(_))
         ));
     }

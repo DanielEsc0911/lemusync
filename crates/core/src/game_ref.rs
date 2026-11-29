@@ -140,9 +140,91 @@ pub fn resolve<'a>(
     Err(RefError::NotFound)
 }
 
+/// The catalog game `game` owns the save stream `stream`: the same key, or, for a profile with
+/// `[games] stream_prefix`, a stream key that starts with `<game>-` (Dolphin: game `01-gz2e`
+/// owns `01-gz2e-gczelda2`). ASCII case is ignored; the dash is required, so `01-gz2e` never
+/// owns `01-gz2ex-…`. The one rule every lookup from a stream to its game uses (names, launch,
+/// library, recent, play).
+#[must_use]
+pub fn owns(game: &str, stream: &str, prefix: bool) -> bool {
+    if game.is_empty() {
+        return false;
+    }
+    if stream.eq_ignore_ascii_case(game) {
+        return true;
+    }
+    // Bounds: `&&` short-circuits, so the index `game.len()` is only read once
+    // `stream.len() > game.len() + 1` holds; and `get(..game.len())` returns `None` (never
+    // panics) when that byte isn't a char boundary.
+    prefix
+        && stream.len() > game.len() + 1
+        && stream.as_bytes()[game.len()] == b'-'
+        && stream
+            .get(..game.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(game))
+}
+
+/// The key among `keys` (one emulator's catalog) that owns `stream` ([`owns`]): an equal key
+/// first, else the longest owning prefix.
+#[must_use]
+pub fn owner<'a>(
+    keys: impl IntoIterator<Item = &'a str>,
+    stream: &str,
+    prefix: bool,
+) -> Option<&'a str> {
+    let mut best: Option<&'a str> = None;
+    for key in keys {
+        if key.eq_ignore_ascii_case(stream) {
+            return Some(key);
+        }
+        if owns(key, stream, prefix) && best.is_none_or(|b| key.len() > b.len()) {
+            best = Some(key);
+        }
+    }
+    best
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_owns_its_streams_by_key_or_dash_prefix() {
+        assert!(owns("01-gz2e", "01-gz2e-gczelda2", true));
+        assert!(owns("01-gz2e", "01-GZ2E-gczelda2", true));
+        assert!(owns("01-GZ2E", "01-gz2e", true));
+        assert!(owns("101c9400", "101C9400", false));
+        assert!(
+            !owns("01-gz2e", "01-gz2e-gczelda2", false),
+            "no prefix rule"
+        );
+        assert!(
+            !owns("01-gz2e", "01-gz2ex-save", true),
+            "the dash is required"
+        );
+        assert!(
+            !owns("01-gz2e", "01-gz2e-", true),
+            "something after the dash"
+        );
+        assert!(!owns("01-gz2e", "01-gz2", true));
+        assert!(!owns("", "x", true));
+        assert!(!owns("é", "éa", true));
+        assert!(
+            !owns("01-gz2e", "01-gz2é-x", true),
+            "a multi-byte char at the cut never panics"
+        );
+    }
+
+    #[test]
+    fn the_owner_is_the_equal_key_else_the_longest_prefix() {
+        let keys = ["01-gz2e", "01-gz2e-a", "8p-gsae"];
+        assert_eq!(owner(keys, "01-GZ2E", true), Some("01-gz2e"));
+        assert_eq!(owner(keys, "01-gz2e-a-b", true), Some("01-gz2e-a"));
+        assert_eq!(owner(keys, "01-gz2e-zz", true), Some("01-gz2e"));
+        assert_eq!(owner(keys, "01-gz2e-zz", false), None);
+        assert_eq!(owner(keys, "8p-gsae-sonic", true), Some("8p-gsae"));
+        assert_eq!(owner(keys, "zz", true), None);
+    }
 
     fn cand(emu: &str, key: &str, name: Option<&str>, aliases: &[&str]) -> Candidate {
         Candidate {

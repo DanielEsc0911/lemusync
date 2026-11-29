@@ -443,6 +443,7 @@ impl Engine {
             fsx::write_atomic(&path, new_text.as_bytes())?;
         }
         self.config = config;
+        self.config_changed();
         Ok(())
     }
 }

@@ -103,7 +103,8 @@ impl Engine {
     /// the current files first (I1). The other heads stay in history.
     ///
     /// # Errors
-    /// `Usage` if the stream has no conflict or `keep` isn't one of its heads, or for an
+    /// `Usage` if the stream has no conflict or `keep` isn't one of its heads, `game_no_save` or
+    /// `game_many_saves` (a disc key, as [`Engine::history`]), or for an
     /// unknown player, mapping or install; restore, storage and crypto errors.
     pub async fn resolve(
         &mut self,
@@ -113,6 +114,7 @@ impl Engine {
         keep: VersionId,
     ) -> Result<(StreamReport, Vec<Warning>), EngineError> {
         self.recover_journal()?;
+        let game = &self.game_stream(player, emulator, game).await?;
         let Target {
             stream,
             player: pid,

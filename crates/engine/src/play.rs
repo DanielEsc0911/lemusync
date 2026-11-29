@@ -138,6 +138,7 @@ impl Engine {
         prompt: &dyn PlayPrompt,
         launcher: &dyn Launcher,
     ) -> Result<PlayReport, EngineError> {
+        let game = &self.play_stream(player, emulator, game).await?;
         let Target {
             stream,
             player: pid,
@@ -243,6 +244,97 @@ impl Engine {
         })
     }
 
+    /// The one save stream `play` runs over ([`Engine::owned_stream`]).
+    ///
+    /// # Errors
+    /// `Usage("play_no_save:<emulator>/<game>")` with none, `Usage("play_many_saves:<keys>")`
+    /// with several; as [`Engine::owned_stream`].
+    async fn play_stream(
+        &mut self,
+        player: &str,
+        emulator: &str,
+        game: &str,
+    ) -> Result<String, EngineError> {
+        self.owned_stream(player, emulator, game)
+            .await?
+            .map_err(|o| o.usage("play"))
+    }
+
+    /// The one save stream `history`, `restore` and `resolve` work on ([`Engine::owned_stream`]).
+    ///
+    /// # Errors
+    /// `Usage("game_no_save:<emulator>/<game>")` with none, `Usage("game_many_saves:<keys>")`
+    /// with several; as [`Engine::owned_stream`].
+    pub(crate) async fn game_stream(
+        &mut self,
+        player: &str,
+        emulator: &str,
+        game: &str,
+    ) -> Result<String, EngineError> {
+        self.owned_stream(player, emulator, game)
+            .await?
+            .map_err(|o| o.usage("game"))
+    }
+
+    /// The save stream a command names. For an emulator whose catalog games own their streams
+    /// by key prefix (Dolphin), `game` is one of `player`'s stream keys (that stream), or a
+    /// catalog key: then the game must own exactly one of `player`'s streams
+    /// (`game_ref::owner`; one session over all of them is Task 3b, D59). Other emulators:
+    /// `game` itself.
+    ///
+    /// # Errors
+    /// `unknown_player` and storage errors as [`Engine::stream_for`]. `Ok(Err(_))` when the
+    /// game owns no stream or several.
+    async fn owned_stream(
+        &mut self,
+        player: &str,
+        emulator: &str,
+        game: &str,
+    ) -> Result<Result<String, Owned>, EngineError> {
+        let game = game.to_lowercase();
+        if !crate::games::stream_prefix(emulator) {
+            return Ok(Ok(game));
+        }
+        let (_, pid) = self.stream_for(player, emulator, &game).await?;
+        let config = crate::repo_config::load(self.repo_ref()?, &self.state)
+            .await?
+            .config;
+        let mut streams: Vec<String> = config
+            .games_of(pid)
+            .into_iter()
+            .filter(|(e, _)| e == emulator)
+            .map(|(_, s)| s.to_lowercase())
+            .collect();
+        streams.sort();
+        streams.dedup();
+        if streams.contains(&game) {
+            return Ok(Ok(game));
+        }
+        // A wrong or empty catalog could hand the stream to another game: errors propagate.
+        let catalog = self.catalog_for(emulator, &game)?;
+        let keys: Vec<&str> = catalog
+            .iter()
+            .filter(|g| g.emulator == emulator)
+            .map(|g| g.key.as_str())
+            .collect();
+        let key = lemusync_core::game_ref::owner(keys.iter().copied(), &game, true)
+            .unwrap_or(&game)
+            .to_owned();
+        // `key` competes as a catalog key even when this device doesn't have the game.
+        let mut owned: Vec<String> = streams
+            .into_iter()
+            .filter(|s| {
+                lemusync_core::game_ref::owner(keys.iter().copied().chain([key.as_str()]), s, true)
+                    == Some(key.as_str())
+            })
+            .collect();
+        Ok(match owned.len() {
+            1 => Ok(owned.remove(0)),
+            0 => Err(Owned::None(format!("{emulator}/{key}"))),
+            _ => Err(Owned::Many(owned)),
+        })
+    }
+
     /// Steps 4–6 up to the quiet period: launch, renew until exit, wait for quiet files.
     /// Returns the exit code and the number of renewals.
     #[allow(clippy::too_many_arguments)] // one session's inputs, passed once
@@ -289,5 +381,33 @@ impl Engine {
         prompt.event(PlayEvent::Uploading);
         wait_quiet(folder, self.play_timings.quiet).await;
         Ok((code, renewals))
+    }
+}
+
+/// Why a game reference names no single save stream ([`Engine::owned_stream`]).
+#[derive(Debug)]
+enum Owned {
+    /// No stream of the player: `<emulator>/<game key>`.
+    None(String),
+    /// Several, sorted.
+    Many(Vec<String>),
+}
+
+/// Stream keys listed in a `*_many_saves` error.
+const OWNED_LIST_MAX: usize = 20;
+
+impl Owned {
+    /// `<cmd>_no_save:<emulator>/<key>` or `<cmd>_many_saves:<key>, <key>…`.
+    fn usage(self, cmd: &str) -> EngineError {
+        match self {
+            Owned::None(game) => EngineError::Usage(format!("{cmd}_no_save:{game}")),
+            Owned::Many(keys) => {
+                let mut shown: Vec<String> = keys.iter().take(OWNED_LIST_MAX).cloned().collect();
+                if keys.len() > OWNED_LIST_MAX {
+                    shown.push("…".into());
+                }
+                EngineError::Usage(format!("{cmd}_many_saves:{}", shown.join(", ")))
+            }
+        }
     }
 }
