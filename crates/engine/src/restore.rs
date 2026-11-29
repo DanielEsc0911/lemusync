@@ -166,6 +166,12 @@ async fn prepare(
     reason: &str,
 ) -> Result<(Vec<String>, Option<PathBuf>), EngineError> {
     let files = stage(ctx, source, staging).await?;
+    // A shared folder: the version may only hold the game's own file, never a neighbour's.
+    if let Some(only) = target.only
+        && let Some(bad) = files.iter().find(|f| f.to_lowercase() != only)
+    {
+        return Err(EngineError::Data(format!("file_name_invalid:{bad}")));
+    }
     if ctx.probe.running(ctx.process_names) {
         return Err(EngineError::EmulatorRunning(ctx.process_names.join(", ")));
     }
@@ -519,6 +525,41 @@ mod tests {
                 || std::fs::read_dir(data.join("staging")).unwrap().count() == 0,
             "staging is cleaned up"
         );
+    }
+
+    #[tokio::test]
+    async fn a_file_restore_refuses_a_version_that_holds_other_files() {
+        let w = world().await;
+        let card = w.root.join("grant/card");
+        std::fs::create_dir_all(&card).unwrap();
+        std::fs::write(card.join("a.gci"), b"A").unwrap();
+        std::fs::write(card.join("option.sav"), b"NEIGHBOUR").unwrap();
+        let grants = vec![w.root.join("grant").canonicalize().unwrap()];
+        let (probe, fp, data) = (
+            FakeProbe::default(),
+            Failpoints::default(),
+            w.root.join("data"),
+        );
+        // The version holds `0/game_data.sav` and `option.sav`, not `a.gci`.
+        let scope = Scope {
+            dir: &card,
+            only: Some("a.gci"),
+        };
+        let r = restore(
+            &ctx(&w, &grants, &probe, &fp, &data),
+            &w.version.stream,
+            scope,
+            Source::Remote(&w.version),
+            "pre-restore",
+        )
+        .await;
+        assert!(matches!(r, Err(EngineError::Data(m)) if m.starts_with("file_name_invalid:")));
+        assert_eq!(
+            std::fs::read(card.join("option.sav")).unwrap(),
+            b"NEIGHBOUR"
+        );
+        assert_eq!(std::fs::read(card.join("a.gci")).unwrap(), b"A");
+        assert!(!card.join("0").exists());
     }
 
     #[tokio::test]

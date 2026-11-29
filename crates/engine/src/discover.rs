@@ -427,6 +427,29 @@ mod tests {
     }
 
     #[test]
+    fn two_regions_with_one_game_key_are_deterministic_and_a_symlinked_card_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (profile, i) = dolphin_install(dir.path());
+        for r in ["USA", "EUR"] {
+            std::fs::create_dir_all(dir.path().join(format!("GC/{r}/Card A"))).unwrap();
+            std::fs::write(dir.path().join(format!("GC/{r}/Card A/g.gci")), r).unwrap();
+        }
+        let first = discover(&profile, &i).unwrap();
+        assert_eq!(first.saves.len(), 1, "one stream per key, no merge");
+        let again = discover(&profile, &i).unwrap();
+        assert_eq!(first.saves[0].path, again.saves[0].path);
+        let found = save_folder(&profile, &i, "g", "main").unwrap();
+        assert_eq!(found.dir, first.saves[0].path, "discover and restore agree");
+        // A symlinked region folder pointing outside is not listed.
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(outside.path().join("Card A")).unwrap();
+        std::fs::write(outside.path().join("Card A/evil.gci"), b"x").unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("GC/JAP")).unwrap();
+        let d = discover(&profile, &i).unwrap();
+        assert!(d.saves.iter().all(|s| s.game != "evil"));
+    }
+
+    #[test]
     fn save_folder_builds_the_cemu_path() {
         let i = install(Path::new("/b"));
         let p = save_folder(&cemu(), &i, "101c9400", "80000001").unwrap();
