@@ -105,7 +105,7 @@ class LsColors extends ThemeExtension<LsColors> {
   static const LsColors lightHighContrast = LsColors(
     brightness: Brightness.light,
     surface: Color(0xFFFBFAF7),
-    surfaceSunken: Color(0xFFECE9E3),
+    surfaceSunken: Color(0xFFFBFAF7),
     surfaceRaised: Color(0xFFFBFAF7),
     onSurface: Color(0xFF141211),
     onSurfaceMuted: Color(0xFF3A3531),

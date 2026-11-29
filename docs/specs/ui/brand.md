@@ -38,7 +38,7 @@ Roles (21, every theme defines all of them):
 
 `brightness` is not a role: it is `dark` for themes whose name starts with `dark`. Themes: `light`, `dark`, `lightHighContrast`, `darkHighContrast`. Flutter sets `MediaQuery.highContrast` only on iOS and Android API 34+ (`dart:ui` `window.dart`, `accessibilityFeatures.highContrast`, Flutter 3.47.6), so desktop gets the HC themes through an in-app theme override planned for Phase 3d ([roadmap](../../progress/roadmap.md#phase-3-flutter-app-desktop); P5: also config and CLI).
 
-Contrast: text pairs at least 4.5:1, non-text UI pairs at least 3:1 (WCAG 2.2 AA). In the high-contrast themes text is at least 7:1 and non-text at least 4.5:1.
+Contrast: text pairs at least 4.5:1, non-text UI pairs at least 3:1 (WCAG 2.2 AA). In the high-contrast themes text is at least 7:1 and non-text at least 4.5:1. Accent, danger and the status colors also draw words (text buttons, error text), so they are checked as text on every surface, and as UI on every surface including `surfaceSunken`. `lightHighContrast` uses `bone` for `surfaceSunken` for this reason. `app/test/design/contrast_test.dart` repeats the checks on the generated colors in all four themes.
 
 ## Type, space, size, shape, opacity, motion
 Groups and their use: [design-system §Tokens](design-system.md#tokens). Values: `brand/tokens.toml`. Families: Space Grotesk (display, headline), Inter (title, body, label, caption), JetBrains Mono (mono); all variable fonts, bundled.

@@ -80,7 +80,7 @@ onOffline = "charcoal-950"
 
 [themes.lightHighContrast]
 surface = "bone"
-surfaceSunken = "stone-100"
+surfaceSunken = "bone"
 surfaceRaised = "bone"
 onSurface = "charcoal-950"
 onSurfaceMuted = "charcoal-700"
@@ -160,8 +160,13 @@ bg = "offline"
 kind = "text"
 [[contrast]]
 fg = ["accent", "focus", "synced", "syncing", "attention", "danger", "offline"]
-bg = ["surface", "surfaceRaised"]
+bg = ["surface", "surfaceSunken", "surfaceRaised"]
 kind = "ui"
+# Accent (text buttons), danger (error text) and the status colors also draw words.
+[[contrast]]
+fg = ["accent", "synced", "syncing", "attention", "danger", "offline"]
+bg = ["surface", "surfaceSunken", "surfaceRaised"]
+kind = "text"
 [[contrast]]
 fg = "outline"
 bg = ["surface", "surfaceSunken", "surfaceRaised"]
