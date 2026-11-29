@@ -42,7 +42,11 @@ fn a_flatpak_install_starts_as_flatpak_run_with_the_profile_args() {
     )
     .unwrap();
     let out = root.path().join("args.txt");
-    let fake = root.path().join("flatpak");
+    // D56 finds `flatpak` only at absolute paths: `Locations::under` puts it at <root>/bin.
+    let fake = lemusync_engine::Locations::under(root.path())
+        .flatpak
+        .remove(0);
+    std::fs::create_dir_all(fake.parent().unwrap()).unwrap();
     std::fs::write(
         &fake,
         format!(
@@ -68,10 +72,8 @@ fn a_flatpak_install_starts_as_flatpak_run_with_the_profile_args() {
         engine.grant_add(&app).unwrap();
         engine.launch_argv("dolphin", "01-gz2e", "main").unwrap()
     };
-    assert_eq!(argv[0], "flatpak");
-    let mut run = argv.clone();
-    run[0] = fake.into_os_string();
-    assert_eq!(OsLauncher.spawn(&run).unwrap().wait().unwrap(), 4);
+    assert_eq!(argv[0], fake.as_os_str());
+    assert_eq!(OsLauncher.spawn(&argv).unwrap().wait().unwrap(), 4);
     let got = std::fs::read_to_string(&out).unwrap();
     let want = format!(
         "run\norg.DolphinEmu.dolphin-emu\n-b\n-e\n{}\n",

@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 
 use lemusync_api::{API_VERSION, GameInfo, GameSource, GamesReport};
 use lemusync_core::game_ref::owner;
@@ -26,8 +28,13 @@ pub const MAX_DEPTH: usize = 4;
 /// Entries a recursive file scan looks at in total, over every level.
 pub const MAX_SCAN_ENTRIES: usize = 50_000;
 
+/// How long a built catalog answers name and game lookups ([`Engine::catalog`]).
+pub const CATALOG_MAX_AGE: Duration = Duration::from_secs(60);
+
 /// The emulators whose catalog games own their save streams by key prefix
-/// (`[games] stream_prefix`), from the bundled profiles.
+/// (`[games] stream_prefix`), from the bundled profiles. The engine loads no other profiles
+/// (no user profile folder exists yet), so this is the set every command sees; read it from
+/// the loaded set once user profiles land.
 fn prefix_emulators() -> &'static [String] {
     static IDS: OnceLock<Vec<String>> = OnceLock::new();
     IDS.get_or_init(|| {
@@ -53,6 +60,8 @@ pub struct Found {
     pub key: String,
     pub name: Option<String>,
     pub path: PathBuf,
+    /// The disc number (0 for the first disc, and for anything that isn't a disc image).
+    pub disc: u8,
 }
 
 /// A game key as `config` accepts it: 1–64 of `[a-z0-9_-]`.
@@ -214,42 +223,67 @@ fn read_upto(file: &mut std::fs::File, offset: u64, len: usize) -> Option<Vec<u8
     Some(out)
 }
 
+/// Opens `path` for reading only if it is a regular file, checked on the open handle so a
+/// file swapped for a symlink or a FIFO after the folder listing is never followed or waited
+/// on (B2). Unix: `O_NOFOLLOW | O_NONBLOCK`, then `fstat`. Elsewhere: `lstat`, then open.
+#[cfg(unix)]
+fn open_plain(path: &Path) -> Option<std::fs::File> {
+    use rustix::fs::{Mode, OFlags};
+    let fd = rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .ok()?;
+    let file = std::fs::File::from(fd);
+    file.metadata().ok()?.is_file().then_some(file)
+}
+
+#[cfg(not(unix))]
+fn open_plain(path: &Path) -> Option<std::fs::File> {
+    std::fs::symlink_metadata(path)
+        .ok()?
+        .is_file()
+        .then_some(())?;
+    let file = std::fs::File::open(path).ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
+}
+
 /// The game in one disc image: at most [`gc_disc::PROBE_LEN`] bytes at 0, plus
-/// [`gc_disc::HEADER_LEN`] at 0x8000 for a CISO. The caller checked it's a regular file.
-fn disc_in(path: &Path) -> Option<(Found, u8)> {
-    let mut file = std::fs::File::open(path).ok()?;
+/// [`gc_disc::HEADER_LEN`] at 0x8000 for a CISO. Anything but a regular file is skipped.
+fn disc_in(path: &Path) -> Option<Found> {
+    let mut file = open_plain(path)?;
     let probe = read_upto(&mut file, 0, gc_disc::PROBE_LEN)?;
     let disc = gc_disc::identify(&probe, |at| read_upto(&mut file, at, gc_disc::HEADER_LEN))?;
     let key = gc_disc::catalog_key(&disc.id).filter(|k| valid_key(k))?;
-    Some((
-        Found {
-            key,
-            name: disc.name.as_deref().and_then(clean_name),
-            path: path.to_path_buf(),
-        },
-        disc.disc,
-    ))
+    Some(Found {
+        key,
+        name: disc.name.as_deref().and_then(clean_name),
+        path: path.to_path_buf(),
+        disc: disc.disc,
+    })
 }
 
 /// Game files in `dir` (`games.files`): regular files with a listed suffix, read by the
 /// profile's reader. With `recursive`, folders down to [`MAX_DEPTH`] levels, at most
-/// [`MAX_ENTRIES`] entries per folder and [`MAX_SCAN_ENTRIES`] in all. Symlinks are never
-/// followed. One entry per key: the first disc, then the first path.
+/// [`MAX_ENTRIES`] entries per folder and [`MAX_SCAN_ENTRIES`] in all (entries that could be
+/// read; the scan ends as soon as the total is spent). Symlinks are never followed. One entry
+/// per key: the lowest disc, then the first path.
 #[must_use]
 pub fn scan_files(rule: &GameFiles, dir: &Path, recursive: bool) -> Vec<Found> {
     if !usable_dir(dir) {
         return Vec::new();
     }
-    let mut hits: Vec<(Found, u8)> = Vec::new();
+    let mut hits: Vec<Found> = Vec::new();
     let mut budget = MAX_SCAN_ENTRIES;
     let mut stack = vec![(dir.to_path_buf(), 0usize)];
-    while let Some((folder, depth)) = stack.pop() {
+    'scan: while let Some((folder, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&folder) else {
             continue;
         };
-        for entry in entries.take(MAX_ENTRIES).flatten() {
+        for entry in entries.flatten().take(MAX_ENTRIES) {
             if budget == 0 {
-                break;
+                break 'scan;
             }
             budget -= 1;
             // `DirEntry::file_type` does not follow a symlink: a link is neither file nor dir.
@@ -266,9 +300,9 @@ pub fn scan_files(rule: &GameFiles, dir: &Path, recursive: bool) -> Vec<Found> {
             }
         }
     }
-    hits.sort_by(|(a, da), (b, db)| (&a.key, da, &a.path).cmp(&(&b.key, db, &b.path)));
-    hits.dedup_by(|(b, _), (a, _)| a.key == b.key);
-    hits.into_iter().map(|(f, _)| f).collect()
+    hits.sort_by(|a, b| (&a.key, a.disc, &a.path).cmp(&(&b.key, b.disc, &b.path)));
+    hits.dedup_by(|b, a| a.key == b.key);
+    hits
 }
 
 /// Every game one folder holds under the profile's `[games]` rules.
@@ -305,6 +339,7 @@ fn game_in(scan: &GameScan, dir: &Path) -> Option<Found> {
         key,
         name,
         path: dir.to_path_buf(),
+        disc: 0,
     })
 }
 
@@ -319,7 +354,7 @@ pub fn scan_dir(scan: &GameScan, dir: &Path) -> Vec<Found> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return out;
     };
-    for entry in entries.take(MAX_ENTRIES).flatten() {
+    for entry in entries.flatten().take(MAX_ENTRIES) {
         if entry.file_type().is_ok_and(|t| t.is_dir())
             && let Some(found) = game_in(scan, &entry.path())
         {
@@ -340,38 +375,121 @@ pub struct GameEntry {
     pub source: GameSource,
 }
 
+/// The last catalog built, reused by name and game lookups while it is still current.
+pub(crate) struct CatalogCache {
+    generation: u64,
+    built: Instant,
+    /// Modification times of every folder scanned and every emulator config read.
+    stamps: Vec<(PathBuf, Option<SystemTime>)>,
+    games: Arc<Vec<GameEntry>>,
+}
+
+fn stamp(path: &Path) -> Option<SystemTime> {
+    std::fs::symlink_metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+}
+
+impl CatalogCache {
+    fn current(&self, generation: u64) -> bool {
+        self.generation == generation
+            && self.built.elapsed() < CATALOG_MAX_AGE
+            && self.stamps.iter().all(|(p, t)| stamp(p) == *t)
+    }
+}
+
 impl Engine {
-    /// Every game this device knows, by emulator then key. Local and offline: config.toml, the
-    /// emulator's granted config, and metadata files in game folders; nothing is written.
-    /// Path precedence: the user's `games.<key>`, then the emulator's folders, then `game_dirs`.
+    /// Every game this device knows, by emulator then key, read fresh from disk (and kept as
+    /// the cached catalog). Local and offline: config.toml, the emulator's granted config, and
+    /// metadata files in game folders; nothing is written.
+    /// Path precedence: the user's `games.<key>`, then the emulator's folders, then `game_dirs`;
+    /// within one of them the lowest disc, then the first folder, wins.
     ///
     /// # Errors
     /// `Config` for an invalid bundled profile.
     pub fn games(&self) -> Result<Vec<GameEntry>, EngineError> {
+        let games = self.build_catalog()?;
+        Ok(games.as_ref().clone())
+    }
+
+    /// The catalog for lookups (names, launch, play, game references): the last one built
+    /// while the config is unchanged, it is younger than [`CATALOG_MAX_AGE`] and no scanned
+    /// folder or emulator config changed its modification time; else built again. So one
+    /// command reads the disk once.
+    ///
+    /// # Errors
+    /// As [`Engine::games`].
+    pub(crate) fn catalog(&self) -> Result<Arc<Vec<GameEntry>>, EngineError> {
+        let generation = self.config_generation.load(Ordering::Acquire);
+        if let Some(c) = self
+            .catalog_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .filter(|c| c.current(generation))
+        {
+            return Ok(Arc::clone(&c.games));
+        }
+        self.build_catalog()
+    }
+
+    /// Drops the cached catalog: the next lookup reads the disk again. Called on every config
+    /// write, `scan`, and after each sync; callers that know the games changed call it too.
+    pub fn refresh_games(&self) {
+        *self
+            .catalog_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// The config changed: bumps the generation the cached catalog is checked against.
+    pub(crate) fn config_changed(&self) {
+        self.config_generation.fetch_add(1, Ordering::AcqRel);
+        self.refresh_games();
+    }
+
+    /// How many times the catalog was read from disk (tests).
+    #[cfg(test)]
+    pub(crate) fn catalog_builds(&self) -> u64 {
+        self.catalog_builds.load(Ordering::Relaxed)
+    }
+
+    fn build_catalog(&self) -> Result<Arc<Vec<GameEntry>>, EngineError> {
+        let generation = self.config_generation.load(Ordering::Acquire);
+        self.catalog_builds.fetch_add(1, Ordering::Relaxed);
+        let mut watched: Vec<PathBuf> = Vec::new();
         let grants = self.config.grants.clone();
         let granted = move |p: &Path| grants::is_granted(&grants, p);
         let mut out = Vec::new();
         for profile in bundled()? {
             let settings = self.config.emulators.get(&profile.id);
-            let mut merged: BTreeMap<String, GameEntry> = BTreeMap::new();
+            let mut merged: BTreeMap<String, (GameEntry, u8)> = BTreeMap::new();
             let mut add = |found: Found, source: GameSource| {
-                let e = merged
-                    .entry(found.key.clone())
-                    .or_insert_with(|| GameEntry {
-                        emulator: profile.id.clone(),
-                        key: found.key.clone(),
-                        name: None,
-                        path: None,
-                        source,
-                    });
-                // Later sources win the path; the first name found is kept.
+                let (e, disc) = merged.entry(found.key.clone()).or_insert_with(|| {
+                    (
+                        GameEntry {
+                            emulator: profile.id.clone(),
+                            key: found.key.clone(),
+                            name: None,
+                            path: None,
+                            source,
+                        },
+                        u8::MAX,
+                    )
+                });
+                // The first name found is kept. A later source wins the path; within one
+                // source the lowest disc, then the first folder.
                 e.name = e.name.take().or(found.name);
-                e.path = Some(found.path);
-                e.source = source;
+                if e.path.is_none() || e.source != source || found.disc < *disc {
+                    e.path = Some(found.path);
+                    e.source = source;
+                    *disc = found.disc;
+                }
             };
             if let Some(rules) = &profile.games {
                 // The user's own folders: one level (files directly in them for `files`).
                 for dir in settings.map(|s| s.game_dirs.as_slice()).unwrap_or_default() {
+                    watched.push(dir.clone());
                     for found in found_in(rules, dir, false) {
                         add(found, GameSource::Scan);
                     }
@@ -381,8 +499,10 @@ impl Engine {
                     &rules.dirs,
                     resolve(&profile, &self.env.locations, override_root, &granted)?,
                 ) {
+                    watched.push(install.config_dir.join(&listed.file));
                     let listed = emulator_dirs(listed, &install.config_dir, &granted);
                     for dir in &listed.dirs {
+                        watched.push(dir.clone());
                         for found in found_in(rules, dir, listed.recursive) {
                             add(found, GameSource::Emulator);
                         }
@@ -397,14 +517,29 @@ impl Engine {
                             key,
                             name: None,
                             path: path.clone(),
+                            disc: 0,
                         },
                         GameSource::Config,
                     );
                 }
             }
-            out.extend(merged.into_values());
+            out.extend(merged.into_values().map(|(e, _)| e));
         }
-        Ok(out)
+        let games = Arc::new(out);
+        let stamps = watched.into_iter().map(|p| {
+            let t = stamp(&p);
+            (p, t)
+        });
+        *self
+            .catalog_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(CatalogCache {
+            generation,
+            built: Instant::now(),
+            stamps: stamps.collect(),
+            games: Arc::clone(&games),
+        });
+        Ok(games)
     }
 
     /// `lemusync games`.
@@ -442,10 +577,10 @@ impl Engine {
     /// be read: names are cosmetic and never fail a command.
     #[must_use]
     pub fn game_names(&self) -> BTreeMap<(String, String), String> {
-        self.games()
+        self.catalog()
             .unwrap_or_default()
-            .into_iter()
-            .filter_map(|g| Some(((g.emulator, g.key), g.name?)))
+            .iter()
+            .filter_map(|g| Some(((g.emulator.clone(), g.key.clone()), g.name.clone()?)))
             .collect()
     }
 
@@ -762,6 +897,83 @@ mod tests {
         assert_eq!(scan_files(&files_rule(), &roms, true), Vec::new());
     }
 
+    /// A FIFO named like a disc image: skipped by the scan, and never waited on even when it
+    /// is opened directly (a file swapped after the folder listing).
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_is_never_read_or_waited_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("x.iso");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (root, path) = (dir.path().to_path_buf(), fifo.clone());
+        std::thread::spawn(move || {
+            let direct = disc_in(&path);
+            let scanned = scan_files(&files_rule(), &root, true);
+            tx.send((direct, scanned)).unwrap();
+        });
+        let (direct, scanned) = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("opening a FIFO must not block");
+        assert_eq!(direct, None);
+        assert_eq!(scanned, Vec::new());
+    }
+
+    #[test]
+    fn across_folders_the_lowest_disc_wins_then_the_first_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        disc(&a.join("two.iso"), &[], b"GXXE01", 1, "Two");
+        disc(&b.join("one.iso"), &[], b"GXXE01", 0, "One");
+        disc(&a.join("p.iso"), &[], b"GPPE01", 0, "P");
+        disc(&b.join("p.iso"), &[], b"GPPE01", 0, "P");
+        let mut e = Engine::open(crate::tests::test_env(dir.path())).unwrap();
+        e.config
+            .emulators
+            .entry("dolphin".into())
+            .or_default()
+            .game_dirs = vec![a.clone(), b.clone()];
+        let games = e.games().unwrap();
+        let path = |k: &str| games.iter().find(|g| g.key == k).unwrap().path.clone();
+        assert_eq!(path("01-gxxe"), Some(b.join("one.iso")));
+        assert_eq!(path("01-gppe"), Some(a.join("p.iso")));
+    }
+
+    #[test]
+    fn lookups_reuse_the_catalog_until_the_config_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let listed = dir.path().join("listed");
+        game(&listed.join("A"), "0005000010101C00", "Alpha");
+        let mut e = cemu_engine(dir.path(), &listed);
+        e.save_config().unwrap(); // `config_set` reloads the file: keep the grant in it.
+        let before = e.catalog_builds();
+        assert_eq!(e.game_name("cemu", "10101c00").as_deref(), Some("Alpha"));
+        assert_eq!(e.game_name("cemu", "10101c00").as_deref(), Some("Alpha"));
+        assert!(e.launch_argv("cemu", "10101c00", "80000001").is_err());
+        assert_eq!(e.catalog_builds(), before + 1, "one scan for three lookups");
+        // A config write invalidates it.
+        e.config_set("emulators.cemu.exe", &["/usr/bin/cemu".into()])
+            .unwrap();
+        assert!(e.launch_argv("cemu", "10101c00", "80000001").is_ok());
+        assert_eq!(e.catalog_builds(), before + 2);
+        // So does an explicit refresh; `games()` always reads the disk.
+        e.refresh_games();
+        let _ = e.game_names();
+        assert_eq!(e.catalog_builds(), before + 3);
+        e.games().unwrap();
+        assert_eq!(e.catalog_builds(), before + 4);
+        let _ = e.game_names();
+        assert_eq!(
+            e.catalog_builds(),
+            before + 4,
+            "games() refreshed the cache"
+        );
+    }
+
     #[test]
     fn a_doctype_or_an_oversized_file_is_refused() {
         let dir = tempfile::tempdir().unwrap();
@@ -813,11 +1025,13 @@ mod tests {
                     key: "10101c00".into(),
                     name: Some("Game A".into()),
                     path: a.clone(),
+                    disc: 0,
                 },
                 Found {
                     key: "101ddd00".into(),
                     name: None,
                     path: b,
+                    disc: 0,
                 },
             ]
         );
@@ -878,6 +1092,7 @@ mod tests {
                 // Joined part by part: under the `\\?\` prefix canonicalize gives on
                 // Windows, `/` is not a separator.
                 path: root.join("games").join("Synthetic Game"),
+                disc: 0,
             }]
         );
     }

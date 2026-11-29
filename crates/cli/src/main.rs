@@ -375,6 +375,47 @@ fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// The conflict `resolve <game>` acts on: the stream `game` names, or for a `stream_prefix`
+/// emulator (Dolphin) every stream the disc key `game` owns (`game_ref::owns`; disc keys are
+/// all `<maker>-<code>`, so none prefixes another and `owns` picks the same as `owner`), of
+/// `player` when given. One conflict, else a usage error: none (`no_conflict`), one stream of
+/// several players (`player_needed`) or several streams (`game_many_saves`, as `history`).
+fn conflict_of<'a>(
+    list: &'a [lemusync_api::ConflictInfo],
+    emulator: &str,
+    game: &str,
+    player: Option<&str>,
+) -> Result<&'a lemusync_api::ConflictInfo, EngineError> {
+    let mine: Vec<&lemusync_api::ConflictInfo> = list
+        .iter()
+        .filter(|c| c.emulator == emulator && player.is_none_or(|p| p == c.player))
+        .collect();
+    let exact: Vec<_> = mine
+        .iter()
+        .copied()
+        .filter(|c| c.game.eq_ignore_ascii_case(game))
+        .collect();
+    let mut found = if exact.is_empty() && lemusync_engine::stream_prefix(emulator) {
+        mine.into_iter()
+            .filter(|c| lemusync_engine::owns(game, &c.game, true))
+            .collect()
+    } else {
+        exact
+    };
+    let mut streams: Vec<String> = found.iter().map(|c| c.game.to_lowercase()).collect();
+    streams.sort();
+    streams.dedup();
+    match (found.len(), streams.len()) {
+        (0, _) => Err(EngineError::Usage(format!("no_conflict:{game}"))),
+        (1, _) => Ok(found.remove(0)),
+        (_, 1) => Err(EngineError::Usage("player_needed".into())),
+        _ => Err(EngineError::Usage(format!(
+            "game_many_saves:{}",
+            streams.join(", ")
+        ))),
+    }
+}
+
 /// `play`, `conflicts`, `resolve` and `lease` (sync-model §Launcher mode, §Conflicts, §Leases).
 #[allow(clippy::too_many_lines)] // one match arm per command, each a few lines
 async fn run_play(api: &mut Api, cmd: &Cmd, t: &I18n, json: bool) -> Result<u8, EngineError> {
@@ -437,19 +478,8 @@ async fn run_play(api: &mut Api, cmd: &Cmd, t: &I18n, json: bool) -> Result<u8, 
                 .map_err(|_| EngineError::Usage(format!("version_invalid:{version}")))?;
             let (emulator, game) = api.resolve_game(game, None).await?;
             let (list, _) = api.conflicts().await?;
-            let mut found: Vec<_> = list
-                .iter()
-                .filter(|c| {
-                    c.game == game
-                        && c.emulator == emulator
-                        && player.as_ref().is_none_or(|p| *p == c.player)
-                })
-                .collect();
-            let c = match found.len() {
-                0 => return Err(EngineError::Usage(format!("no_conflict:{game}"))),
-                1 => found.remove(0),
-                _ => return Err(EngineError::Usage("player_needed".into())),
-            };
+            let c = conflict_of(&list, &emulator, &game, player.as_deref())?;
+            let game = c.game.to_lowercase();
             let (report, warnings) = api.resolve(&c.player, &c.emulator, &game, keep).await?;
             if json {
                 output::json(&report);
@@ -1015,6 +1045,51 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolve_finds_the_conflict_a_disc_key_owns() {
+        let c = |player: &str, emulator: &str, game: &str| lemusync_api::ConflictInfo {
+            player: player.into(),
+            emulator: emulator.into(),
+            game: game.into(),
+            name: None,
+            heads: Vec::new(),
+        };
+        let usage = |r: Result<&lemusync_api::ConflictInfo, EngineError>| match r {
+            Err(EngineError::Usage(d)) => d,
+            other => panic!("{other:?}"),
+        };
+        let list = [
+            c("Ana", "dolphin", "01-gz2e-gczelda2"),
+            c("Bea", "dolphin", "01-gz2e-gczelda2"),
+            c("Ana", "dolphin", "01-gz2ex-other"),
+            c("Ana", "cemu", "01-gz2e-x"),
+        ];
+        let got = conflict_of(&list, "dolphin", "01-gz2e", Some("Ana")).unwrap();
+        assert_eq!(
+            (got.player.as_str(), got.game.as_str()),
+            ("Ana", "01-gz2e-gczelda2")
+        );
+        assert_eq!(
+            usage(conflict_of(&list, "dolphin", "01-gz2e", None)),
+            "player_needed"
+        );
+        assert_eq!(
+            usage(conflict_of(&list, "cemu", "01-gz2e", None)),
+            "no_conflict:01-gz2e",
+            "no prefix rule for Cemu"
+        );
+        let two = [
+            c("Ana", "dolphin", "01-gz2e-a"),
+            c("Ana", "dolphin", "01-GZ2E-b"),
+        ];
+        assert_eq!(
+            usage(conflict_of(&two, "dolphin", "01-gz2e", None)),
+            "game_many_saves:01-gz2e-a, 01-gz2e-b"
+        );
+        let got = conflict_of(&two, "dolphin", "01-gz2e-b", None).unwrap();
+        assert_eq!(got.game, "01-GZ2E-b", "a stream key names that stream");
+    }
 
     #[test]
     fn the_default_player_is_the_only_one_else_which_player() {

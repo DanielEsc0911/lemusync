@@ -105,7 +105,7 @@ impl Ini {
     #[must_use]
     pub fn get_count(&self, section: &str, key: &str) -> Option<u64> {
         let v = self.get(section, key)?;
-        v.parse::<i64>().ok().map(|n| n.max(0).unsigned_abs())
+        v.parse::<i64>().ok().map(|n| u64::try_from(n).unwrap_or(0))
     }
 }
 

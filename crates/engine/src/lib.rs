@@ -51,9 +51,10 @@ pub use error::EngineError;
 pub use events::EVENT_BUFFER;
 pub use failpoints::Failpoints;
 pub use game_refs::is_emulator;
-pub use games::GameEntry;
+pub use games::{GameEntry, stream_prefix};
 pub use lease::{Acquire, LeaseHandle};
 pub use lemusync_core::VersionId;
+pub use lemusync_core::game_ref::owns;
 pub use lemusync_store::redact;
 pub use library::{LibraryEntry, PlayerStream, RECENT_MAX, RecentItem, library, recent};
 pub use local_config::{
@@ -119,6 +120,12 @@ pub struct Engine {
     clock_shift_ms: i64,
     /// Renew, lease-poll and quiet-period intervals for `play` (shortened in tests).
     play_timings: play::Timings,
+    /// The last game catalog built (`Engine::catalog`), and what it is checked against.
+    catalog_cache: std::sync::Mutex<Option<games::CatalogCache>>,
+    /// Bumped on every config write (`config_changed`): a cached catalog of an older one is stale.
+    config_generation: std::sync::atomic::AtomicU64,
+    /// Times the catalog was read from disk (a test hook).
+    catalog_builds: std::sync::atomic::AtomicU64,
     /// Test-only request faults for every store opened (`set_store_faults`).
     #[cfg(feature = "failpoints")]
     store_faults: Option<lemusync_store::Faults>,
@@ -155,6 +162,9 @@ impl Engine {
             #[cfg(feature = "failpoints")]
             store_faults: None,
             play_timings: play::Timings::default(),
+            catalog_cache: std::sync::Mutex::default(),
+            config_generation: std::sync::atomic::AtomicU64::default(),
+            catalog_builds: std::sync::atomic::AtomicU64::default(),
         };
         // A running emulator only postpones recovery (to `sync`/`restore`); the CLI still starts.
         match engine.recover_journal() {
@@ -220,6 +230,7 @@ impl Engine {
     }
 
     fn save_config(&self) -> Result<(), EngineError> {
+        self.config_changed();
         self.config
             .save(&self.env.locations.config_dir.join("config.toml"))
     }

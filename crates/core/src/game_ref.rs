@@ -153,6 +153,9 @@ pub fn owns(game: &str, stream: &str, prefix: bool) -> bool {
     if stream.eq_ignore_ascii_case(game) {
         return true;
     }
+    // Bounds: `&&` short-circuits, so the index `game.len()` is only read once
+    // `stream.len() > game.len() + 1` holds; and `get(..game.len())` returns `None` (never
+    // panics) when that byte isn't a char boundary.
     prefix
         && stream.len() > game.len() + 1
         && stream.as_bytes()[game.len()] == b'-'

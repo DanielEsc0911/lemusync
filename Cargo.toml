@@ -51,7 +51,7 @@ rpassword = "7.5.4"
 fluent-bundle = "0.16.0"
 unic-langid = "0.9.6"
 # Own uid for the IPC peer check (crates/ipc); already in the tree through tempfile.
-rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
+rustix = { version = "1.1.6", default-features = false, features = ["std", "process", "fs"] }
 # Linux desktop presence in lemusyncd (desktop §Linux results). Linux-only target deps there.
 ksni = { version = "0.3.7", default-features = false, features = ["tokio"] }
 notify-rust = { version = "4.18.2", default-features = false, features = ["z-with-tokio"] }

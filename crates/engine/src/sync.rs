@@ -196,6 +196,8 @@ impl Engine {
     /// # Errors
     /// `NeedsConfirmation` on the first real sync; storage, crypto and file errors abort the run.
     pub async fn sync(&mut self, opts: SyncOptions) -> Result<SyncReport, EngineError> {
+        // Every sync drops the cached game catalog: lookups after it read the disk again.
+        self.refresh_games();
         self.ensure_repo().await?;
         if !opts.dry_run && self.state.meta(FIRST_SYNC)?.is_none() {
             return Err(EngineError::NeedsConfirmation);
@@ -282,6 +284,7 @@ impl Engine {
         game: &str,
         warnings: &mut Vec<Warning>,
     ) -> Result<StreamReport, EngineError> {
+        self.refresh_games();
         self.ensure_repo().await?;
         if self.state.meta(FIRST_SYNC)?.is_none() {
             return Err(EngineError::NeedsConfirmation);

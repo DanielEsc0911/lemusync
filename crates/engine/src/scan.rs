@@ -84,6 +84,7 @@ impl Engine {
     /// # Errors
     /// `Config` for a broken bundled profile; repo errors are ignored (players stay unknown).
     pub async fn scan(&mut self) -> Result<ScanReport, EngineError> {
+        self.refresh_games();
         let device = self.device_id();
         let loaded = if self.ensure_repo().await.is_ok() {
             match self.repo_ref() {

@@ -642,11 +642,29 @@ mod tests {
                 none.contains("dolphin/01-gz2e") && none.contains("lemusync sync"),
                 "{none}"
             );
-            let many = error_text(&t, &EngineError::Usage("play_many_saves:2".into()));
+            let many = error_text(
+                &t,
+                &EngineError::Usage("play_many_saves:01-gz2e-a, 01-gz2e-b".into()),
+            );
             assert!(
-                many.contains('2') && !many.contains("play_many_saves"),
+                many.contains("01-gz2e-a, 01-gz2e-b")
+                    && many.contains("lemusync play")
+                    && !many.contains("play_many_saves"),
                 "{many}"
             );
+            for (code, want) in [
+                ("game_no_save:dolphin/01-gz2e", "dolphin/01-gz2e"),
+                (
+                    "game_many_saves:01-gz2e-a, 01-gz2e-b",
+                    "01-gz2e-a, 01-gz2e-b",
+                ),
+                ("flatpak_not_found:dolphin", "emulators.dolphin.exe"),
+                ("flatpak_app_invalid:dolphin", "emulators.dolphin.exe"),
+            ] {
+                let text = error_text(&t, &EngineError::Usage(code.into()));
+                let key = code.split(':').next().unwrap();
+                assert!(text.contains(want) && !text.contains(key), "{text}");
+            }
         }
     }
 

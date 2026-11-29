@@ -43,7 +43,7 @@ impl Engine {
             exe.iter().map(OsString::from).collect()
         };
         let game = game.to_ascii_lowercase();
-        let games = self.games()?;
+        let games = self.catalog()?;
         let entry = games::catalog_entry(&games, emulator, &game);
         let key = entry.map_or(game.as_str(), |g| g.key.as_str());
         let path = entry.and_then(|g| g.path.clone()).ok_or_else(|| {
@@ -61,8 +61,14 @@ impl Engine {
     }
 
     /// D56: with no `exe`, a Flatpak install (its winning root is `{flatpak:<id>}`) starts as
-    /// `flatpak run <id>`. Nothing else is looked up: no `PATH` search for a profile's process
-    /// names (B2: profiles are data).
+    /// `<flatpak> run <id>`, `<flatpak>` the first of [`crate::Locations::flatpak`] that is a
+    /// file. Nothing else is looked up: no `PATH` search, for `flatpak` or for a profile's
+    /// process names (B2: profiles are data).
+    ///
+    /// # Errors
+    /// `NotSetUp` when the install isn't a Flatpak; `Usage("flatpak_app_invalid:<emulator>")`
+    /// for an app id `flatpak run` must not get; `Usage("flatpak_not_found:<emulator>")` when
+    /// no `flatpak` program is found.
     fn flatpak_run(
         &self,
         profile: &Profile,
@@ -72,14 +78,27 @@ impl Engine {
         let granted = |p: &std::path::Path| grants::is_granted(grants, p);
         let app = profiles::resolve(profile, &self.env.locations, override_root, &granted)?
             .and_then(|i| i.flatpak_app)
-            .filter(|a| profiles::valid_run_id(a))
             .ok_or(EngineError::NotSetUp(
                 "emulator executable ([emulators.<id>] exe)",
             ))?;
-        Ok(["flatpak", "run", app.as_str()]
-            .into_iter()
-            .map(OsString::from)
-            .collect())
+        if !profiles::valid_run_id(&app) {
+            return Err(EngineError::Usage(format!(
+                "flatpak_app_invalid:{}",
+                profile.id
+            )));
+        }
+        let flatpak = self
+            .env
+            .locations
+            .flatpak
+            .iter()
+            .find(|p| p.is_absolute() && p.is_file())
+            .ok_or_else(|| EngineError::Usage(format!("flatpak_not_found:{}", profile.id)))?;
+        Ok(vec![
+            flatpak.clone().into_os_string(),
+            OsString::from("run"),
+            OsString::from(app),
+        ])
     }
 }
 
@@ -177,11 +196,21 @@ mod tests {
         drop(e);
         let loc = crate::Locations::under(dir.path());
         std::fs::create_dir_all(loc.home.join(".var/app/info.cemu.Cemu/data/Cemu")).unwrap();
+        // No `flatpak` program at any of the absolute paths: a dedicated error, no PATH search.
+        let e = engine(dir.path(), &[], &[("101c9500", game_s)]);
+        assert!(matches!(
+            e.launch_argv("cemu", "101c9500", "80000001"),
+            Err(EngineError::Usage(d)) if d == "flatpak_not_found:cemu"
+        ));
+        drop(e);
+        let flatpak = loc.flatpak[0].clone();
+        std::fs::create_dir_all(flatpak.parent().unwrap()).unwrap();
+        std::fs::write(&flatpak, b"").unwrap();
         let e = engine(dir.path(), &[], &[("101c9500", game_s)]);
         assert_eq!(
             e.launch_argv("cemu", "101c9500", "80000001").unwrap(),
             [
-                "flatpak",
+                flatpak.to_str().unwrap(),
                 "run",
                 "info.cemu.Cemu",
                 "-g",
@@ -197,6 +226,21 @@ mod tests {
             e.launch_argv("cemu", "101c9500", "80000001").unwrap()[0],
             "/usr/bin/cemu"
         );
+    }
+
+    #[test]
+    fn a_flatpak_id_flatpak_run_must_not_get_is_its_own_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let text =
+            include_str!("../../../profiles/cemu.toml").replace("info.cemu.Cemu", "cemu.Cemu");
+        let profile = lemusync_core::profile::Profile::from_toml(&text).unwrap();
+        let loc = crate::Locations::under(dir.path());
+        std::fs::create_dir_all(loc.home.join(".var/app/cemu.Cemu/data/Cemu")).unwrap();
+        let e = engine(dir.path(), &[], &[]);
+        assert!(matches!(
+            e.flatpak_run(&profile, None),
+            Err(EngineError::Usage(d)) if d == "flatpak_app_invalid:cemu"
+        ));
     }
 
     fn meta(dir: &Path, id: &str) {
@@ -221,6 +265,7 @@ mod tests {
             Err(EngineError::Usage(_))
         ));
         e.config.emulators.get_mut("cemu").unwrap().game_dirs = vec![mine.clone()];
+        e.config_changed();
         let argv = e.launch_argv("cemu", "1010AA00", "80000001").unwrap();
         assert_eq!(argv[2], mine.join("G").as_os_str());
         let other = dir.path().join("other.wux");
@@ -230,6 +275,7 @@ mod tests {
             .unwrap()
             .games
             .insert("1010aa00".into(), other.clone());
+        e.config_changed();
         let argv = e.launch_argv("cemu", "1010aa00", "80000001").unwrap();
         assert_eq!(argv[2], other.as_os_str());
     }

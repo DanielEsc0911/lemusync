@@ -23,6 +23,8 @@ const SONIC: &str = "8P-GSAE-sonicadv.gci";
 
 struct Pc {
     app: PathBuf,
+    /// The `flatpak` program `launch_argv` finds (D56: an absolute path, here a fake).
+    flatpak: PathBuf,
     probe: Arc<FakeProbe>,
     engine: Engine,
 }
@@ -50,7 +52,15 @@ impl Pc {
         ))
         .unwrap();
         engine.grant_add(&app).unwrap();
-        Self { app, probe, engine }
+        let flatpak = lemusync_engine::Locations::under(root).flatpak.remove(0);
+        std::fs::create_dir_all(flatpak.parent().unwrap()).unwrap();
+        std::fs::write(&flatpak, b"").unwrap();
+        Self {
+            app,
+            flatpak,
+            probe,
+            engine,
+        }
     }
 
     async fn sync(&mut self) -> lemusync_api::SyncReport {
@@ -291,9 +301,9 @@ async fn games_lists_each_disc_by_its_save_prefix_and_launches_it_through_flatpa
     assert_eq!(pc.engine.game_name("dolphin", "8p-gsae-sonicadv"), None);
 
     // No exe, a Flatpak install: `flatpak run <id>` (D56); a stream key launches its game.
-    let want: Vec<std::ffi::OsString> = ["flatpak", "run", FLATPAK_ID, "-b", "-e"]
+    let want: Vec<std::ffi::OsString> = [pc.flatpak.clone().into_os_string()]
         .into_iter()
-        .map(Into::into)
+        .chain(["run", FLATPAK_ID, "-b", "-e"].into_iter().map(Into::into))
         .chain([tp.clone().into_os_string()])
         .collect();
     assert_eq!(
@@ -459,15 +469,83 @@ async fn until_one_session_covers_every_save_play_needs_exactly_one_save_of_the_
     );
     std::fs::write(pc.card().join("01-GZ2E-gczelda.gci"), b"second file").unwrap();
     pc.sync().await;
-    for query in ["01-gz2e", "01-gz2e-gczelda2"] {
-        assert_eq!(
-            usage(
-                pc.engine
-                    .play("Ana", "dolphin", query, &[], &NoQuestions, &launcher)
-                    .await
-            ),
-            "play_many_saves:2"
-        );
-    }
+    assert_eq!(
+        usage(
+            pc.engine
+                .play("Ana", "dolphin", "01-gz2e", &[], &NoQuestions, &launcher)
+                .await
+        ),
+        "play_many_saves:01-gz2e-gczelda, 01-gz2e-gczelda2"
+    );
     assert!(launcher.0.lock().unwrap().is_empty(), "nothing launched");
+    // A save stream key still names that one save.
+    let r = pc
+        .engine
+        .play(
+            "Ana",
+            "dolphin",
+            "01-GZ2E-gczelda",
+            &[],
+            &NoQuestions,
+            &launcher,
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.uploaded.game, "01-gz2e-gczelda");
+
+    // history, restore and resolve map a disc key with the same rule.
+    let err = |r: Result<lemusync_api::HistoryReport, lemusync_engine::EngineError>| match r {
+        Err(lemusync_engine::EngineError::Usage(d)) => d,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        err(pc.engine.history("Ana", "dolphin", "01-gz2e").await),
+        "game_many_saves:01-gz2e-gczelda, 01-gz2e-gczelda2"
+    );
+    assert_eq!(
+        err(pc.engine.history("Ana", "dolphin", "01-gale").await),
+        "game_no_save:dolphin/01-gale"
+    );
+    let by_stream = pc
+        .engine
+        .history("Ana", "dolphin", "01-gz2e-gczelda2")
+        .await
+        .unwrap();
+    assert_ne!(by_stream.versions, Vec::new());
+    assert!(matches!(
+        pc.engine.restore("Ana", "dolphin", "01-gz2e", "x").await,
+        Err(lemusync_engine::EngineError::Usage(d)) if d.starts_with("game_many_saves:")
+    ));
+}
+
+#[tokio::test]
+async fn a_disc_key_with_one_save_names_it_in_history() {
+    let root = tempfile::tempdir().unwrap();
+    let mut pc = Pc::new(root.path(), true);
+    let roms = root.path().join("ROMS");
+    rvz(&roms.join("tp.rvz"), b"GZ2E01", TP);
+    pc.list_games(&roms);
+    pc.engine
+        .backend_add_fs(&root.path().join("remote"))
+        .unwrap();
+    pc.engine.init("pass phrase").await.unwrap();
+    pc.engine.players_add("Ana").await.unwrap();
+    pc.engine
+        .accounts_map("Ana", "dolphin", "main", MapChoice::Ask)
+        .await
+        .unwrap();
+    pc.sync().await;
+    let by_disc = pc
+        .engine
+        .history("Ana", "dolphin", "01-gz2e")
+        .await
+        .unwrap();
+    let by_stream = pc
+        .engine
+        .history("Ana", "dolphin", "01-gz2e-gczelda2")
+        .await
+        .unwrap();
+    assert_eq!(by_disc.versions.len(), 1);
+    assert_eq!(by_disc.versions[0].id, by_stream.versions[0].id);
+    assert_eq!(by_disc.name.as_deref(), Some(TP));
 }

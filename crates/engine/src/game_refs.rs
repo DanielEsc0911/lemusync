@@ -85,8 +85,13 @@ impl Engine {
     #[must_use]
     pub(crate) fn local_candidates(&self) -> Vec<Candidate> {
         let mut games = BTreeMap::new();
-        for g in self.games().unwrap_or_default() {
-            add(&mut games, g.emulator, g.key, g.name);
+        for g in self.catalog().unwrap_or_default().iter() {
+            add(
+                &mut games,
+                g.emulator.clone(),
+                g.key.clone(),
+                g.name.clone(),
+            );
         }
         self.candidates_from(games)
     }
@@ -127,8 +132,13 @@ impl Engine {
     /// Storage errors while reading the repo config.
     pub async fn game_candidates(&mut self) -> Result<Vec<Candidate>, EngineError> {
         let mut games = BTreeMap::new();
-        for g in self.games().unwrap_or_default() {
-            add(&mut games, g.emulator, g.key, g.name);
+        for g in self.catalog().unwrap_or_default().iter() {
+            add(
+                &mut games,
+                g.emulator.clone(),
+                g.key.clone(),
+                g.name.clone(),
+            );
         }
         if self.config.repo.is_some() {
             self.ensure_repo().await?;
