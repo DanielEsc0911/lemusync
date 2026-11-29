@@ -145,6 +145,51 @@ void main() {
     h.dispose();
   });
 
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('1-line and 2-line titles give equal heights (x$scale)', (
+      t,
+    ) async {
+      Future<double> height(String title) async {
+        await t.pumpWidget(
+          _app(
+            LsColors.dark,
+            GameCard(
+              title: title,
+              emulator: 'Cemu',
+              lastSynced: '2 min ago',
+              onPlay: () {},
+            ),
+            scale: scale,
+          ),
+        );
+        expect(t.takeException(), isNull);
+        return t.getSize(find.byType(GameCard)).height;
+      }
+
+      final one = await height('Zelda');
+      final two = await height(
+        'The Legend of Zelda: Breath of the Wild Collection',
+      );
+      expect(two, closeTo(one, 0.01));
+    });
+  }
+
+  testWidgets('a card without a time line keeps the height of one with it', (
+    t,
+  ) async {
+    Future<double> height(String? last) async {
+      await t.pumpWidget(
+        _app(
+          LsColors.light,
+          GameCard(title: 'Zelda', emulator: 'Cemu', lastSynced: last),
+        ),
+      );
+      return t.getSize(find.byType(GameCard)).height;
+    }
+
+    expect(await height(null), closeTo(await height('2 min ago'), 0.01));
+  });
+
   testWidgets('height is intrinsic in a bounded parent', (t) async {
     await t.pumpWidget(
       MaterialApp(
