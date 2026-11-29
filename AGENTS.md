@@ -53,6 +53,7 @@ These exist once Phase 0 Tasks 1–4 land (`docs/progress/plans/phase-0-foundati
 | `just check` | Everything CI runs. Must pass before every commit |
 | `just fmt` | Format Rust and Dart |
 | `just test` | Rust and Flutter tests |
+| `just install-local` | Build and install this checkout for your user (Linux; `--dry-run` prints the steps) |
 | `cargo xtask docs-check` | Doc links, index coverage, spec headers |
 | `cargo xtask layers` | Crate dependency direction (B1) |
 | `cargo xtask i18n-check` | en/es string parity (P6) |

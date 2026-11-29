@@ -393,6 +393,7 @@ tray-pause = Pausar
 tray-pause-1h = Por 1 hora
 tray-pause-until-resume = Hasta que la reanude
 tray-resume = Reanudar sincronización
+tray-open-library = Abrir biblioteca
 tray-recent = Juegos recientes
 tray-recent-no-file = sin archivo del juego
 tray-quit = Salir
@@ -442,6 +443,8 @@ daemon-start-failed = lemusyncd no pudo iniciar: { $error }
 notice-lease-free-title = { $game } ya está libre
 notice-lease-free-body = El otro dispositivo lo soltó. Juégalo desde el menú de LemuSync.
 notice-play-failed-title = No se pudo iniciar { $game }
+notice-open-library-failed-title = No se pudo abrir la biblioteca
+notice-open-library-failed-body = LemuSync no pudo iniciar la app de escritorio: { $error }
 
 ## CLI con el daemon (pause, resume, logs, status)
 help-pause = Pausa la sincronización automática del daemon (hasta reanudarla o por un tiempo).
