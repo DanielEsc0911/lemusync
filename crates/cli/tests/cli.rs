@@ -619,6 +619,33 @@ fn aliases_can_be_replaced_renamed_and_listed() {
         config_json(r, &["get", "aliases.other"])["value"],
         "cemu/1fffff01"
     );
+    // Onto another game's key: refused with a clear message, nothing written.
+    let out = run(
+        r,
+        "en_US.UTF-8",
+        &["games", "rename-alias", "other", "1fffff00"],
+    );
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("1fffff00 is another game's key"),
+        "{out:?}"
+    );
+    assert_eq!(
+        config_json(r, &["get", "aliases.other"])["value"],
+        "cemu/1fffff01"
+    );
+    // Onto itself: a no-op success.
+    let before =
+        std::fs::read_to_string(config_json(r, &["path"])["path"].as_str().unwrap()).unwrap();
+    let out = run(
+        r,
+        "en_US.UTF-8",
+        &["games", "rename-alias", "other", "other"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let after =
+        std::fs::read_to_string(config_json(r, &["path"])["path"].as_str().unwrap()).unwrap();
+    assert_eq!(before, after);
     for args in [
         &["games", "rename-alias", "nope", "x"][..],
         &["games", "rename-alias", "other", "gone"],
@@ -666,7 +693,7 @@ fn a_custom_name_replaces_the_detected_one() {
     let out = run(
         r,
         "en_US.UTF-8",
-        &["--json", "games", "name", "synthetic game", "My Game"],
+        &["--json", "games", "name", "synthetic game", "My", "Game"],
     );
     assert!(out.status.success(), "{out:?}");
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();

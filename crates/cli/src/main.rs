@@ -149,7 +149,9 @@ enum GamesCmd {
     Aliases,
     Name {
         game: String,
-        name: String,
+        // One or more words, joined with single spaces (no quotes needed).
+        #[arg(required = true, num_args = 1..)]
+        name: Vec<String>,
         #[arg(long)]
         emu: Option<String>,
     },

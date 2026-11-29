@@ -58,6 +58,19 @@ fn unexpected(r: &Response) -> EngineError {
     }
 }
 
+/// A daemon older than this CLI can't decode a request or field it doesn't know: its
+/// transport answers `bad_request` with serde's "unknown variant/field" text
+/// (`lemusync_ipc::Connection::recv`) and closes the connection.
+fn older_daemon(body: &lemusync_api::ErrorBody) -> bool {
+    body.code == "bad_request"
+        && (body.message.contains("unknown variant") || body.message.contains("unknown field"))
+}
+
+/// `daemon_older`: the running daemon predates this CLI and must be restarted.
+fn daemon_older() -> EngineError {
+    EngineError::Usage("daemon_older".into())
+}
+
 fn ipc(e: &IpcError) -> EngineError {
     EngineError::Daemon(e.to_string())
 }
@@ -74,7 +87,10 @@ macro_rules! call {
 
 impl Daemon {
     async fn call(&mut self, r: Request) -> Result<Response, EngineError> {
-        self.client.call(r).await.map_err(|e| ipc(&e))
+        match self.client.call(r).await.map_err(|e| ipc(&e))? {
+            Response::Error(b) if older_daemon(&b) => Err(daemon_older()),
+            other => Ok(other),
+        }
     }
 
     /// The daemon's version.
@@ -393,12 +409,22 @@ impl Api {
         match self {
             Api::Local(e) if replace => e.alias_replace(game, emu, alias).await,
             Api::Local(e) => e.alias_add(game, emu, alias).await,
-            Api::Daemon(d) => call!(d, Request::AliasAdd {
+            // `Request` doesn't deny unknown fields, so a daemon older than `replace` drops it
+            // and does a plain add. That can't move an alias: it refuses with `alias_taken`,
+            // which a daemon that knows `replace` never sends for it, so that answer means
+            // "older daemon" (D45).
+            Api::Daemon(d) => match call!(d, Request::AliasAdd {
                 game: game.into(),
                 emu: emu.map(Into::into),
                 alias: alias.into(),
                 replace,
-            }, Response::Game(g) => (g.emulator, g.game)),
+            }, Response::Game(g) => (g.emulator, g.game))
+            {
+                Err(EngineError::Usage(k)) if replace && k.starts_with("alias_taken:") => {
+                    Err(daemon_older())
+                }
+                r => r,
+            },
         }
     }
 
@@ -721,5 +747,52 @@ mod tests {
         let err = d.play(r, &prompt).await.unwrap_err();
         assert_eq!(err.exit_code(), 5, "{err:?}");
         assert_eq!(daemon.await.unwrap(), Some(PlayAnswer::Refuse));
+    }
+
+    #[test]
+    fn an_unknown_request_from_an_older_daemon_is_recognised() {
+        let e = serde_json::from_str::<Request>(r#"{"cmd":"name_set_v9"}"#).unwrap_err();
+        let body = ErrorBody {
+            code: "bad_request".into(),
+            message: IpcError::from(e).to_string(),
+            detail: None,
+        };
+        assert!(older_daemon(&body), "{}", body.message);
+        let other = ErrorBody {
+            code: "bad_request".into(),
+            message: "no question is waiting for an answer".into(),
+            detail: None,
+        };
+        assert!(!older_daemon(&other));
+    }
+
+    /// A daemon that predates `replace`: it ignores the field and refuses the taken alias.
+    async fn old_alias_daemon(server: Server) -> Option<()> {
+        let mut conn = server.accept().await.ok()?.handshake().await.ok()??;
+        let Some(Request::AliasAdd { .. }) = conn.recv().await else {
+            return None;
+        };
+        let body = ErrorBody {
+            code: "usage".into(),
+            message: "taken".into(),
+            detail: Some("alias_taken:tp".into()),
+        };
+        conn.send(&Response::Error(body)).await.ok()
+    }
+
+    #[tokio::test]
+    async fn replace_through_a_daemon_older_than_replace_says_restart_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("run").join("daemon.sock");
+        let server = Server::bind(&path).unwrap();
+        let daemon = tokio::spawn(old_alias_daemon(server));
+        let client = Client::connect(&path, CLIENT).await.unwrap();
+        let mut api = Api::Daemon(Box::new(Daemon { client }));
+        let err = api.alias_add("g", None, "tp", true).await.unwrap_err();
+        assert!(
+            matches!(err, EngineError::Usage(ref k) if k == "daemon_older"),
+            "{err:?}"
+        );
+        assert_eq!(daemon.await.unwrap(), Some(()));
     }
 }

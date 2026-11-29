@@ -300,7 +300,18 @@ impl Engine {
         if old != new {
             let known = self.game_candidates().await?;
             self.check_alias(new, &target, &known, false)?;
-            self.edit_config(&format!("aliases.{new}"), |doc| {
+            // Checked again on the file as read for the write, so an alias another writer
+            // just gave `new` is never overwritten.
+            let mut taken = false;
+            let wrote = self.edit_config(&format!("aliases.{new}"), |doc| {
+                let now = doc
+                    .get("aliases")
+                    .and_then(|a| a.get(new))
+                    .and_then(toml_edit::Item::as_str);
+                if now.is_some_and(|t| t != target) {
+                    taken = true;
+                    return false;
+                }
                 let root = doc.as_table_mut();
                 let set = crate::config_keys::set_in(
                     root,
@@ -310,7 +321,11 @@ impl Engine {
                 );
                 crate::config_keys::unset_in(root, &["aliases"], old);
                 set.is_some()
-            })?;
+            });
+            if taken {
+                return Err(EngineError::Usage(format!("alias_taken:{new}")));
+            }
+            wrote?;
         }
         Ok((emu, key))
     }
@@ -319,12 +334,12 @@ impl Engine {
     /// target is missing from this device's catalog.
     #[must_use]
     pub fn aliases_report(&self) -> AliasesReport {
-        let here: BTreeSet<(String, String)> = self
+        // When the catalog can't be read, nothing is called stale: a read error isn't
+        // evidence that the game is gone.
+        let here: Option<BTreeSet<(String, String)>> = self
             .games()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|g| (g.emulator, g.key))
-            .collect();
+            .ok()
+            .map(|games| games.into_iter().map(|g| (g.emulator, g.key)).collect());
         let names = self.game_names();
         let aliases = self
             .config
@@ -336,7 +351,7 @@ impl Engine {
                 Some(AliasInfo {
                     alias: alias.clone(),
                     name: names.get(&id).cloned(),
-                    stale: !here.contains(&id),
+                    stale: here.as_ref().is_some_and(|h| !h.contains(&id)),
                     emulator: id.0,
                     key: id.1,
                 })

@@ -180,7 +180,7 @@ pub async fn run(api: &mut Api, cmd: &GamesCmd, t: &I18n, json: bool) -> Result<
             }
         }
         GamesCmd::Name { game, name, emu } => {
-            let (emulator, key) = api.name_set(game, emu.as_deref(), name).await?;
+            let (emulator, key) = api.name_set(game, emu.as_deref(), &name.join(" ")).await?;
             let names = api.game_names().await;
             let shown = names
                 .get(&(emulator.clone(), key.clone()))

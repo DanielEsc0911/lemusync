@@ -126,4 +126,14 @@ mod tests {
             crate::games::MAX_NAME_CHARS
         );
     }
+
+    #[test]
+    fn invisible_format_characters_are_cleaned() {
+        assert_eq!(clean_name("\u{202E}evil").as_deref(), Some("evil"));
+        assert_eq!(
+            clean_name("a\u{200B}b\u{2066}c\u{FEFF}d\u{061C}e").as_deref(),
+            Some("a b c d e")
+        );
+        assert_eq!(clean_name("\u{200F}\u{202A}\u{2069}"), None);
+    }
 }

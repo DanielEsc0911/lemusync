@@ -34,12 +34,15 @@ pub fn valid_key(key: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
 }
 
-/// Control characters dropped, trimmed, capped. `None` when nothing is left.
+/// Control characters and the invisible format characters that reorder or hide text
+/// (bidi overrides and isolates, zero-width, BOM) turned into spaces, trimmed, capped.
+/// `None` when nothing is left.
 #[must_use]
 pub fn clean_name(raw: &str) -> Option<String> {
+    let hidden = |c: char| matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}' | '\u{061C}');
     let clean: String = raw
         .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|c| if c.is_control() || hidden(c) { ' ' } else { c })
         .collect();
     let name: String = clean.trim().chars().take(MAX_NAME_CHARS).collect();
     let name = name.trim_end().to_owned();

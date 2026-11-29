@@ -294,6 +294,21 @@ async fn aliases_are_replaced_renamed_and_listed() {
     assert_eq!(row("other").name.as_deref(), Some("Other Game"));
     assert!(row("gone").stale);
     assert_eq!(row("gone").name, None);
+
+    // Another writer gave `fresh` to a game after this engine read the config: the rename
+    // checks the file it writes, so `fresh` is never overwritten.
+    let path = Locations::under(&a.root).config_dir.join("config.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("[aliases]\n"));
+    let text = text.replace("[aliases]\n", "[aliases]\nfresh = \"cemu/0badf00e\"\n");
+    std::fs::write(&path, text).unwrap();
+    assert_eq!(
+        usage(a.engine.alias_rename("zelda", "fresh").await),
+        "alias_taken:fresh"
+    );
+    let on_disk = std::fs::read_to_string(&path).unwrap();
+    assert!(on_disk.contains("fresh = \"cemu/0badf00e\""), "{on_disk}");
+    assert!(on_disk.contains("zelda = "), "{on_disk}");
 }
 
 #[tokio::test]
