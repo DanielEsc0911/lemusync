@@ -342,7 +342,7 @@ pub fn save_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profiles::bundled;
+    use crate::profiles::{TitleDirs, bundled};
 
     fn cemu() -> Profile {
         bundled().unwrap().remove(0)
@@ -358,6 +358,7 @@ mod tests {
             warnings: Vec::new(),
             provisional: false,
             flatpak_app: None,
+            title_dirs: TitleDirs::default(),
         }
     }
 

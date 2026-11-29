@@ -65,8 +65,13 @@ pub struct Profile {
 pub struct Games {
     pub dirs: Option<GameDirs>,
     pub scan: Option<GameScan>,
-    /// Game files read by a built-in header reader (Dolphin's disc images).
+    /// Game files read by a built-in header reader (Dolphin's disc images, Wii U `.wud`/`.wux`/
+    /// `.wua`).
     pub files: Option<GameFiles>,
+    /// Which `scan` name element to prefer, from the emulator's language setting.
+    pub language: Option<GameLanguage>,
+    /// Folders of title metadata the emulator keeps (Cemu: saves and installed titles).
+    pub titles: Option<GameTitles>,
     /// A save stream belongs to the catalog game whose key is its prefix up to a `-`
     /// (`game_ref::owns`; Dolphin: `01-gz2e` owns `01-gz2e-gczelda2`).
     #[serde(default)]
@@ -79,6 +84,11 @@ pub const DIRS_XML: &str = "xml";
 pub const DIRS_INI: &str = "ini";
 /// `games.files.reader`: the `GameCube` disc header reader (`core::gc_disc`).
 pub const READER_GC_DISC: &str = "gc_disc";
+/// `games.files.reader`: Wii U images: `.wud`/`.wux` by product code (`core::wiiu_disc`),
+/// `.wua` by the `meta/meta.xml` inside (`core::zarchive`). Needs `games.scan`.
+pub const READER_WIIU: &str = "wiiu";
+/// The placeholder in `games.language.name` replaced by the language code.
+pub const LANG_VAR: &str = "{lang}";
 
 /// `games.dirs`: where the emulator's config lists its game folders.
 /// XML: a repeated element whose text is one game folder (`key` is its element path).
@@ -126,7 +136,52 @@ pub struct GameScan {
     pub key: String,
     /// Keep only the last N characters of the key (Cemu: the low 8 hex digits of the title id).
     pub key_last: Option<usize>,
+    /// The fallback name element (the preferred one is `games.language.name`).
     pub name: String,
+    /// Only a title whose id (lowercase) starts with this gives a launch path; others give a
+    /// name only (Cemu: `00050000`, a base game; updates and DLC are not). The id is `app_key`
+    /// in `app` when that file reads, else the full `key` before `key_last`.
+    pub base: Option<String>,
+    /// Relative file holding the title's own id (Cemu: `code/app.xml`; an update's
+    /// `meta.xml` keeps the base game's `title_id`, its `app.xml` does not).
+    pub app: Option<String>,
+    /// Element path of that id (`app/title_id`).
+    pub app_key: Option<String>,
+    /// Element path of the product code a `.wud`/`.wux` is matched by (`menu/product_code`).
+    pub product: Option<String>,
+}
+
+/// `games.language`: the emulator's language setting picks the name element.
+/// `codes[n]` is the code for the setting's value `n`; `name` holds `{lang}`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameLanguage {
+    /// File name in the config root (`settings.xml`).
+    pub file: String,
+    /// XML element path of the numeric setting (`content/console_language`).
+    pub key: String,
+    pub codes: Vec<String>,
+    /// `menu/longname_{lang}`.
+    pub name: String,
+}
+
+impl GameLanguage {
+    /// The name element for the setting's raw value, when it is a known index.
+    #[must_use]
+    pub fn element(&self, value: &str) -> Option<String> {
+        let code = self.codes.get(value.trim().parse::<usize>().ok()?)?;
+        Some(self.name.replace(LANG_VAR, code))
+    }
+}
+
+/// `games.titles`: path templates (like `saves.root`) of folders whose subfolders each hold
+/// `games.scan.marker`. `saves`: every title there is a catalog game, with a name and no path
+/// unless a game folder or file gives one. `installed`: only matched against game files.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameTitles {
+    pub saves: Option<String>,
+    pub installed: Option<String>,
 }
 
 /// `a/b/c`: non-empty components of ASCII letters, digits, `_`, `-`, `.`, never `.` or `..`.
@@ -168,7 +223,10 @@ impl Games {
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b == b'.')
             };
-            if f.reader != READER_GC_DISC
+            let reader_ok = f.reader == READER_GC_DISC
+                || (f.reader == READER_WIIU
+                    && self.scan.as_ref().is_some_and(|s| s.product.is_some()));
+            if !reader_ok
                 || f.suffixes.is_empty()
                 || f.suffixes.len() > 16
                 || !f.suffixes.iter().all(suffix_ok)
@@ -180,9 +238,43 @@ impl Games {
             let ok = check_rel(&s.marker)
                 && check_rel(&s.key)
                 && check_rel(&s.name)
-                && s.key_last.is_none_or(|n| (1..=64).contains(&n));
+                && s.key_last.is_none_or(|n| (1..=64).contains(&n))
+                && s.base.as_deref().is_none_or(|b| {
+                    (1..=16).contains(&b.len())
+                        && b.bytes()
+                            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                })
+                && s.product.as_deref().is_none_or(check_rel)
+                && s.app.is_some() == s.app_key.is_some()
+                && s.app.as_deref().is_none_or(check_rel)
+                && s.app_key.as_deref().is_none_or(check_rel);
             if !ok {
                 return Err(bad());
+            }
+        }
+        if let Some(l) = &self.language {
+            let code_ok = |c: &String| {
+                (1..=8).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_lowercase())
+            };
+            let ok = self.scan.is_some()
+                && check_rel(&l.file)
+                && !l.file.contains('/')
+                && !l.file.starts_with('.')
+                && check_rel(&l.key)
+                && (1..=32).contains(&l.codes.len())
+                && l.codes.iter().all(code_ok)
+                && l.name.matches(LANG_VAR).count() == 1
+                && check_rel(&l.name.replace(LANG_VAR, "en"));
+            if !ok {
+                return Err(bad());
+            }
+        }
+        if let Some(t) = &self.titles {
+            if self.scan.is_none() {
+                return Err(bad());
+            }
+            for template in t.saves.iter().chain(&t.installed) {
+                check_template(template)?;
             }
         }
         Ok(())
@@ -864,6 +956,60 @@ mod tests {
         assert!(matches!(
             Profile::from_toml(&text),
             Err(ProfileError::Toml(_))
+        ));
+    }
+
+    #[test]
+    fn the_cemu_title_rules_are_read_and_checked() {
+        let p = Profile::from_toml(CEMU).unwrap();
+        let games = p.games.as_ref().unwrap();
+        let scan = games.scan.as_ref().unwrap();
+        assert_eq!(scan.base.as_deref(), Some("00050000"));
+        assert_eq!(scan.app.as_deref(), Some("code/app.xml"));
+        assert_eq!(scan.product.as_deref(), Some("menu/product_code"));
+        assert_eq!(games.files.as_ref().unwrap().reader, READER_WIIU);
+        let lang = games.language.as_ref().unwrap();
+        assert_eq!(lang.element("5").as_deref(), Some("menu/longname_es"));
+        assert_eq!(lang.element(" 11 ").as_deref(), Some("menu/longname_zht"));
+        assert_eq!(lang.element("12"), None);
+        assert_eq!(lang.element("-1"), None);
+        assert_eq!(lang.element(""), None);
+        let titles = games.titles.as_ref().unwrap();
+        assert_eq!(titles.saves.as_deref(), Some("{mlc}/usr/save/00050000"));
+        for (from, to) in [
+            ("base = \"00050000\"", "base = \"0005000G\""),
+            ("base = \"00050000\"", "base = \"\""),
+            ("app_key = \"app/title_id\", ", ""),
+            ("app = \"code/app.xml\"", "app = \"../app.xml\""),
+            ("product = \"menu/product_code\"", "product = \"/x\""),
+            (
+                "name = \"menu/longname_{lang}\"",
+                "name = \"menu/longname_es\"",
+            ),
+            (
+                "name = \"menu/longname_{lang}\"",
+                "name = \"menu/{lang}{lang}\"",
+            ),
+            ("codes = [\"ja\", ", "codes = [\"JA\", "),
+            (
+                "file = \"settings.xml\", key = \"content/console_language\"",
+                "file = \"a/settings.xml\", key = \"content/console_language\"",
+            ),
+            // The Wii U reader needs the product code element.
+            (", product = \"menu/product_code\"", ""),
+        ] {
+            let text = CEMU.replace(from, to);
+            assert_ne!(text, CEMU, "{from}");
+            assert_eq!(
+                Profile::from_toml(&text).unwrap_err(),
+                ProfileError::Field("games"),
+                "{to}"
+            );
+        }
+        let text = CEMU.replace("{mlc}/usr/title", "{nope}/usr/title");
+        assert!(matches!(
+            Profile::from_toml(&text),
+            Err(ProfileError::UnknownVar(_))
         ));
     }
 

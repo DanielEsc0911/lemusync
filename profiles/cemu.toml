@@ -44,10 +44,22 @@ normalize = ["lowercase"]
 # Installed games (SP10, emulator-profiles §Game discovery): the folders listed in Cemu's
 # Options > General > Game paths, and in each, unpacked titles one level down. The key is the
 # low half of meta.xml's 16-digit title_id; `-g` gets the title folder (TitleInfo.cpp L274-282).
-# .wua/.wux/.wud are not opened (V-GAME-2). Verified: Cemu 2.6 source + Linux Flatpak, 2026-10-27.
+# Verified: Cemu 2.6 source + Linux Flatpak, 2026-10-27.
+# Only a base game gives a launch path; an [Update] (0005000e...) or [DLC] (0005000c...) folder
+# gives a name only (D57). The type comes from code/app.xml's title_id, as Cemu's
+# GetAppTitleId (TitleInfo.cpp L621-657): an update's meta.xml keeps the base game's title_id.
+# Names: longname_<lang> for Cemu's console_language (values: CemuConfig.h L160-174; codes:
+# ParsedMetaXml.h L124-151), else longname_en (TitleInfo.cpp L711-722). Every title with a save
+# is listed from its save's meta.xml, with no path unless a game folder or file gives one (D57).
+# .wud/.wux: the product code in sector 0 matched to save and installed-title meta.xml (D57).
+# .wua: the meta/meta.xml inside the archive (D58). Verified: Cemu 2.6 + Exzap/ZArchive source,
+# Linux Flatpak, 2026-11-29.
 [games]
 dirs = { file = "settings.xml", key = "content/GamePaths/Entry" }
-scan = { marker = "meta/meta.xml", key = "menu/title_id", key_last = 8, name = "menu/longname_en" }
+scan = { marker = "meta/meta.xml", key = "menu/title_id", key_last = 8, name = "menu/longname_en", base = "00050000", app = "code/app.xml", app_key = "app/title_id", product = "menu/product_code" }
+language = { file = "settings.xml", key = "content/console_language", codes = ["ja", "en", "fr", "de", "it", "es", "zhs", "ko", "nl", "pt", "ru", "zht"], name = "menu/longname_{lang}" }
+titles = { saves = "{mlc}/usr/save/00050000", installed = "{mlc}/usr/title/00050000" }
+files = { suffixes = [".wua", ".wux", ".wud"], reader = "wiiu" }
 
 # Arguments only: the executable is the user's (config.toml `[emulators.cemu] exe`). Verify V-PLAY-1.
 [launch]

@@ -114,7 +114,8 @@ The desktop app (Phase 3c) collects the same secrets in an obscured Flutter fiel
 - Dependabot for cargo, pub and actions. GitHub secret scanning and push protection on.
 - Releases: reproducible builds where the platform allows, checksums, Sigstore-backed build-provenance attestations, SBOM (CycloneDX), plus platform signing (Apple notarisation, Authenticode, APK signing). What ships when, given there are no store accounts yet: [release §Signing](release.md#signing).
 - `unsafe` forbidden outside `bridge` (generated FFI).
-- Fuzzing (`cargo-fuzz`) for every parser of untrusted input: manifest decode, profile parse, path validation, IPC frames, lease decode.
+- Fuzzing (`cargo-fuzz`) for every parser of untrusted input: manifest decode, profile parse, path validation, IPC frames, lease decode. The game-file readers (`core::gc_disc`, `core::wiiu_disc`, `core::zarchive`) have property tests over random, truncated and mutated bytes.
+- Decompression of untrusted data: only `ruzstd` (pure Rust, pinned `=0.9.1`) for `.wua` blocks, each output capped at 64 KiB ([D58](../decisions.md#d58-wua-zarchive-titles-read-with-ruzstd-2026-11-29)).
 
 ## Privacy
 No telemetry, analytics or crash upload. Logs stay local. Users can export them for bug reports after reviewing them (redacted).
