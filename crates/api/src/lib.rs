@@ -349,6 +349,30 @@ pub struct GamesReport {
     pub games: Vec<GameInfo>,
 }
 
+/// One alias on this device (config-and-cli §Game references).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AliasInfo {
+    /// The alias.
+    pub alias: String,
+    /// Target emulator profile id.
+    pub emulator: String,
+    /// Target game key.
+    pub key: String,
+    /// The game's name on this device (custom or detected), when known.
+    pub name: Option<String>,
+    /// No such game in this device's catalog.
+    pub stale: bool,
+}
+
+/// Result of `lemusync games aliases`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AliasesReport {
+    /// Shape version, always `API_VERSION`.
+    pub api_version: u32,
+    /// Every alias, sorted.
+    pub aliases: Vec<AliasInfo>,
+}
+
 /// Result of `lemusync history`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryReport {

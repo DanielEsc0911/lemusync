@@ -576,3 +576,191 @@ fn games_alias_resolves_once_and_stores_the_key() {
         "{out:?}"
     );
 }
+
+#[test]
+fn aliases_can_be_replaced_renamed_and_listed() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+    cemu_with_a_game(r);
+    add_game(r, "Other", "000500001FFFFF01", "Other Game");
+    for args in [
+        &["games", "alias", "synthetic game", "sg"][..],
+        &["games", "alias", "other game", "og"],
+        &["config", "set", "aliases.gone", "cemu/0badf00d"],
+    ] {
+        assert!(run(r, "en_US.UTF-8", args).status.success(), "{args:?}");
+    }
+    // Taken: refused (exit 2) and the error points at --replace; with it, re-pointed.
+    let out = run(r, "en_US.UTF-8", &["games", "alias", "other game", "sg"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--replace"),
+        "{out:?}"
+    );
+    let out = run(
+        r,
+        "en_US.UTF-8",
+        &["games", "alias", "other game", "sg", "--replace"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        config_json(r, &["get", "aliases.sg"])["value"],
+        "cemu/1fffff01"
+    );
+    // rename-alias.
+    let out = run(r, "en_US.UTF-8", &["games", "rename-alias", "og", "other"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("other"),
+        "{out:?}"
+    );
+    assert!(config_json(r, &["get", "aliases.og"])["value"].is_null());
+    assert_eq!(
+        config_json(r, &["get", "aliases.other"])["value"],
+        "cemu/1fffff01"
+    );
+    // Onto another game's key: refused with a clear message, nothing written.
+    let out = run(
+        r,
+        "en_US.UTF-8",
+        &["games", "rename-alias", "other", "1fffff00"],
+    );
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("1fffff00 is another game's key"),
+        "{out:?}"
+    );
+    assert_eq!(
+        config_json(r, &["get", "aliases.other"])["value"],
+        "cemu/1fffff01"
+    );
+    // Onto itself: a no-op success.
+    let before =
+        std::fs::read_to_string(config_json(r, &["path"])["path"].as_str().unwrap()).unwrap();
+    let out = run(
+        r,
+        "en_US.UTF-8",
+        &["games", "rename-alias", "other", "other"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let after =
+        std::fs::read_to_string(config_json(r, &["path"])["path"].as_str().unwrap()).unwrap();
+    assert_eq!(before, after);
+    for args in [
+        &["games", "rename-alias", "nope", "x"][..],
+        &["games", "rename-alias", "other", "gone"],
+        &["games", "rename-alias", "other", "Bad"],
+        &["games", "rename-alias", "other", "1fffff00"],
+        &["games", "alias", "synthetic game", "1fffff01", "--replace"],
+    ] {
+        assert_eq!(
+            run(r, "en_US.UTF-8", args).status.code(),
+            Some(2),
+            "{args:?}"
+        );
+    }
+    // The list, human and JSON, stale targets marked.
+    let out = run(r, "en_US.UTF-8", &["--json", "games", "aliases"]);
+    assert!(out.status.success(), "{out:?}");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["api_version"], 1);
+    let rows = json["aliases"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    let row = |a: &str| rows.iter().find(|r| r["alias"] == a).unwrap().clone();
+    assert_eq!(row("sg")["key"], "1fffff01");
+    assert_eq!(row("sg")["name"], "Other Game");
+    assert_eq!(row("sg")["stale"], false);
+    assert_eq!(row("gone")["stale"], true);
+    let en = run(r, "en_US.UTF-8", &["games", "aliases"]);
+    let en = String::from_utf8_lossy(&en.stdout);
+    assert!(
+        en.contains("sg → Other Game (cemu/1fffff01)")
+            && en.contains("gone → cemu/0badf00d (not on this device)"),
+        "{en}"
+    );
+    let es = run(r, "es_MX.UTF-8", &["games", "aliases"]);
+    assert!(
+        String::from_utf8_lossy(&es.stdout).contains("no está en este dispositivo"),
+        "{es:?}"
+    );
+}
+
+#[test]
+fn a_custom_name_replaces_the_detected_one() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+    cemu_with_a_game(r);
+    let out = run(
+        r,
+        "en_US.UTF-8",
+        &["--json", "games", "name", "synthetic game", "My", "Game"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["key"], "1fffff00");
+    assert_eq!(json["name"], "My Game");
+    assert_eq!(
+        config_json(r, &["get", "names.cemu.1fffff00"])["value"],
+        "My Game"
+    );
+    let json = run(r, "en_US.UTF-8", &["--json", "games"]);
+    let json: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(json["games"][0]["name"], "My Game");
+    let en = run(r, "en_US.UTF-8", &["games"]);
+    assert!(
+        String::from_utf8_lossy(&en.stdout).contains("cemu · My Game · 1fffff00"),
+        "{en:?}"
+    );
+    // The name tier finds it by the custom name.
+    let out = run(r, "en_US.UTF-8", &["games", "alias", "my game", "mg"]);
+    assert!(out.status.success(), "{out:?}");
+    // config set works too, and its table reads back whole.
+    config_ok(r, &["set", "names.cemu.mg", "Mine"]);
+    assert_eq!(
+        config_json(r, &["get", "names.cemu"])["value"]["1fffff00"],
+        "Mine"
+    );
+    // Refusals, nothing written.
+    for args in [
+        &["games", "name", "nothing like it", "x"][..],
+        &["games", "name", "mg", " "],
+        &["games", "unname", "nothing like it"],
+        &["config", "set", "names.nope.1fffff00", "x"],
+        &["config", "set", "names.cemu.a.b", "x"],
+    ] {
+        assert_eq!(
+            run(r, "en_US.UTF-8", args).status.code(),
+            Some(2),
+            "{args:?}"
+        );
+    }
+    assert_eq!(
+        config_json(r, &["get", "names.cemu.1fffff00"])["value"],
+        "Mine"
+    );
+    let out = run(r, "es_MX.UTF-8", &["games", "unname", "mg"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("Synthetic Game"),
+        "{out:?}"
+    );
+    let out = run(r, "en_US.UTF-8", &["games", "unname", "mg"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("no custom name"),
+        "{out:?}"
+    );
+    // A hand-edited bad key is an invalid config that names it.
+    let path = config_json(r, &["path"])["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("{text}\n[names.cemu]\n\"A.B\" = \"x\"\n")).unwrap();
+    let out = run(r, "en_US.UTF-8", &["games"]);
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("names.cemu"),
+        "{out:?}"
+    );
+}

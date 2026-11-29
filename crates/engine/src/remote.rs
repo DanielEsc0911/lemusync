@@ -34,6 +34,9 @@ pub(crate) fn changes_setup(r: &Request) -> bool {
             | Request::LeaseRelease { .. }
             | Request::AliasAdd { .. }
             | Request::AliasRemove { .. }
+            | Request::AliasRename { .. }
+            | Request::NameSet { .. }
+            | Request::NameRemove { .. }
             | Request::Config(ConfigOp::Set { .. } | ConfigOp::Unset { .. })
     )
 }
@@ -219,11 +222,28 @@ pub(crate) async fn run(engine: &mut Engine, r: Request) -> Option<Result<Respon
             .lease_release_game(&game)
             .await
             .map(Response::Released),
-        Request::AliasAdd { game, emu, alias } => engine
-            .alias_add(&game, emu.as_deref(), &alias)
-            .await
-            .map(|(emulator, game)| Response::Game(GameRef { emulator, game })),
+        Request::AliasAdd {
+            game,
+            emu,
+            alias,
+            replace,
+        } => if replace {
+            engine.alias_replace(&game, emu.as_deref(), &alias).await
+        } else {
+            engine.alias_add(&game, emu.as_deref(), &alias).await
+        }
+        .map(game_ref),
         Request::AliasRemove { alias } => engine.alias_remove(&alias).map(|()| Response::Done),
+        Request::AliasRename { old, new } => engine.alias_rename(&old, &new).await.map(game_ref),
+        Request::Aliases => Ok(Response::Aliases(engine.aliases_report())),
+        Request::NameSet { game, emu, name } => engine
+            .name_set(&game, emu.as_deref(), &name)
+            .await
+            .map(game_ref),
+        Request::NameRemove { game, emu } => engine
+            .name_remove(&game, emu.as_deref())
+            .await
+            .map(game_ref),
         Request::Config(op) => config(engine, op),
         Request::Games => engine.games_report().map(Response::Games),
         Request::History { game, emu, player } => {
@@ -248,6 +268,11 @@ pub(crate) async fn run(engine: &mut Engine, r: Request) -> Option<Result<Respon
         | Request::Answer(_) => return None,
     };
     Some(out)
+}
+
+#[allow(clippy::needless_pass_by_value)] // used as `.map(game_ref)` on `(String, String)`
+fn game_ref((emulator, game): (String, String)) -> Response {
+    Response::Game(GameRef { emulator, game })
 }
 
 /// Play arguments as the engine takes them.
@@ -279,5 +304,12 @@ mod tests {
             key: "k".into()
         })));
         assert!(!changes_setup(&Request::Games));
+        // A custom name shows in `status`, so its cached report is refreshed.
+        assert!(changes_setup(&Request::NameSet {
+            game: "g".into(),
+            emu: None,
+            name: "n".into()
+        }));
+        assert!(!changes_setup(&Request::Aliases));
     }
 }
