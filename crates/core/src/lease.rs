@@ -79,9 +79,9 @@ pub fn liveness(o: &Observed, now_ms: i64, skew_ms: i64) -> Liveness {
     }
 }
 
-/// The lease that wins a race: earliest `(acquired_at, device id)`.
+/// Which of several live leases to name as the holder: earliest `(acquired_at, device id)`.
 #[must_use]
-pub fn winner(live: &[Observed]) -> Option<DeviceId> {
+pub fn holder(live: &[Observed]) -> Option<DeviceId> {
     live.iter()
         .map(|o| (o.lease.acquired_at_ms, o.lease.device))
         .min()
@@ -143,14 +143,14 @@ mod tests {
     }
 
     #[test]
-    fn winner_is_the_earliest_acquire_then_the_lowest_device() {
-        assert_eq!(winner(&[]), None);
+    fn holder_is_the_earliest_acquire_then_the_lowest_device() {
+        assert_eq!(holder(&[]), None);
         let a = seen(lease(1, 500, 500), None);
         let b = seen(lease(2, 400, 400), None);
-        assert_eq!(winner(&[a.clone(), b.clone()]), Some(b.lease.device));
+        assert_eq!(holder(&[a.clone(), b.clone()]), Some(b.lease.device));
         let tie = seen(lease(2, 500, 500), None);
-        assert_eq!(winner(&[tie.clone(), a.clone()]), Some(a.lease.device));
-        assert_eq!(winner(&[a.clone(), tie]), Some(a.lease.device));
+        assert_eq!(holder(&[tie.clone(), a.clone()]), Some(a.lease.device));
+        assert_eq!(holder(&[a.clone(), tie]), Some(a.lease.device));
     }
 
     #[test]

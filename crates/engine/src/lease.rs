@@ -157,9 +157,10 @@ impl Engine {
     }
 
     /// Lists leases; another live one → `HeldElsewhere`. A stale one → `HeldElsewhere { stale }`
-    /// unless `takeover`. Otherwise writes ours and lists again: of all live leases the earliest
-    /// `(acquired_at, device id)` wins, and a loser deletes its own lease. A takeover is recorded
-    /// in the stream's next version (`meta.takeover_from`).
+    /// unless `takeover`. Otherwise writes ours and lists again: any other live lease then means
+    /// we delete ours and back off (D60), so a device that already returned `Ours` is never
+    /// joined by a slower one. Two at once may both back off. A takeover is recorded in the
+    /// stream's next version (`meta.takeover_from`).
     ///
     /// # Errors
     /// Storage errors; `NotSetUp` without a repo.
@@ -209,35 +210,31 @@ impl Engine {
             .leases_of(&stream, &mut again)
             .await?
             .into_iter()
-            .filter(|s| s.live)
+            .filter(|s| s.live && s.observed.lease.device != me)
             .map(|s| s.observed)
             .collect();
         let repo = self.repo_ref()?;
-        match lease::winner(&live) {
-            Some(w) if w != me => {
-                repo.delete_lease(&stream, &me).await?;
-                let o = live.iter().find(|o| o.lease.device == w);
-                let out = match o {
-                    Some(o) => held(repo, o, false).await,
-                    None => return Err(EngineError::Data("lease_winner".into())),
-                };
-                Ok((out, warnings))
-            }
-            _ => {
-                if let Some(d) = taken_from
-                    && let Ok(mut t) = self.takeovers.lock()
-                {
-                    t.insert(stream, d);
-                }
-                Ok((
-                    Acquire::Ours(LeaseHandle {
-                        stream,
-                        lease: ours,
-                    }),
-                    warnings,
-                ))
-            }
+        if let Some(w) = lease::holder(&live) {
+            repo.delete_lease(&stream, &me).await?;
+            let o = live.iter().find(|o| o.lease.device == w);
+            let out = match o {
+                Some(o) => held(repo, o, false).await,
+                None => return Err(EngineError::Data("lease_holder".into())),
+            };
+            return Ok((out, warnings));
         }
+        if let Some(d) = taken_from
+            && let Ok(mut t) = self.takeovers.lock()
+        {
+            t.insert(stream, d);
+        }
+        Ok((
+            Acquire::Ours(LeaseHandle {
+                stream,
+                lease: ours,
+            }),
+            warnings,
+        ))
     }
 
     /// An empty [`LeaseGuard`] on this device's repo.

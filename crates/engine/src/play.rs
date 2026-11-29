@@ -301,18 +301,24 @@ impl Engine {
             &mut warnings,
         ))
         .await;
+        // Step 6 before step 7: whoever waits for the lease must find this upload (D60).
+        let done = match session {
+            Ok(ran) => {
+                let uploaded = Box::pin(self.upload_after(
+                    pid,
+                    player,
+                    emulator,
+                    &account,
+                    &owned,
+                    &mut warnings,
+                ))
+                .await;
+                uploaded.map(|u| (ran, u))
+            }
+            Err(e) => Err(e),
+        };
         self.release_all(guard.take(), &mut warnings).await;
-        let (exit_code, renewals) = session?;
-
-        let mut after = owned.streams.clone();
-        if owned.owners.is_some() {
-            after.extend(self.new_streams(emulator, &account, &owned)?);
-            after.sort();
-            after.dedup();
-        }
-        let uploaded =
-            Box::pin(self.upload_all(pid, player, emulator, &account, &after, &mut warnings))
-                .await?;
+        let ((exit_code, renewals), uploaded) = done?;
         Ok(PlayReport {
             api_version: API_VERSION,
             pulled: summary(&owned.key, player, emulator, &account, &pulled),
@@ -552,6 +558,28 @@ impl Engine {
             };
             return Ok((guard, lease, waited));
         }
+    }
+
+    /// Step 6 after exit: the game's streams, plus any it made during play, uploaded.
+    ///
+    /// # Errors
+    /// As [`Self::new_streams`] and `upload_all`.
+    async fn upload_after(
+        &mut self,
+        pid: lemusync_core::PlayerId,
+        player: &str,
+        emulator: &str,
+        account: &str,
+        owned: &Owned,
+        warnings: &mut Vec<Warning>,
+    ) -> Result<Vec<StreamReport>, EngineError> {
+        let mut after = owned.streams.clone();
+        if owned.owners.is_some() {
+            after.extend(self.new_streams(emulator, account, owned)?);
+            after.sort();
+            after.dedup();
+        }
+        Box::pin(self.upload_all(pid, player, emulator, account, &after, warnings)).await
     }
 
     /// Step 7: releases every lease; a failure is a `lease_release_failed` warning each.
