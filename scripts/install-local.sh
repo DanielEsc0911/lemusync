@@ -192,5 +192,15 @@ start_again
 restart=0
 
 step "Check"
+# The daemon takes a moment to open its socket after the start; wait for it (up to 20 s) so
+# `doctor` doesn't report a daemon that is still starting as not answering.
+if ((!dry)); then
+  for _ in $(seq 1 40); do
+    if "$bin/lemusync" status --json 2>/dev/null | grep -q '"daemon"'; then
+      break
+    fi
+    sleep 0.5
+  done
+fi
 run "$bin/lemusync" status || true
 run "$bin/lemusync" doctor || true
