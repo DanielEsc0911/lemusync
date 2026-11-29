@@ -51,6 +51,8 @@ pub struct TrayView {
     pub tooltip: String,
     pub status_line: String,
     pub paused: bool,
+    /// Show "Open library": the desktop app was found and there is a display (D53).
+    pub open_library: bool,
     /// The "Recent games ▸ Play" submenu, newest first.
     pub recent: Vec<RecentItem>,
     /// Localised menu labels.
@@ -65,6 +67,7 @@ pub struct TrayMenuText {
     pub pause_1h: String,
     pub pause_until_resume: String,
     pub resume: String,
+    pub open_library: String,
     pub recent: String,
     pub quit: String,
 }
@@ -76,6 +79,7 @@ pub enum TrayAction {
     Pause1h,
     PauseUntilResume,
     Resume,
+    OpenLibrary,
     Play(String),
     Quit,
 }
@@ -283,6 +287,7 @@ mod tests {
             tooltip: "t".into(),
             status_line: "s".into(),
             paused: false,
+            open_library: false,
             recent: vec![],
             menu: TrayMenuText::default(),
         };

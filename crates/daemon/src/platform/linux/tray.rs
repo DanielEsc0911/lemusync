@@ -52,7 +52,7 @@ fn item(label: &str, action: TrayAction, enabled: bool) -> MenuItem<Item> {
 }
 
 impl ksni::Tray for Item {
-    // A click opens the menu: there is no app window to open until Phase 3.
+    // A click opens the menu; the app opens from "Open library" when it is installed (D53).
     const MENU_ON_ACTIVATE: bool = true;
 
     fn id(&self) -> String {
@@ -118,15 +118,22 @@ impl ksni::Tray for Item {
                 .collect(),
             ..Default::default()
         };
-        vec![
+        let mut items = vec![
             status.into(),
             MenuItem::Separator,
             item(&m.sync_now, TrayAction::SyncNow, true),
             pause,
+        ];
+        // Only when the app was found and there is a display (D53): otherwise it opens nothing.
+        if v.open_library {
+            items.push(item(&m.open_library, TrayAction::OpenLibrary, true));
+        }
+        items.extend([
             recent.into(),
             MenuItem::Separator,
             item(&m.quit, TrayAction::Quit, true),
-        ]
+        ]);
+        items
     }
 }
 
@@ -170,6 +177,49 @@ mod tests {
     use super::*;
     use crate::platform::{RecentItem, TrayMenuText};
 
+    fn labels(menu: &[MenuItem<Item>]) -> Vec<String> {
+        menu.iter()
+            .filter_map(|m| match m {
+                MenuItem::Standard(s) => Some(s.label.clone()),
+                MenuItem::SubMenu(s) => Some(s.label.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn open_library_sits_above_recent_games_only_when_shown() {
+        let (tx, _rx) = mpsc::channel(1);
+        let mut tray = Item {
+            view: Some(TrayView {
+                icon: TrayIcon::Synced,
+                tooltip: String::new(),
+                status_line: "S".into(),
+                paused: true,
+                open_library: true,
+                recent: vec![],
+                menu: TrayMenuText {
+                    sync_now: "N".into(),
+                    resume: "P".into(),
+                    open_library: "L".into(),
+                    recent: "R".into(),
+                    quit: "Q".into(),
+                    ..Default::default()
+                },
+            }),
+            icons: Vec::new(),
+            tx,
+        };
+        assert_eq!(
+            labels(&ksni::Tray::menu(&tray)),
+            ["S", "N", "P", "L", "R", "Q"]
+        );
+        if let Some(v) = &mut tray.view {
+            v.open_library = false;
+        }
+        assert_eq!(labels(&ksni::Tray::menu(&tray)), ["S", "N", "P", "R", "Q"]);
+    }
+
     #[test]
     fn an_unlaunchable_recent_game_is_a_disabled_item() {
         let recent = |id: &str, launchable| RecentItem {
@@ -184,6 +234,7 @@ mod tests {
                 tooltip: String::new(),
                 status_line: String::new(),
                 paused: false,
+                open_library: false,
                 recent: vec![recent("a", true), recent("b", false)],
                 menu: TrayMenuText {
                     recent: "R".into(),
