@@ -29,6 +29,15 @@ pub struct Install {
     /// The Flatpak app id when the winning root is a `{flatpak:<id>}` template: without a
     /// user `exe`, `launch_argv` starts `flatpak run <id>` (D56).
     pub flatpak_app: Option<String>,
+    /// `games.titles`, expanded (D57).
+    pub title_dirs: TitleDirs,
+}
+
+/// The title metadata folders of `games.titles`, expanded for this install.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TitleDirs {
+    pub saves: Option<PathBuf>,
+    pub installed: Option<PathBuf>,
 }
 
 /// # Errors
@@ -177,6 +186,20 @@ pub fn resolve(
         .map(|a| expand(&a.root, &vars).map(PathBuf::from))
         .transpose()
         .map_err(|e| config_err(&e))?;
+    let titles = profile.games.as_ref().and_then(|g| g.titles.as_ref());
+    let title_dir = |t: &Option<String>| {
+        t.as_deref()
+            .map(|t| expand(t, &vars).map(PathBuf::from))
+            .transpose()
+            .map_err(|e| config_err(&e))
+    };
+    let title_dirs = TitleDirs {
+        saves: titles.map(|t| title_dir(&t.saves)).transpose()?.flatten(),
+        installed: titles
+            .map(|t| title_dir(&t.installed))
+            .transpose()?
+            .flatten(),
+    };
     Ok(Some(Install {
         emulator: profile.id.clone(),
         base,
@@ -186,6 +209,7 @@ pub fn resolve(
         warnings,
         provisional,
         flatpak_app: flatpak_app.map(str::to_owned),
+        title_dirs,
     }))
 }
 

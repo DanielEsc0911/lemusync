@@ -839,7 +839,8 @@ async fn do_work(w: Work, engine: &mut Engine, core: &mut Core, inputs: &mut Inp
         Work::Request(r, tx) => {
             let refresh = remote::changes_setup(&r);
             let creds = proves_credentials(&r);
-            let resp = request(r, engine, core, inputs).await;
+            // Boxed: a request can run a whole sync (clippy large_futures).
+            let resp = Box::pin(request(r, engine, core, inputs)).await;
             if creds && credentials_accepted(&resp) {
                 core.credentials_ok(now_ms());
             }
@@ -1106,7 +1107,8 @@ async fn request(
         | Request::Shutdown
         | Request::Play { .. }
         | Request::Answer(_) => return bad_request("answered elsewhere"),
-        other => match drive(remote::run(engine, other), core, inputs).await {
+        // Boxed: `remote::run` can be a whole sync (clippy large_futures).
+        other => match Box::pin(drive(remote::run(engine, other), core, inputs)).await {
             Some(Some(r)) => Some(r),
             Some(None) => return bad_request("not an engine request"),
             None => None,
