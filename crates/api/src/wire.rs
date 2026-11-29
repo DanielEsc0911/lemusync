@@ -858,6 +858,41 @@ mod tests {
     }
 
     #[test]
+    fn a_play_report_without_per_stream_lists_still_reads_d45() {
+        let stream = |game: &str| crate::StreamReport {
+            player: "P".into(),
+            emulator: "dolphin".into(),
+            game: game.into(),
+            account: None,
+            action: crate::StreamAction::Nothing,
+            version: None,
+            heads: vec![],
+            done: true,
+            files: 0,
+            bytes: 0,
+        };
+        let mut report = PlayReport {
+            api_version: API_VERSION,
+            pulled: stream("01-gz2e"),
+            exit_code: 0,
+            uploaded: stream("01-gz2e"),
+            lease: crate::PlayLease::Held,
+            renewals: 0,
+            pulled_streams: vec![],
+            uploaded_streams: vec![],
+            warnings: vec![],
+        };
+        // An older daemon's report (no lists) reads with empty lists, and an empty list is
+        // left out, so an older client gets the shape it knows.
+        let old = serde_json::to_value(&report).unwrap();
+        assert!(old.get("uploaded_streams").is_none());
+        let back: PlayReport = serde_json::from_value(old).unwrap();
+        assert_eq!(back, report);
+        report.uploaded_streams = vec![stream("01-gz2e-a"), stream("01-gz2e-b")];
+        round(&Response::Play(report));
+    }
+
+    #[test]
     fn unknown_command_is_an_error() {
         assert!(serde_json::from_str::<Request>(r#"{"cmd":"rm_rf"}"#).is_err());
         assert!(serde_json::from_str::<Request>(r#"{"cmd":"sync"}"#).is_err());

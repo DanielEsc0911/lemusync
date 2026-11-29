@@ -179,6 +179,15 @@ pub enum WarningCode {
     LeaseRenewFailed,
     /// The lease couldn't be deleted after play; it goes stale after its TTL.
     LeaseReleaseFailed,
+    /// One save stream of a `play` couldn't upload after exit; its files stay on this device
+    /// and the next sync uploads them. `detail` is `<stream>: <error code>`.
+    UploadFailed,
+    /// `play anyway` played this save stream without its lease; `detail` is the stream.
+    PlayedWithoutLease,
+    /// A code this build doesn't know (sent by a newer engine); shown by its `detail` only.
+    /// Keeps an older client able to read a newer report (D45).
+    #[serde(other)]
+    Unknown,
 }
 
 /// Result of `lemusync scan`: what was found on this machine.
@@ -475,12 +484,22 @@ pub enum PlayLease {
 pub struct PlayReport {
     /// Shape version, always `API_VERSION`.
     pub api_version: u32,
-    /// The pull before launch.
+    /// The pull before launch. With one save stream, that stream's report; otherwise a
+    /// summary named after the game (sync-model §Play sessions): the most telling action,
+    /// files and bytes added up, no version or heads.
     pub pulled: StreamReport,
     /// The emulator's exit code (-1 when killed by a signal).
     pub exit_code: i32,
-    /// The upload after exit; `action` is `nothing` when no file changed.
+    /// The upload after exit, summed up like `pulled`; `action` is `nothing` when no file
+    /// changed.
     pub uploaded: StreamReport,
+    /// The pull of each save stream, sorted by game id. Empty from a daemon older than D59.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pulled_streams: Vec<StreamReport>,
+    /// The upload of each save stream after exit, sorted by game id, including streams made
+    /// during the session. Empty from a daemon older than D59.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uploaded_streams: Vec<StreamReport>,
     /// How the lease was used.
     pub lease: PlayLease,
     /// Lease renewals written while the emulator ran.
@@ -647,5 +666,18 @@ mod tests {
             r#"{"api_version":1,"repo":"0123456789abcdef0123456789abcdef","device":"pc","warnings":[{"code":"setup_incomplete","detail":"secrets"}]}"#
         );
         assert_eq!(serde_json::from_str::<InitReport>(&json).unwrap(), r);
+    }
+}
+
+#[cfg(test)]
+mod warning_code_tests {
+    use super::WarningCode;
+
+    #[test]
+    fn a_code_from_a_newer_engine_reads_as_unknown() {
+        let code: WarningCode = serde_json::from_str("\"from_the_future\"").unwrap();
+        assert_eq!(code, WarningCode::Unknown);
+        let known: WarningCode = serde_json::from_str("\"upload_failed\"").unwrap();
+        assert_eq!(known, WarningCode::UploadFailed);
     }
 }

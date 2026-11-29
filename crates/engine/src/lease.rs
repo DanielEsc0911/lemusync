@@ -30,6 +30,52 @@ impl LeaseHandle {
     }
 }
 
+/// Leases held by one `play`, released on drop if still held: when the play future is dropped
+/// mid-session (a cancelled task, a closed client), a task on the current tokio runtime deletes
+/// them, best effort; with no runtime they go stale after their TTL (D6). Normal paths `take`
+/// the handles and release them explicitly.
+pub(crate) struct LeaseGuard {
+    store: lemusync_store::Store,
+    device: DeviceId,
+    handles: Vec<LeaseHandle>,
+}
+
+impl LeaseGuard {
+    pub(crate) fn push(&mut self, h: LeaseHandle) {
+        self.handles.push(h);
+    }
+
+    pub(crate) fn handles(&self) -> &[LeaseHandle] {
+        &self.handles
+    }
+
+    /// Hands the leases back for an explicit release; the guard then holds none.
+    pub(crate) fn take(&mut self) -> Vec<LeaseHandle> {
+        std::mem::take(&mut self.handles)
+    }
+}
+
+impl Drop for LeaseGuard {
+    fn drop(&mut self) {
+        let handles = self.take();
+        if handles.is_empty() {
+            return;
+        }
+        let Ok(rt) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let store = self.store.clone();
+        let device = self.device;
+        rt.spawn(async move {
+            for h in handles {
+                let _ = store
+                    .delete(&crate::repo::lease_path(&h.stream, &device))
+                    .await;
+            }
+        });
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Acquire {
     Ours(LeaseHandle),
@@ -192,6 +238,19 @@ impl Engine {
                 ))
             }
         }
+    }
+
+    /// An empty [`LeaseGuard`] on this device's repo.
+    ///
+    /// # Errors
+    /// Storage errors; `NotSetUp` without a repo.
+    pub(crate) async fn lease_guard(&mut self) -> Result<LeaseGuard, EngineError> {
+        self.ensure_repo().await?;
+        Ok(LeaseGuard {
+            store: self.repo_ref()?.store(),
+            device: self.device_id(),
+            handles: Vec::new(),
+        })
     }
 
     /// Rewrites our lease with a new `renewed_at` (every `lease::RENEW_MS`).

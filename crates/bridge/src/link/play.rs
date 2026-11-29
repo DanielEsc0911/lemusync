@@ -166,6 +166,9 @@ mod tests {
             uploaded: stream(3),
             lease: PlayLease::TookOver,
             renewals: 2,
+            // Two save streams (D59): the app shows the summary in `uploaded`.
+            pulled_streams: vec![stream(0), stream(0)],
+            uploaded_streams: vec![stream(1), stream(2)],
             warnings: vec![],
         }))
     }
