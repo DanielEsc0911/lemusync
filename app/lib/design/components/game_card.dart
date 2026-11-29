@@ -71,11 +71,16 @@ class GameCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: LsSpace.xs,
               children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: LsType.title.copyWith(color: c.onSurface),
+                // Two title lines are always reserved, so every card in a list
+                // is as tall as the next one, whatever the title length.
+                ConstrainedBox(
+                  constraints: _minLines(context, LsType.title, 2),
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: LsType.title.copyWith(color: c.onSurface),
+                  ),
                 ),
                 Text(
                   emulator,
@@ -99,11 +104,18 @@ class GameCard extends StatelessWidget {
                 ),
               ],
             ),
-          if (lastSynced != null)
-            Text(
-              l.gameLastSynced(lastSynced!),
-              style: LsType.caption.copyWith(color: c.onSurfaceMuted),
-            ),
+          // One caption line is reserved when there is no time to show.
+          ConstrainedBox(
+            constraints: lease == null && lastSynced == null
+                ? _minLines(context, LsType.caption, 1)
+                : const BoxConstraints(),
+            child: lastSynced == null
+                ? null
+                : Text(
+                    l.gameLastSynced(lastSynced!),
+                    style: LsType.caption.copyWith(color: c.onSurfaceMuted),
+                  ),
+          ),
         ],
       ),
     );
@@ -162,7 +174,10 @@ class GameCard extends StatelessWidget {
                                   IconButton.outlined(
                                     onPressed: onPlay,
                                     tooltip: l.gamePlay,
-                                    icon: const Icon(LsIcons.play),
+                                    icon: const Icon(
+                                      LsIcons.play,
+                                      size: LsSize.iconMd,
+                                    ),
                                     color: c.accent,
                                     style: IconButton.styleFrom(
                                       side: BorderSide(color: c.outline),
@@ -186,6 +201,13 @@ class GameCard extends StatelessWidget {
     );
   }
 }
+
+/// Height of [n] lines of [style] at the user's text scale.
+double _lines(BuildContext context, TextStyle style, int n) =>
+    MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height! * n;
+
+BoxConstraints _minLines(BuildContext context, TextStyle style, int n) =>
+    BoxConstraints(minHeight: _lines(context, style, n));
 
 /// Three moulded ridges at the bottom centre, like the grip of a cartridge.
 class _GripRidges extends StatelessWidget {
