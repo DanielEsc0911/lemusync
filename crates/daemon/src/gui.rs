@@ -242,6 +242,8 @@ mod tests {
         );
     }
 
+    // Unix paths: `/usr/bin` isn't absolute on Windows, and the tray launch is Linux only.
+    #[cfg(unix)]
     #[test]
     fn path_is_the_fallback_and_relative_entries_are_skipped() {
         let path = path_of(&["bin", "/opt/x", "/usr/bin"]);
@@ -332,6 +334,8 @@ mod tests {
         );
     }
 
+    // Unix paths: `/usr/bin` isn't absolute on Windows, and the tray launch is Linux only.
+    #[cfg(unix)]
     #[test]
     fn systemd_run_is_found_only_at_absolute_paths() {
         assert_eq!(
