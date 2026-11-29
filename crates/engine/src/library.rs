@@ -3,6 +3,7 @@
 //! Spec: docs/specs/ui/status-and-notifications.md (Desktop tray), docs/specs/ui/app-shell.md.
 
 use lemusync_api::{GameInfo, GamesReport, StatusReport, StreamStatus};
+use lemusync_core::game_ref::owner;
 
 /// Most items in the recent-games list (the tray's "Play" submenu, Home's recent list).
 pub const RECENT_MAX: usize = 8;
@@ -45,12 +46,19 @@ pub struct RecentItem {
     pub launchable: bool,
 }
 
-/// The catalog game a stream belongs to: same emulator, key equal ignoring ASCII case.
+/// The catalog game a stream belongs to: same emulator and `game_ref::owner` (the key equal
+/// ignoring ASCII case, or for a `stream_prefix` emulator the key that prefixes the stream's).
 fn catalog_game<'a>(games: &'a GamesReport, st: &StreamStatus) -> Option<&'a GameInfo> {
+    let keys = games
+        .games
+        .iter()
+        .filter(|g| g.emulator == st.emulator)
+        .map(|g| g.key.as_str());
+    let key = owner(keys, &st.game, crate::games::stream_prefix(&st.emulator))?;
     games
         .games
         .iter()
-        .find(|g| g.emulator == st.emulator && g.key.eq_ignore_ascii_case(&st.game))
+        .find(|g| g.emulator == st.emulator && g.key == key)
 }
 
 /// Newest first, items without a time last.
@@ -70,7 +78,7 @@ pub fn library(status: &StatusReport, games: &GamesReport) -> Vec<LibraryEntry> 
             let mut streams: Vec<PlayerStream> = status
                 .streams
                 .iter()
-                .filter(|st| st.emulator == g.emulator && st.game.eq_ignore_ascii_case(&g.key))
+                .filter(|st| catalog_game(games, st).is_some_and(|c| std::ptr::eq(c, g)))
                 .map(|st| PlayerStream {
                     player: st.player.clone(),
                     game: st.game.clone(),
@@ -274,6 +282,45 @@ mod tests {
         assert!(!lib[0].launchable);
         let players: Vec<&str> = lib[0].streams.iter().map(|s| s.player.as_str()).collect();
         assert_eq!(players, ["Bea", "Ana"]);
+    }
+
+    #[test]
+    fn dolphin_save_files_belong_to_their_disc_by_key_prefix() {
+        let dol = |p: &str, g: &str, ms: u64| StreamStatus {
+            emulator: "dolphin".into(),
+            ..stream(p, g, Some(ms))
+        };
+        let st = status(
+            &["Ana"],
+            vec![
+                dol("Ana", "01-GZ2E-gczelda2", 30),
+                dol("Ana", "01-gz2e-gczelda", 10),
+                dol("Ana", "01-gz2ex-other", 20),
+            ],
+        );
+        let mut tp = game("01-gz2e", Some("/roms/tp.rvz"));
+        tp.emulator = "dolphin".into();
+        // Cemu has no prefix rule: a Cemu game never owns a longer Cemu key.
+        let g = games(vec![tp, game("01-gz2e", Some("/c"))]);
+        let lib = library(&st, &g);
+        let tp = lib
+            .iter()
+            .find(|e| e.emulator == "dolphin" && e.key == "01-gz2e")
+            .unwrap();
+        let owned: Vec<&str> = tp.streams.iter().map(|s| s.game.as_str()).collect();
+        assert_eq!(owned, ["01-GZ2E-gczelda2", "01-gz2e-gczelda"]);
+        assert!(tp.launchable);
+        assert!(
+            lib.iter()
+                .any(|e| e.key == "01-gz2ex-other" && !e.launchable),
+            "no dash after the prefix: not that game"
+        );
+        let r = recent(&st, &g);
+        assert_eq!(r[0].key, "01-gz2e");
+        assert_eq!(r[0].game, "01-GZ2E-gczelda2");
+        assert_eq!(r[0].name.as_deref(), Some("Game 01-gz2e"));
+        assert!(r[0].launchable);
+        assert!(!r[1].launchable, "01-gz2ex-other is not the disc's");
     }
 
     #[test]

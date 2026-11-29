@@ -463,3 +463,5 @@ error-usage-duration_invalid = "{ $detail }" no es una duración. Usa p. ej. 30m
 error-usage-no_log = El daemon todavía no escribió un registro ({ $detail }).
 error-usage-play_arg_not_utf8 = El daemon solo puede pasar argumentos de texto al emulador: { $detail }
 error-usage-path_not_utf8 = El daemon solo puede usar rutas de texto: { $detail }
+error-usage-play_no_save = { $detail } todavía no tiene ningún archivo de guardado sincronizado. Inícialo una vez desde Dolphin y luego ejecuta `lemusync sync`; `lemusync play` funcionará cuando tenga uno.
+error-usage-play_many_saves = Este juego tiene { $detail } archivos de guardado. Por ahora `lemusync play` maneja un solo archivo de guardado por juego: juégalo desde Dolphin y luego ejecuta `lemusync sync`.

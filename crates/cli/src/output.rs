@@ -634,6 +634,19 @@ mod tests {
                     && game.contains("lemusync config set emulators.cemu.games.101c9500"),
                 "{game}"
             );
+            let none = error_text(
+                &t,
+                &EngineError::Usage("play_no_save:dolphin/01-gz2e".into()),
+            );
+            assert!(
+                none.contains("dolphin/01-gz2e") && none.contains("lemusync sync"),
+                "{none}"
+            );
+            let many = error_text(&t, &EngineError::Usage("play_many_saves:2".into()));
+            assert!(
+                many.contains('2') && !many.contains("play_many_saves"),
+                "{many}"
+            );
         }
     }
 

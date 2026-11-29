@@ -3,18 +3,23 @@
 
 use std::ffi::OsString;
 
-use crate::{Engine, EngineError, profiles};
+use lemusync_core::profile::Profile;
+
+use crate::{Engine, EngineError, games, grants, profiles};
 
 impl Engine {
-    /// `exe` from `[emulators.<emulator>]`, then the profile's `launch.args` with `{game_path}`
-    /// set to the game's path from the catalog ([`Engine::games`]: `games."<title id>"` first,
-    /// then the detected path) and `{account}` to the player's `account` on this device,
-    /// each as one argument. Nothing is joined into a string.
+    /// `exe` from `[emulators.<emulator>]` (else `flatpak run <app id>` for a Flatpak install,
+    /// D56), then the profile's `launch.args` with `{game_path}` set to the game's path from the
+    /// catalog ([`Engine::games`]: `games."<title id>"` first, then the detected path) and
+    /// `{account}` to the player's `account` on this device, each as one argument. Nothing is
+    /// joined into a string. `game` may be a catalog key or a save stream key the catalog game
+    /// owns (`game_ref::owns`).
     ///
     /// # Errors
     /// `Usage` for an unknown emulator or one whose profile can't launch, and
-    /// `game_not_found:<config key>` when no source knows the game; `NotSetUp` without `exe`; `Config` for an empty `exe` element or a relative
-    /// game path (it could be read as an option).
+    /// `game_not_found:<config key>` when no source knows the game; `NotSetUp` without `exe`
+    /// and without a Flatpak install; `Config` for an empty `exe` element or a relative game
+    /// path (it could be read as an option).
     pub fn launch_argv(
         &self,
         emulator: &str,
@@ -27,34 +32,54 @@ impl Engine {
             .ok_or_else(|| EngineError::Usage(format!("unknown emulator {emulator}")))?;
         let settings = self.config.emulators.get(emulator);
         let exe = settings.map(|s| s.exe.as_slice()).unwrap_or_default();
-        if exe.is_empty() {
-            return Err(EngineError::NotSetUp(
-                "emulator executable ([emulators.<id>] exe)",
-            ));
-        }
         if exe.iter().any(String::is_empty) {
             return Err(EngineError::Config(format!(
                 "emulators.{emulator}.exe has an empty element"
             )));
         }
+        let prefix: Vec<OsString> = if exe.is_empty() {
+            self.flatpak_run(&profile, settings.and_then(|s| s.root.as_deref()))?
+        } else {
+            exe.iter().map(OsString::from).collect()
+        };
         let game = game.to_ascii_lowercase();
-        let path = self
-            .games()?
-            .into_iter()
-            .find(|g| g.emulator == emulator && g.key == game)
-            .and_then(|g| g.path)
-            .ok_or_else(|| {
-                EngineError::Usage(format!("game_not_found:emulators.{emulator}.games.{game}"))
-            })?;
+        let games = self.games()?;
+        let entry = games::catalog_entry(&games, emulator, &game);
+        let key = entry.map_or(game.as_str(), |g| g.key.as_str());
+        let path = entry.and_then(|g| g.path.clone()).ok_or_else(|| {
+            EngineError::Usage(format!("game_not_found:emulators.{emulator}.games.{key}"))
+        })?;
         if !path.is_absolute() {
             return Err(EngineError::Config(format!(
-                "emulators.{emulator}.games.{game} must be an absolute path"
+                "emulators.{emulator}.games.{key} must be an absolute path"
             )));
         }
         let args = profile
             .launch_args(path.as_os_str(), account)
             .ok_or_else(|| EngineError::Usage(format!("{emulator} can't launch games")))?;
-        Ok(exe.iter().map(OsString::from).chain(args).collect())
+        Ok(prefix.into_iter().chain(args).collect())
+    }
+
+    /// D56: with no `exe`, a Flatpak install (its winning root is `{flatpak:<id>}`) starts as
+    /// `flatpak run <id>`. Nothing else is looked up: no `PATH` search for a profile's process
+    /// names (B2: profiles are data).
+    fn flatpak_run(
+        &self,
+        profile: &Profile,
+        override_root: Option<&std::path::Path>,
+    ) -> Result<Vec<OsString>, EngineError> {
+        let grants = &self.config.grants;
+        let granted = |p: &std::path::Path| grants::is_granted(grants, p);
+        let app = profiles::resolve(profile, &self.env.locations, override_root, &granted)?
+            .and_then(|i| i.flatpak_app)
+            .filter(|a| profiles::valid_run_id(a))
+            .ok_or(EngineError::NotSetUp(
+                "emulator executable ([emulators.<id>] exe)",
+            ))?;
+        Ok(["flatpak", "run", app.as_str()]
+            .into_iter()
+            .map(OsString::from)
+            .collect())
     }
 }
 
@@ -137,6 +162,41 @@ mod tests {
             e.launch_argv("nonesuch", "x", "80000001"),
             Err(EngineError::Usage(_))
         ));
+    }
+
+    #[test]
+    fn a_flatpak_cemu_without_exe_starts_with_flatpak_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("g.wux");
+        let game_s = game.to_str().unwrap();
+        let e = engine(dir.path(), &[], &[("101c9500", game_s)]);
+        assert!(matches!(
+            e.launch_argv("cemu", "101c9500", "80000001"),
+            Err(EngineError::NotSetUp(_))
+        ));
+        drop(e);
+        let loc = crate::Locations::under(dir.path());
+        std::fs::create_dir_all(loc.home.join(".var/app/info.cemu.Cemu/data/Cemu")).unwrap();
+        let e = engine(dir.path(), &[], &[("101c9500", game_s)]);
+        assert_eq!(
+            e.launch_argv("cemu", "101c9500", "80000001").unwrap(),
+            [
+                "flatpak",
+                "run",
+                "info.cemu.Cemu",
+                "-g",
+                game_s,
+                "-a",
+                "80000001"
+            ]
+        );
+        drop(e);
+        // A user exe always wins over the Flatpak default.
+        let e = engine(dir.path(), &["/usr/bin/cemu"], &[("101c9500", game_s)]);
+        assert_eq!(
+            e.launch_argv("cemu", "101c9500", "80000001").unwrap()[0],
+            "/usr/bin/cemu"
+        );
     }
 
     fn meta(dir: &Path, id: &str) {

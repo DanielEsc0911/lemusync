@@ -363,7 +363,8 @@ impl Service {
                 core.scheduler.on_trigger(Trigger::Change(s), now);
             }
             if let Some(w) = core.work.pop_front() {
-                do_work(w, &mut engine, &mut core, &mut inputs).await;
+                // Boxed: one work item can be a whole sync or play session (clippy large_futures).
+                Box::pin(do_work(w, &mut engine, &mut core, &mut inputs)).await;
                 if std::mem::take(&mut core.refresh) {
                     if let Some(Ok(report)) = drive(engine.status(), &mut core, &mut inputs).await {
                         core.report = Some(report);

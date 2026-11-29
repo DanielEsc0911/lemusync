@@ -2,10 +2,15 @@
 //! (emulator-profiles §Game discovery). Read-only; everything read here is untrusted data (B2).
 
 use std::collections::BTreeMap;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 
 use lemusync_api::{API_VERSION, GameInfo, GameSource, GamesReport};
-use lemusync_core::profile::{GameDirs, GameScan};
+use lemusync_core::game_ref::owner;
+use lemusync_core::gc_disc;
+use lemusync_core::ini::Ini;
+use lemusync_core::profile::{GameDirs, GameFiles, GameScan, Games};
 
 use crate::profiles::{bundled, read_bounded, resolve};
 use crate::{Engine, EngineError, grants};
@@ -16,6 +21,31 @@ pub const MAX_ENTRIES: usize = 5_000;
 pub const MAX_NAME_CHARS: usize = 200;
 /// Game folders read from the emulator's config.
 const MAX_DIRS: usize = 256;
+/// Folder levels below a game folder a recursive file scan enters.
+pub const MAX_DEPTH: usize = 4;
+/// Entries a recursive file scan looks at in total, over every level.
+pub const MAX_SCAN_ENTRIES: usize = 50_000;
+
+/// The emulators whose catalog games own their save streams by key prefix
+/// (`[games] stream_prefix`), from the bundled profiles.
+fn prefix_emulators() -> &'static [String] {
+    static IDS: OnceLock<Vec<String>> = OnceLock::new();
+    IDS.get_or_init(|| {
+        bundled()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(lemusync_core::profile::Profile::stream_prefix)
+            .map(|p| p.id)
+            .collect()
+    })
+}
+
+/// True when `emulator`'s catalog games own every save stream whose key starts with
+/// `<game key>-` (Dolphin, D55).
+#[must_use]
+pub fn stream_prefix(emulator: &str) -> bool {
+    prefix_emulators().iter().any(|e| e == emulator)
+}
 
 /// One game found on disk.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,28 +129,158 @@ fn plain_file(dir: &Path, rel: &str) -> Option<PathBuf> {
         .map(|_| path)
 }
 
+/// The game folders an emulator's config lists, and whether it scans them recursively.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ListedDirs {
+    pub dirs: Vec<PathBuf>,
+    pub recursive: bool,
+}
+
 /// The game folders listed in the emulator's config (`games.dirs`), read only when granted.
 pub fn emulator_dirs(
     dirs: &GameDirs,
     config_dir: &Path,
     granted: &dyn Fn(&Path) -> bool,
-) -> Vec<PathBuf> {
+) -> ListedDirs {
     let file = config_dir.join(&dirs.file);
     if !granted(&file) {
-        return Vec::new();
+        return ListedDirs::default();
     }
     let Some(text) = plain_file(config_dir, &dirs.file).and_then(|f| read_bounded(&f)) else {
-        return Vec::new();
+        return ListedDirs::default();
     };
-    let Some(doc) = parse(&text) else {
-        return Vec::new();
+    let (found, recursive) = if dirs.is_ini() {
+        ini_dirs(dirs, &text)
+    } else {
+        let Some(doc) = parse(&text) else {
+            return ListedDirs::default();
+        };
+        (texts(&doc, &dirs.key), false)
     };
-    texts(&doc, &dirs.key)
-        .into_iter()
-        .map(PathBuf::from)
-        .filter(|p| usable_dir(p))
-        .take(MAX_DIRS)
-        .collect()
+    ListedDirs {
+        dirs: found
+            .into_iter()
+            .map(PathBuf::from)
+            .filter(|p| usable_dir(p))
+            .take(MAX_DIRS)
+            .collect(),
+        recursive,
+    }
+}
+
+/// INI `games.dirs`: `<prefix>0` … `<prefix><count - 1>` in the key's section, empty values
+/// skipped (Dolphin `GetIsoPaths`), and the `recursive` flag (default false).
+fn ini_dirs(rule: &GameDirs, text: &str) -> (Vec<String>, bool) {
+    let Some(ini) = Ini::parse(text) else {
+        return (Vec::new(), false);
+    };
+    let recursive = rule
+        .recursive
+        .as_deref()
+        .and_then(|k| k.split_once('/'))
+        .and_then(|(s, k)| ini.get_bool(s, k))
+        .unwrap_or(false);
+    let count = rule
+        .count
+        .as_deref()
+        .and_then(|k| k.split_once('/'))
+        .and_then(|(s, k)| ini.get_count(s, k))
+        .unwrap_or(0)
+        .min(MAX_DIRS as u64);
+    let Some((section, prefix)) = rule.key.split_once('/') else {
+        return (Vec::new(), recursive);
+    };
+    let dirs = (0..count)
+        .filter_map(|i| ini.get(section, &format!("{prefix}{i}")))
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+        .collect();
+    (dirs, recursive)
+}
+
+/// `name` ends with one of `suffixes`, ASCII case ignored (Dolphin `DoFileSearch`).
+fn has_suffix(name: &std::ffi::OsStr, suffixes: &[String]) -> bool {
+    let name = name.as_encoded_bytes();
+    suffixes.iter().any(|s| {
+        name.len() > s.len() && name[name.len() - s.len()..].eq_ignore_ascii_case(s.as_bytes())
+    })
+}
+
+/// At most `len` bytes of `file` from `offset`.
+fn read_upto(file: &mut std::fs::File, offset: u64, len: usize) -> Option<Vec<u8>> {
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let mut out = Vec::with_capacity(len);
+    file.take(len as u64).read_to_end(&mut out).ok()?;
+    Some(out)
+}
+
+/// The game in one disc image: at most [`gc_disc::PROBE_LEN`] bytes at 0, plus
+/// [`gc_disc::HEADER_LEN`] at 0x8000 for a CISO. The caller checked it's a regular file.
+fn disc_in(path: &Path) -> Option<(Found, u8)> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let probe = read_upto(&mut file, 0, gc_disc::PROBE_LEN)?;
+    let disc = gc_disc::identify(&probe, |at| read_upto(&mut file, at, gc_disc::HEADER_LEN))?;
+    let key = gc_disc::catalog_key(&disc.id).filter(|k| valid_key(k))?;
+    Some((
+        Found {
+            key,
+            name: disc.name.as_deref().and_then(clean_name),
+            path: path.to_path_buf(),
+        },
+        disc.disc,
+    ))
+}
+
+/// Game files in `dir` (`games.files`): regular files with a listed suffix, read by the
+/// profile's reader. With `recursive`, folders down to [`MAX_DEPTH`] levels, at most
+/// [`MAX_ENTRIES`] entries per folder and [`MAX_SCAN_ENTRIES`] in all. Symlinks are never
+/// followed. One entry per key: the first disc, then the first path.
+#[must_use]
+pub fn scan_files(rule: &GameFiles, dir: &Path, recursive: bool) -> Vec<Found> {
+    if !usable_dir(dir) {
+        return Vec::new();
+    }
+    let mut hits: Vec<(Found, u8)> = Vec::new();
+    let mut budget = MAX_SCAN_ENTRIES;
+    let mut stack = vec![(dir.to_path_buf(), 0usize)];
+    while let Some((folder, depth)) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.take(MAX_ENTRIES).flatten() {
+            if budget == 0 {
+                break;
+            }
+            budget -= 1;
+            // `DirEntry::file_type` does not follow a symlink: a link is neither file nor dir.
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() && recursive && depth < MAX_DEPTH {
+                stack.push((entry.path(), depth + 1));
+            } else if kind.is_file()
+                && has_suffix(&entry.file_name(), &rule.suffixes)
+                && let Some(hit) = disc_in(&entry.path())
+            {
+                hits.push(hit);
+            }
+        }
+    }
+    hits.sort_by(|(a, da), (b, db)| (&a.key, da, &a.path).cmp(&(&b.key, db, &b.path)));
+    hits.dedup_by(|(b, _), (a, _)| a.key == b.key);
+    hits.into_iter().map(|(f, _)| f).collect()
+}
+
+/// Every game one folder holds under the profile's `[games]` rules.
+fn found_in(rules: &Games, dir: &Path, recursive: bool) -> Vec<Found> {
+    let mut out = Vec::new();
+    if let Some(scan) = &rules.scan {
+        out.extend(scan_dir(scan, dir));
+    }
+    if let Some(files) = &rules.files {
+        out.extend(scan_files(files, dir, recursive));
+    }
+    out
 }
 
 /// The game in `dir` itself, if `dir` holds the marker.
@@ -209,20 +369,21 @@ impl Engine {
                 e.path = Some(found.path);
                 e.source = source;
             };
-            if let Some(scan) = profile.games.as_ref().and_then(|g| g.scan.as_ref()) {
+            if let Some(rules) = &profile.games {
+                // The user's own folders: one level (files directly in them for `files`).
                 for dir in settings.map(|s| s.game_dirs.as_slice()).unwrap_or_default() {
-                    for found in scan_dir(scan, dir) {
+                    for found in found_in(rules, dir, false) {
                         add(found, GameSource::Scan);
                     }
                 }
                 let override_root = settings.and_then(|s| s.root.as_deref());
-                let listed = profile.games.as_ref().and_then(|g| g.dirs.as_ref());
                 if let (Some(listed), Some(install)) = (
-                    listed,
+                    &rules.dirs,
                     resolve(&profile, &self.env.locations, override_root, &granted)?,
                 ) {
-                    for dir in emulator_dirs(listed, &install.config_dir, &granted) {
-                        for found in scan_dir(scan, &dir) {
+                    let listed = emulator_dirs(listed, &install.config_dir, &granted);
+                    for dir in &listed.dirs {
+                        for found in found_in(rules, dir, listed.recursive) {
                             add(found, GameSource::Emulator);
                         }
                     }
@@ -296,16 +457,44 @@ impl Engine {
     }
 }
 
-/// `names[(emulator, game)]`, matching the key in any case. For callers that look up many.
+/// The name of the catalog game that owns `game` (`game_ref::owner`: the same key in any case,
+/// or for a `stream_prefix` emulator the game whose key prefixes the stream key). For callers
+/// that look up many.
 #[must_use]
 pub fn name_in(
     names: &BTreeMap<(String, String), String>,
     emulator: &str,
     game: &str,
 ) -> Option<String> {
-    names
-        .get(&(emulator.to_owned(), game.to_lowercase()))
-        .cloned()
+    if let Some(n) = names.get(&(emulator.to_owned(), game.to_lowercase())) {
+        return Some(n.clone());
+    }
+    if !stream_prefix(emulator) {
+        return None;
+    }
+    let keys = names
+        .range((emulator.to_owned(), String::new())..)
+        .take_while(|((e, _), _)| e == emulator)
+        .map(|((_, k), _)| k.as_str());
+    let key = owner(keys, game, true)?;
+    names.get(&(emulator.to_owned(), key.to_owned())).cloned()
+}
+
+/// The catalog game of `emulator` that owns the stream or key `game` ([`name_in`]'s rule).
+#[must_use]
+pub fn catalog_entry<'a>(
+    games: &'a [GameEntry],
+    emulator: &str,
+    game: &str,
+) -> Option<&'a GameEntry> {
+    let keys = games
+        .iter()
+        .filter(|g| g.emulator == emulator)
+        .map(|g| g.key.as_str());
+    let key = owner(keys, game, stream_prefix(emulator))?;
+    games
+        .iter()
+        .find(|g| g.emulator == emulator && g.key == key)
 }
 
 #[cfg(test)]
@@ -348,24 +537,235 @@ mod tests {
             ),
         )
         .unwrap();
-        let rule = GameDirs {
-            file: "settings.xml".into(),
-            key: "content/GamePaths/Entry".into(),
-        };
-        assert_eq!(emulator_dirs(&rule, dir.path(), &|_| true), vec![games]);
+        let rule = xml_rule();
+        assert_eq!(
+            emulator_dirs(&rule, dir.path(), &|_| true),
+            ListedDirs {
+                dirs: vec![games],
+                recursive: false
+            }
+        );
         assert_eq!(
             emulator_dirs(&rule, dir.path(), &|_| false),
-            Vec::<PathBuf>::new()
+            ListedDirs::default()
         );
+    }
+
+    fn xml_rule() -> GameDirs {
+        GameDirs {
+            file: "settings.xml".into(),
+            format: None,
+            key: "content/GamePaths/Entry".into(),
+            count: None,
+            recursive: None,
+        }
+    }
+
+    fn ini_rule() -> GameDirs {
+        crate::profiles::bundled()
+            .unwrap()
+            .remove(1)
+            .games
+            .unwrap()
+            .dirs
+            .unwrap()
+    }
+
+    #[test]
+    fn ini_dirs_follow_the_count_skip_empty_values_and_read_the_recursive_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("roms a");
+        let b = dir.path().join("b");
+        let ini = dir.path().join("Dolphin.ini");
+        std::fs::write(
+            &ini,
+            format!(
+                "[General]\r\nISOPaths = 4\r\nISOPath0 = {}\r\nISOPath1 = \r\nISOPath2 = relative\r\n\
+                 ISOPath3 = {}\r\nISOPath4 = /beyond/the/count\r\nRecursiveISOPaths = True\r\n",
+                a.display(),
+                b.display()
+            ),
+        )
+        .unwrap();
+        let got = emulator_dirs(&ini_rule(), dir.path(), &|_| true);
+        assert_eq!(got.dirs, vec![a.clone(), b]);
+        assert!(got.recursive);
+        std::fs::write(
+            &ini,
+            format!("[general]\nisopaths = 1\nisopath0 = {}\n", a.display()),
+        )
+        .unwrap();
+        let got = emulator_dirs(&ini_rule(), dir.path(), &|_| true);
+        assert_eq!(got.dirs, vec![a.clone()], "names match in any case");
+        assert!(!got.recursive, "missing flag: Dolphin's default, false");
+        std::fs::write(&ini, format!("[General]\nISOPath0 = {}\n", a.display())).unwrap();
+        assert_eq!(
+            emulator_dirs(&ini_rule(), dir.path(), &|_| true),
+            ListedDirs::default(),
+            "no count: no folders"
+        );
+        std::fs::write(
+            &ini,
+            format!(
+                "[General]\nISOPaths = 99999999999\nISOPath0 = {}\n",
+                a.display()
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            emulator_dirs(&ini_rule(), dir.path(), &|_| true).dirs,
+            vec![a]
+        );
+        assert_eq!(
+            emulator_dirs(&ini_rule(), dir.path(), &|_| false),
+            ListedDirs::default()
+        );
+        std::fs::write(
+            &ini,
+            format!("[General]\nISOPaths = 1\n{}", " ".repeat(1 << 20)),
+        )
+        .unwrap();
+        assert_eq!(
+            emulator_dirs(&ini_rule(), dir.path(), &|_| true),
+            ListedDirs::default()
+        );
+    }
+
+    /// A synthetic disc image: `prefix` bytes (a container header), then a disc header.
+    fn disc(path: &Path, prefix: &[u8], id: &[u8], disc_no: u8, name: &str) {
+        let mut h = vec![0u8; 0x80];
+        h[..6].copy_from_slice(id);
+        h[6] = disc_no;
+        h[0x1C..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
+        h[0x20..0x20 + name.len()].copy_from_slice(name.as_bytes());
+        let mut f = prefix.to_vec();
+        f.extend_from_slice(&h);
+        f.resize(f.len() + 256, 0);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, f).unwrap();
+    }
+
+    fn rvz_prefix() -> Vec<u8> {
+        let mut p = vec![0u8; 0x58];
+        p[..4].copy_from_slice(b"RVZ\x01");
+        p
+    }
+
+    fn files_rule() -> GameFiles {
+        crate::profiles::bundled()
+            .unwrap()
+            .remove(1)
+            .games
+            .unwrap()
+            .files
+            .unwrap()
+    }
+
+    fn keys(found: &[Found]) -> Vec<(&str, Option<&str>, PathBuf)> {
+        found
+            .iter()
+            .map(|f| (f.key.as_str(), f.name.as_deref(), f.path.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn disc_images_of_every_container_are_found_by_suffix_in_any_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        disc(
+            &d.join("Zelda.RVZ"),
+            &rvz_prefix(),
+            b"GZ2E01",
+            0,
+            "Zelda TP",
+        );
+        let mut wia = rvz_prefix();
+        wia[..4].copy_from_slice(b"WIA\x01");
+        disc(&d.join("sonic.wia"), &wia, b"GSAE8P", 0, "Sonic");
+        disc(&d.join("melee.iso"), &[], b"GALE01", 0, "Melee");
+        disc(&d.join("pikmin.nkit.iso"), &[], b"GPIE01", 0, "Pikmin");
+        disc(&d.join("mario.gcm"), &[], b"GMSE01", 0, "Sunshine");
+        let mut ciso = vec![0u8; 0x8000];
+        ciso[..4].copy_from_slice(b"CISO");
+        ciso[8] = 1;
+        disc(&d.join("kart.ciso"), &ciso, b"GM4E01", 0, "Double Dash");
+        // Not games: compressed .gcz, an unlisted suffix, a Wii disc, garbage, a folder.
+        disc(&d.join("f-zero.gcz"), &[], b"GFZE01", 0, "F-Zero");
+        disc(&d.join("notes.txt"), &[], b"GXXE01", 0, "x");
+        let mut wii = vec![0u8; 0x80];
+        wii[..6].copy_from_slice(b"RMGE01");
+        wii[0x18..0x1C].copy_from_slice(&[0x5D, 0x1C, 0x9E, 0xA3]);
+        std::fs::write(d.join("galaxy.iso"), &wii).unwrap();
+        std::fs::write(d.join("empty.iso"), b"").unwrap();
+        std::fs::create_dir_all(d.join("folder.iso")).unwrap();
+        let found = scan_files(&files_rule(), d, false);
+        assert_eq!(
+            keys(&found),
+            [
+                ("01-gale", Some("Melee"), d.join("melee.iso")),
+                ("01-gm4e", Some("Double Dash"), d.join("kart.ciso")),
+                ("01-gmse", Some("Sunshine"), d.join("mario.gcm")),
+                ("01-gpie", Some("Pikmin"), d.join("pikmin.nkit.iso")),
+                ("01-gz2e", Some("Zelda TP"), d.join("Zelda.RVZ")),
+                ("8p-gsae", Some("Sonic"), d.join("sonic.wia")),
+            ]
+        );
+        assert_eq!(
+            scan_files(&files_rule(), Path::new("rel"), false),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn one_entry_per_game_the_first_disc_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        disc(&d.join("a disc 2.iso"), &[], b"GXXE01", 1, "Two");
+        disc(&d.join("b disc 1.iso"), &[], b"GXXE01", 0, "One");
+        disc(&d.join("c copy.rvz"), &rvz_prefix(), b"GXXE01", 0, "Copy");
+        let found = scan_files(&files_rule(), d, false);
+        assert_eq!(
+            keys(&found),
+            [("01-gxxe", Some("One"), d.join("b disc 1.iso"))]
+        );
+    }
+
+    #[test]
+    fn recursion_only_when_asked_and_at_most_four_levels() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        disc(&d.join("top.iso"), &[], b"GAAE01", 0, "Top");
+        disc(&d.join("1/2/3/4/four.iso"), &[], b"GBBE01", 0, "Four");
+        disc(&d.join("1/2/3/4/5/five.iso"), &[], b"GCCE01", 0, "Five");
+        let flat: Vec<String> = scan_files(&files_rule(), d, false)
+            .into_iter()
+            .map(|f| f.key)
+            .collect();
+        assert_eq!(flat, ["01-gaae"]);
+        let deep: Vec<String> = scan_files(&files_rule(), d, true)
+            .into_iter()
+            .map(|f| f.key)
+            .collect();
+        assert_eq!(deep, ["01-gaae", "01-gbbe"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_file_scan_follows_no_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside");
+        disc(&outside.join("x.iso"), &[], b"GOUE01", 0, "Out");
+        let roms = dir.path().join("roms");
+        std::fs::create_dir_all(&roms).unwrap();
+        std::os::unix::fs::symlink(outside.join("x.iso"), roms.join("link.iso")).unwrap();
+        std::os::unix::fs::symlink(&outside, roms.join("linkdir")).unwrap();
+        assert_eq!(scan_files(&files_rule(), &roms, true), Vec::new());
     }
 
     #[test]
     fn a_doctype_or_an_oversized_file_is_refused() {
         let dir = tempfile::tempdir().unwrap();
-        let rule = GameDirs {
-            file: "settings.xml".into(),
-            key: "content/GamePaths/Entry".into(),
-        };
+        let rule = xml_rule();
         let file = dir.path().join("settings.xml");
         std::fs::write(
             &file,
@@ -374,7 +774,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             emulator_dirs(&rule, dir.path(), &|_| true),
-            Vec::<PathBuf>::new()
+            ListedDirs::default()
         );
         let pad = " ".repeat(1024 * 1024);
         std::fs::write(
@@ -384,7 +784,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             emulator_dirs(&rule, dir.path(), &|_| true),
-            Vec::<PathBuf>::new()
+            ListedDirs::default()
         );
         let g = dir.path().join("g");
         meta(

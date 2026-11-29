@@ -138,6 +138,7 @@ impl Engine {
         prompt: &dyn PlayPrompt,
         launcher: &dyn Launcher,
     ) -> Result<PlayReport, EngineError> {
+        let game = &self.play_stream(player, emulator, game).await?;
         let Target {
             stream,
             player: pid,
@@ -241,6 +242,46 @@ impl Engine {
             renewals,
             warnings,
         })
+    }
+
+    /// The one save stream `play` runs over. For an emulator whose catalog games own their
+    /// streams by key prefix (Dolphin), `game` may be the catalog key or any stream key of the
+    /// game: it resolves to the game, and the game must have exactly one save stream of this
+    /// player (one session over all of them is Task 3b, D59). Other emulators: `game` itself.
+    ///
+    /// # Errors
+    /// `Usage("play_no_save:<emulator>/<game>")` with none, `Usage("play_many_saves:<n>")` with
+    /// several; `unknown_player` and storage errors as [`Engine::stream_for`].
+    async fn play_stream(
+        &mut self,
+        player: &str,
+        emulator: &str,
+        game: &str,
+    ) -> Result<String, EngineError> {
+        let game = game.to_lowercase();
+        if !crate::games::stream_prefix(emulator) {
+            return Ok(game);
+        }
+        let catalog = self.games().unwrap_or_default();
+        let key = crate::games::catalog_entry(&catalog, emulator, &game)
+            .map_or_else(|| game.clone(), |g| g.key.clone());
+        let (_, pid) = self.stream_for(player, emulator, &game).await?;
+        let config = crate::repo_config::load(self.repo_ref()?, &self.state)
+            .await?
+            .config;
+        let mut owned: Vec<String> = config
+            .games_of(pid)
+            .into_iter()
+            .filter(|(e, s)| e == emulator && lemusync_core::game_ref::owns(&key, s, true))
+            .map(|(_, s)| s.to_lowercase())
+            .collect();
+        owned.sort();
+        owned.dedup();
+        match owned.len() {
+            1 => Ok(owned.remove(0)),
+            0 => Err(EngineError::Usage(format!("play_no_save:{emulator}/{key}"))),
+            n => Err(EngineError::Usage(format!("play_many_saves:{n}"))),
+        }
     }
 
     /// Steps 4–6 up to the quiet period: launch, renew until exit, wait for quiet files.

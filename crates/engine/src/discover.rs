@@ -357,6 +357,7 @@ mod tests {
             accounts_root: Some(root.join("mlc01/usr/save/system/act")),
             warnings: Vec::new(),
             provisional: false,
+            flatpak_app: None,
         }
     }
 

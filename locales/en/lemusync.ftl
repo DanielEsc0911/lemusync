@@ -464,3 +464,5 @@ error-usage-duration_invalid = "{ $detail }" isn't a duration. Use e.g. 30m, 1h 
 error-usage-no_log = The daemon hasn't written a log yet ({ $detail }).
 error-usage-play_arg_not_utf8 = The daemon can only pass text arguments to the emulator: { $detail }
 error-usage-path_not_utf8 = The daemon can only use text paths: { $detail }
+error-usage-play_no_save = { $detail } has no save file synced yet. Start it once from Dolphin, then run `lemusync sync`; `lemusync play` follows once it has one.
+error-usage-play_many_saves = This game has { $detail } save files. For now `lemusync play` handles one save file per game: play it from Dolphin, then run `lemusync sync`.
