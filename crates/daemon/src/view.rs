@@ -44,6 +44,8 @@ pub struct StatusInput {
     pub foreign_leases: u32,
     /// Sync is paused (also true when another state wins the icon).
     pub paused: bool,
+    /// The desktop app can be opened from the tray (`gui::locate`, D53).
+    pub open_library: bool,
     /// Newest first.
     pub recent: Vec<RecentItem>,
 }
@@ -59,6 +61,7 @@ impl StatusInput {
             conflicts: 0,
             foreign_leases: 0,
             paused: state == ViewState::Paused,
+            open_library: false,
             recent: Vec::new(),
         }
     }
@@ -136,6 +139,7 @@ pub fn tray_view(status: &StatusInput, session: Option<&SessionInput>, t: &I18n)
         tooltip,
         status_line,
         paused: status.paused,
+        open_library: status.open_library,
         recent: status.recent.clone(),
         menu: TrayMenuText {
             sync_now: t.t("tray-sync-now", &[]),
@@ -143,6 +147,7 @@ pub fn tray_view(status: &StatusInput, session: Option<&SessionInput>, t: &I18n)
             pause_1h: t.t("tray-pause-1h", &[]),
             pause_until_resume: t.t("tray-pause-until-resume", &[]),
             resume: t.t("tray-resume", &[]),
+            open_library: t.t("tray-open-library", &[]),
             recent: t.t("tray-recent", &[]),
             quit: t.t("tray-quit", &[]),
         },
@@ -292,11 +297,27 @@ mod tests {
             &en.menu.pause_1h,
             &en.menu.pause_until_resume,
             &en.menu.resume,
+            &en.menu.open_library,
             &en.menu.recent,
             &en.menu.quit,
         ] {
             assert!(!label.starts_with("tray-"), "{label}");
         }
+    }
+
+    #[test]
+    fn open_library_follows_the_input_in_en_and_es() {
+        let shown = StatusInput {
+            open_library: true,
+            ..StatusInput::new(ViewState::Synced)
+        };
+        let en = tray_view(&shown, None, &I18n::new("en"));
+        assert!(en.open_library);
+        assert_eq!(en.menu.open_library, "Open library");
+        let es = tray_view(&shown, None, &I18n::new("es"));
+        assert_eq!(es.menu.open_library, "Abrir biblioteca");
+        let hidden = tray_view(&StatusInput::new(ViewState::Synced), None, &I18n::new("en"));
+        assert!(!hidden.open_library);
     }
 
     #[test]

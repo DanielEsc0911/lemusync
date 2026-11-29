@@ -131,7 +131,7 @@ pub fn notice_for(e: &Event, last: Option<&Status>) -> Option<(String, &'static 
     }
 }
 
-/// The request a tray click means; `None` for `Quit`. "Play" is launcher mode with the
+/// The request a tray click means; `None` for `Quit` and `OpenLibrary` (handled locally). "Play" is launcher mode with the
 /// non-interactive policy: a held lease or a conflict becomes a notification, nothing
 /// launches.
 #[must_use]
@@ -152,7 +152,7 @@ pub fn tray_request(a: &TrayAction, now_ms: u64) -> Option<Request> {
                 args: Vec::new(),
             })
         }
-        TrayAction::Quit => None,
+        TrayAction::Quit | TrayAction::OpenLibrary => None,
     }
 }
 
@@ -435,6 +435,8 @@ impl Presence {
         let session = self.session.as_ref().map(session_input);
         let mut input = status_input(&self.status);
         input.recent.clone_from(&self.recent);
+        // Checked on every rebuild: the app may have been installed or removed since.
+        input.open_library = crate::gui::locate().is_some();
         let view = tray_view(&input, session.as_ref(), &self.i18n);
         self.tray.show(&view);
     }
@@ -488,6 +490,10 @@ fn tray_click(
     presence: Option<&Presence>,
     own_tx: &mpsc::Sender<(NoticeEvent, Option<Stream>)>,
 ) {
+    if *a == TrayAction::OpenLibrary {
+        open_library(presence);
+        return;
+    }
     let Some(r) = tray_request(a, now_ms()) else {
         return;
     };
@@ -520,6 +526,26 @@ fn tray_click(
             let _ = out.send((ev, Some(stream))).await;
         }
     });
+}
+
+/// "Open library": starts the desktop app on Games (D53). Found again at click time, since
+/// the menu may be stale; a failed spawn becomes a notice.
+fn open_library(presence: Option<&Presence>) {
+    let Some(p) = presence else {
+        return;
+    };
+    let result = crate::gui::locate().map_or_else(
+        || Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+        |gui| crate::gui::open_library(&gui),
+    );
+    if let Err(e) = result {
+        tracing::warn!("open library failed: {e}");
+        let ev = NoticeEvent::OpenLibraryFailed {
+            error: e.to_string(),
+        };
+        p.notifier.notify(notice(&ev, &p.i18n));
+        p.show(); // the item may have to go
+    }
 }
 
 /// Runs the daemon until `shutdown` resolves, a client sends `Shutdown` or the tray's Quit
@@ -771,6 +797,7 @@ mod tests {
             Some(Request::Sync { dry_run: false })
         );
         assert_eq!(tray_request(&TrayAction::Quit, 0), None);
+        assert_eq!(tray_request(&TrayAction::OpenLibrary, 0), None);
         let id = play_ref("Ana", "cemu", "101c9400");
         assert_eq!(
             tray_request(&TrayAction::Play(id), 0),

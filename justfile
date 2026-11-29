@@ -36,6 +36,12 @@ test:
 secret-service-test dir="target":
     scripts/isolated-secret-service.sh {{dir}}
 
+# CLI, daemon and desktop app. Refuses while an emulator runs; never touches config, keys,
+# state or saves (release §Local install).
+# Build this checkout and install it for you (Linux); --dry-run prints the steps
+install-local *args:
+    scripts/install-local.sh {{args}}
+
 # Everything CI runs; must pass before every commit
 check: lint test
 
