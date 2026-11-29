@@ -118,6 +118,36 @@ void main() {
     expect(find.text('No game file on this device'), findsOneWidget);
   });
 
+  testWidgets('no-file line sits inside its card; cards keep one height', (
+    t,
+  ) async {
+    await pump(t, [
+      entry('a', name: 'Alpha', streams: [ago(const Duration(hours: 1))]),
+      entry('b', name: 'Beta', launchable: false),
+      entry('c', name: 'Gamma'),
+    ], width: 900);
+    final cards = find.byType(GameCard);
+    final line = t.getRect(find.text('No game file on this device'));
+    final card = t.getRect(cards.at(1));
+    expect(card.contains(line.topLeft), isTrue);
+    expect(card.contains(line.bottomRight), isTrue);
+    final heights = [for (var i = 0; i < 3; i++) t.getSize(cards.at(i)).height];
+    expect(heights.toSet().length, 1);
+  });
+
+  testWidgets('a wrapped no-file line still leaves one height per row', (
+    t,
+  ) async {
+    await pump(t, [
+      entry('a', name: 'Alpha'),
+      entry('b', name: 'Beta', launchable: false),
+    ], width: 390);
+    final cards = find.byType(GameCard);
+    expect(t.getSize(cards.at(0)).height, t.getSize(cards.at(1)).height);
+    final line = t.getRect(find.text('No game file on this device'));
+    expect(t.getRect(cards.at(1)).contains(line.bottomRight), isTrue);
+  });
+
   testWidgets('players and last synced from streams', (t) async {
     await pump(t, [
       entry('a', streams: [ago(const Duration(hours: 3)), null]),
@@ -173,11 +203,7 @@ void main() {
     final cards = find.byType(GameCard);
     final row1 = [for (var i = 0; i < 3; i++) t.getRect(cards.at(i))];
     expect(row1.map((r) => r.top).toSet().length, 1);
-    final noFile = t.getRect(find.text('No game file on this device'));
-    final bottom = [
-      ...row1.map((r) => r.bottom),
-      noFile.bottom,
-    ].reduce((a, b) => a > b ? a : b);
+    final bottom = row1.map((r) => r.bottom).reduce((a, b) => a > b ? a : b);
     expect(t.getRect(cards.at(3)).top, closeTo(bottom + LsSpace.md, 0.5));
   });
 

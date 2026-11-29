@@ -22,6 +22,8 @@ class GameCard extends StatelessWidget {
     this.status = LsStatus.synced,
     this.lastSynced,
     this.lease,
+    this.note,
+    this.reserveNote = false,
     this.onPlay,
     this.onTap,
   });
@@ -35,6 +37,14 @@ class GameCard extends StatelessWidget {
 
   /// Preformatted lease text, for example "In use on Desktop".
   final String? lease;
+
+  /// A muted line with a folder icon in the caption slot, for example "No game
+  /// file on this device".
+  final String? note;
+
+  /// Reserve the [note] line even when there is none, so cards of one grid
+  /// stay the same height when some of them have a note.
+  final bool reserveNote;
   final VoidCallback? onPlay;
   final VoidCallback? onTap;
 
@@ -54,6 +64,7 @@ class GameCard extends StatelessWidget {
       emulator,
       status.label(l),
       ?lease,
+      ?note,
       if (lastSynced != null) l.gameLastSynced(lastSynced!),
     ].join(', ');
 
@@ -71,11 +82,16 @@ class GameCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: LsSpace.xs,
               children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: LsType.title.copyWith(color: c.onSurface),
+                // Two title lines are always reserved, so every card in a list
+                // is as tall as the next one, whatever the title length.
+                ConstrainedBox(
+                  constraints: _minLines(context, LsType.title, 2),
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: LsType.title.copyWith(color: c.onSurface),
+                  ),
                 ),
                 Text(
                   emulator,
@@ -99,10 +115,42 @@ class GameCard extends StatelessWidget {
                 ),
               ],
             ),
-          if (lastSynced != null)
-            Text(
-              l.gameLastSynced(lastSynced!),
-              style: LsType.caption.copyWith(color: c.onSurfaceMuted),
+          // One caption line is reserved when there is no time to show.
+          ConstrainedBox(
+            constraints: lease == null && lastSynced == null
+                ? _minLines(context, LsType.caption, 1)
+                : const BoxConstraints(),
+            child: lastSynced == null
+                ? null
+                : Text(
+                    l.gameLastSynced(lastSynced!),
+                    style: LsType.caption.copyWith(color: c.onSurfaceMuted),
+                  ),
+          ),
+          if (note != null || reserveNote)
+            ConstrainedBox(
+              constraints: _minLines(context, LsType.caption, 1),
+              child: note == null
+                  ? null
+                  : Row(
+                      key: const ValueKey('game-card-note'),
+                      spacing: LsSpace.xs,
+                      children: [
+                        Icon(
+                          LsIcons.folder,
+                          size: LsSize.iconSm,
+                          color: c.onSurfaceMuted,
+                        ),
+                        Expanded(
+                          child: Text(
+                            note!,
+                            style: LsType.caption.copyWith(
+                              color: c.onSurfaceMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
             ),
         ],
       ),
@@ -143,32 +191,45 @@ class GameCard extends StatelessWidget {
                           LsSpace.md,
                           LsSpace.md,
                         ),
+                        // When a grid stretches the card to its row, the grip
+                        // stays at the bottom and the spare room is above it.
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: LsSpace.sm,
                           children: [
-                            info,
-                            Row(
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: LsSpace.sm,
                               children: [
-                                ExcludeSemantics(
-                                  child: StatusBadge(
-                                    status: status,
-                                    compact: true,
-                                  ),
-                                ),
-                                if (onPlay != null) ...[
-                                  const Spacer(),
-                                  IconButton.outlined(
-                                    onPressed: onPlay,
-                                    tooltip: l.gamePlay,
-                                    icon: const Icon(LsIcons.play),
-                                    color: c.accent,
-                                    style: IconButton.styleFrom(
-                                      side: BorderSide(color: c.outline),
+                                info,
+                                Row(
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: StatusBadge(
+                                        status: status,
+                                        compact: true,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                    if (onPlay != null) ...[
+                                      const Spacer(),
+                                      IconButton.outlined(
+                                        onPressed: onPlay,
+                                        tooltip: l.gamePlay,
+                                        icon: const Icon(
+                                          LsIcons.play,
+                                          size: LsSize.iconMd,
+                                        ),
+                                        color: c.accent,
+                                        style: IconButton.styleFrom(
+                                          side: BorderSide(color: c.outline),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ],
                             ),
                             const _GripRidges(),
@@ -186,6 +247,13 @@ class GameCard extends StatelessWidget {
     );
   }
 }
+
+/// Height of [n] lines of [style] at the user's text scale.
+double _lines(BuildContext context, TextStyle style, int n) =>
+    MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height! * n;
+
+BoxConstraints _minLines(BuildContext context, TextStyle style, int n) =>
+    BoxConstraints(minHeight: _lines(context, style, n));
 
 /// Three moulded ridges at the bottom centre, like the grip of a cartridge.
 class _GripRidges extends StatelessWidget {
