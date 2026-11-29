@@ -34,12 +34,15 @@ pub fn valid_key(key: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
 }
 
-/// Control characters dropped, trimmed, capped. `None` when nothing is left.
+/// Control characters and the invisible format characters that reorder or hide text
+/// (bidi overrides and isolates, zero-width, BOM) turned into spaces, trimmed, capped.
+/// `None` when nothing is left.
 #[must_use]
 pub fn clean_name(raw: &str) -> Option<String> {
+    let hidden = |c: char| matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}' | '\u{061C}');
     let clean: String = raw
         .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|c| if c.is_control() || hidden(c) { ' ' } else { c })
         .collect();
     let name: String = clean.trim().chars().take(MAX_NAME_CHARS).collect();
     let name = name.trim_end().to_owned();
@@ -258,6 +261,7 @@ impl Engine {
                 .into_iter()
                 .map(|g| {
                     let target = format!("{}/{}", g.emulator, g.key);
+                    let name = self.display_name(&g.emulator, &g.key, g.name);
                     GameInfo {
                         aliases: self
                             .config
@@ -268,7 +272,7 @@ impl Engine {
                             .collect(),
                         emulator: g.emulator,
                         key: g.key,
-                        name: g.name,
+                        name,
                         path: g.path.map(|p| p.display().to_string()),
                         source: g.source,
                     }
@@ -277,15 +281,18 @@ impl Engine {
         })
     }
 
-    /// Names of the games this device knows, by (emulator, key). Empty when the catalog can't
-    /// be read: names are cosmetic and never fail a command.
+    /// Names of the games this device knows, by (emulator, key); a custom name wins (D54).
+    /// Only custom names when the catalog can't be read: names are cosmetic and never fail a
+    /// command.
     #[must_use]
     pub fn game_names(&self) -> BTreeMap<(String, String), String> {
-        self.games()
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|g| Some(((g.emulator, g.key), g.name?)))
-            .collect()
+        self.with_custom_names(
+            self.games()
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|g| Some(((g.emulator, g.key), g.name?)))
+                .collect(),
+        )
     }
 
     /// The name of one game, when known. The key is matched in any case (catalog keys are

@@ -136,9 +136,29 @@ enum GamesCmd {
         alias: String,
         #[arg(long)]
         emu: Option<String>,
+        #[arg(long)]
+        replace: bool,
     },
     Unalias {
         alias: String,
+    },
+    RenameAlias {
+        old: String,
+        new: String,
+    },
+    Aliases,
+    Name {
+        game: String,
+        // One or more words, joined with single spaces (no quotes needed).
+        #[arg(required = true, num_args = 1..)]
+        name: Vec<String>,
+        #[arg(long)]
+        emu: Option<String>,
+    },
+    Unname {
+        game: String,
+        #[arg(long)]
+        emu: Option<String>,
     },
 }
 
@@ -906,42 +926,7 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
                 games_cmd::print(t, &report);
             }
         }
-        Cmd::Games {
-            cmd: Some(GamesCmd::Alias { game, alias, emu }),
-        } => {
-            let (emulator, key) = api.alias_add(game, emu.as_deref(), alias).await?;
-            let names = api.game_names().await;
-            if json {
-                output::json(&serde_json::json!({
-                    "api_version": lemusync_api::API_VERSION,
-                    "alias": alias,
-                    "emulator": emulator,
-                    "key": key,
-                }));
-            } else {
-                output::line(
-                    t,
-                    "games-alias-done",
-                    &[
-                        ("alias", s(alias.clone())),
-                        ("game", s(games_cmd::label_of(&names, &emulator, &key))),
-                    ],
-                );
-            }
-        }
-        Cmd::Games {
-            cmd: Some(GamesCmd::Unalias { alias }),
-        } => {
-            api.alias_remove(alias).await?;
-            if json {
-                output::json(&serde_json::json!({
-                    "api_version": lemusync_api::API_VERSION,
-                    "removed": alias,
-                }));
-            } else {
-                output::line(t, "games-unalias-done", &[("alias", s(alias.clone()))]);
-            }
-        }
+        Cmd::Games { cmd: Some(sub) } => games_cmd::run(&mut api, sub, t, json).await?,
         Cmd::Status => {
             let report = api.status().await?;
             if json {

@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::status::{Session, Status};
 use crate::{
-    ConflictInfo, ConnectionEvent, CreatedAccount, DoctorReport, ErrorBody, GamesReport,
-    HistoryReport, InitReport, LeaseInfo, PlayEvent, PlayReport, ScanReport, Secret, StatusReport,
-    StreamReport, SyncReport, TransferProgress, Warning,
+    AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount, DoctorReport, ErrorBody,
+    GamesReport, HistoryReport, InitReport, LeaseInfo, PlayEvent, PlayReport, ScanReport, Secret,
+    StatusReport, StreamReport, SyncReport, TransferProgress, Warning,
 };
 
 /// First frame a client sends.
@@ -190,11 +190,40 @@ pub enum Request {
         emu: Option<String>,
         /// New alias.
         alias: String,
+        /// `--replace`: re-point an alias that names another game. Absent means false
+        /// (older clients, D45).
+        #[serde(default, skip_serializing_if = "is_false")]
+        replace: bool,
     },
     /// `games unalias`.
     AliasRemove {
         /// Alias.
         alias: String,
+    },
+    /// `games rename-alias`.
+    AliasRename {
+        /// The alias now.
+        old: String,
+        /// Its new spelling.
+        new: String,
+    },
+    /// `games aliases`.
+    Aliases,
+    /// `games name`: a custom display name for a game on this device (D54).
+    NameSet {
+        /// Game reference.
+        game: String,
+        /// Emulator profile id, when ambiguous.
+        emu: Option<String>,
+        /// The name.
+        name: String,
+    },
+    /// `games unname`.
+    NameRemove {
+        /// Game reference.
+        game: String,
+        /// Emulator profile id, when ambiguous.
+        emu: Option<String>,
     },
     /// `config …`.
     Config(ConfigOp),
@@ -212,6 +241,11 @@ pub enum Request {
     },
     /// The answer to a `prompt` frame during `play`.
     Answer(PlayAnswer),
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if takes a reference
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// `join`'s secret.
@@ -327,7 +361,7 @@ pub enum LeaseAnswer {
     TakeOver,
 }
 
-/// `(emulator, game)`, from `resolve_game` and `alias_add`.
+/// `(emulator, game)`, from `resolve_game` and the alias and name requests.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameRef {
     /// Emulator profile id.
@@ -408,8 +442,10 @@ pub enum Response {
     Created(CreatedAccount),
     /// For `AccountsRecover` and `Restore`.
     Stream(StreamReport),
-    /// For `ResolveGame` and `AliasAdd`.
+    /// For `ResolveGame`, `AliasAdd`, `AliasRename`, `NameSet` and `NameRemove`.
     Game(GameRef),
+    /// For `Aliases`.
+    Aliases(AliasesReport),
     /// For `GameNames`.
     GameNames(Vec<GameName>),
     /// For `Resolve`.
@@ -753,6 +789,37 @@ mod tests {
             r#"{"ok":"prompt","data":{"ask":"lease","by":"Deck","ago_s":3,"stale":false}}"#,
         );
         golden(&Response::Done, r#"{"ok":"done"}"#);
+        // `replace` is left out when false, so older daemons read it unchanged (D45).
+        let add = |replace| Request::AliasAdd {
+            game: "g".into(),
+            emu: None,
+            alias: "a".into(),
+            replace,
+        };
+        golden(
+            &add(false),
+            r#"{"cmd":"alias_add","game":"g","emu":null,"alias":"a"}"#,
+        );
+        golden(
+            &add(true),
+            r#"{"cmd":"alias_add","game":"g","emu":null,"alias":"a","replace":true}"#,
+        );
+        golden(
+            &Request::AliasRename {
+                old: "a".into(),
+                new: "b".into(),
+            },
+            r#"{"cmd":"alias_rename","old":"a","new":"b"}"#,
+        );
+        golden(
+            &Request::NameSet {
+                game: "g".into(),
+                emu: None,
+                name: "N".into(),
+            },
+            r#"{"cmd":"name_set","game":"g","emu":null,"name":"N"}"#,
+        );
+        golden(&Request::Aliases, r#"{"cmd":"aliases"}"#);
         golden(
             &Response::Map(MapResult::NeedsChoice {
                 games: vec!["g".into()],

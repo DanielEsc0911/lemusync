@@ -25,6 +25,7 @@ enum Key {
     GameDirs(String),
     Game(String, String),
     Alias(String),
+    Name(String, String),
 }
 
 impl Key {
@@ -38,6 +39,7 @@ impl Key {
             Self::GameDirs(id) => (vec!["emulators", id], "game_dirs"),
             Self::Game(id, game) => (vec!["emulators", id, "games"], game),
             Self::Alias(alias) => (vec!["aliases"], alias),
+            Self::Name(id, game) => (vec!["names", id], game),
         }
     }
 
@@ -98,6 +100,9 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
             Err(EngineError::Usage(format!("alias_invalid:{}", echo(alias))))
         };
     }
+    if let Some(rest) = key.strip_prefix("names.") {
+        return parse_name_key(key, rest);
+    }
     let parts: Vec<&str> = key.splitn(4, '.').collect();
     let (["emulators", id, _] | ["emulators", id, _, _]) = parts.as_slice() else {
         return Err(unknown());
@@ -126,6 +131,29 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
     }
 }
 
+/// `names.<emulator>.<game>`: split on `.` (game keys never hold one), a bundled emulator,
+/// the game key lowercased as `games` keys are.
+fn parse_name_key(key: &str, rest: &str) -> Result<Key, EngineError> {
+    let Some((id, game)) = rest.split_once('.') else {
+        return Err(EngineError::Usage(format!(
+            "config_unknown_key:{}",
+            echo(key)
+        )));
+    };
+    if !profiles::bundled()?.iter().any(|p| p.id == id) {
+        return Err(EngineError::Usage(format!(
+            "config_unknown_emulator:{}",
+            echo(id)
+        )));
+    }
+    let game = game.to_lowercase();
+    if crate::games::valid_key(&game) {
+        Ok(Key::Name(id.to_owned(), game))
+    } else {
+        Err(bad_value(key))
+    }
+}
+
 fn absolute_path(key: &str, value: &str) -> Result<Item, EngineError> {
     let path = Path::new(value);
     if value.chars().any(char::is_control)
@@ -144,8 +172,8 @@ fn absolute_path(key: &str, value: &str) -> Result<Item, EngineError> {
 fn is_table(key: &str) -> Result<bool, EngineError> {
     let parts: Vec<&str> = key.split('.').collect();
     Ok(match parts.as_slice() {
-        ["leases" | "emulators" | "aliases"] => true,
-        ["emulators", id] | ["emulators", id, "games"] => {
+        ["leases" | "emulators" | "aliases" | "names"] => true,
+        ["emulators" | "names", id] | ["emulators", id, "games"] => {
             profiles::bundled()?.iter().any(|p| p.id == *id)
         }
         _ => false,
@@ -178,6 +206,11 @@ fn typed_value(key: &Key, raw_key: &str, values: &[String]) -> Result<Item, Engi
             crate::game_refs::parse_target(v).ok_or_else(|| bad_value(raw_key))?;
             Ok(toml_edit::value(v))
         }
+        // Stored cleaned, so the file holds what every output shows (D54).
+        Key::Name(..) => {
+            let name = crate::games::clean_name(one()?).ok_or_else(|| bad_value(raw_key))?;
+            Ok(toml_edit::value(name))
+        }
         Key::GameDirs(_) => {
             if values.is_empty() {
                 return Err(bad_value(raw_key));
@@ -206,7 +239,12 @@ fn typed_value(key: &Key, raw_key: &str, values: &[String]) -> Result<Item, Engi
     }
 }
 
-fn set_in(table: &mut dyn TableLike, path: &[&str], leaf: &str, item: Item) -> Option<()> {
+pub(crate) fn set_in(
+    table: &mut dyn TableLike,
+    path: &[&str],
+    leaf: &str,
+    item: Item,
+) -> Option<()> {
     let Some((head, rest)) = path.split_first() else {
         table.insert(leaf, item);
         return Some(());
@@ -220,7 +258,7 @@ fn set_in(table: &mut dyn TableLike, path: &[&str], leaf: &str, item: Item) -> O
 }
 
 /// Removes `leaf`, then every table on the path that the removal left empty.
-fn unset_in(table: &mut dyn TableLike, path: &[&str], leaf: &str) {
+pub(crate) fn unset_in(table: &mut dyn TableLike, path: &[&str], leaf: &str) {
     let Some((head, rest)) = path.split_first() else {
         table.remove(leaf);
         return;
@@ -313,7 +351,7 @@ impl Engine {
         let item = typed_value(&parsed, key, values)?;
         if let (Key::Alias(alias), Some(target)) = (&parsed, item.as_str()) {
             let known = self.local_candidates();
-            return self.write_alias(alias, target, &known);
+            return self.write_alias(alias, target, &known, false);
         }
         let (path, leaf) = parsed.location();
         self.edit_config(key, |doc| {
@@ -334,31 +372,40 @@ impl Engine {
         })
     }
 
-    /// `emulators.<id>.games.<alias>` means that alias's game key when the alias is one of
-    /// `<id>`'s games (config-and-cli §Game references).
+    /// `emulators.<id>.games.<alias>` and `names.<id>.<alias>` mean that alias's game key
+    /// when the alias is one of `<id>`'s games (config-and-cli §Game references).
     fn with_game_alias(&self, key: Key) -> Key {
-        if let Key::Game(id, game) = &key
-            && let Some((emu, k)) = self
-                .config
-                .aliases
-                .get(game)
-                .and_then(|t| crate::game_refs::parse_target(t))
-            && emu == id
-        {
-            return Key::Game(id.clone(), k.to_owned());
+        let (Key::Game(id, game) | Key::Name(id, game)) = &key else {
+            return key;
+        };
+        let Some((emu, k)) = self
+            .config
+            .aliases
+            .get(game)
+            .and_then(|t| crate::game_refs::parse_target(t))
+        else {
+            return key;
+        };
+        if emu != id {
+            return key;
         }
-        key
+        match key {
+            Key::Game(id, _) => Key::Game(id, k.to_owned()),
+            Key::Name(id, _) => Key::Name(id, k.to_owned()),
+            other => other,
+        }
     }
 
     /// Checks `alias` → `target` against `known` games, then writes it (`config set
-    /// aliases.<alias>` and `games alias`).
+    /// aliases.<alias>` and `games alias [--replace]`).
     pub(crate) fn write_alias(
         &mut self,
         alias: &str,
         target: &str,
         known: &[lemusync_core::game_ref::Candidate],
+        replace: bool,
     ) -> Result<(), EngineError> {
-        self.check_alias(alias, target, known)?;
+        self.check_alias(alias, target, known, replace)?;
         let key = format!("aliases.{alias}");
         self.edit_config(&key, |doc| {
             set_in(
@@ -374,7 +421,7 @@ impl Engine {
     /// Reads the file, applies `edit`, checks the result parses as a valid `LocalConfig`,
     /// then writes it atomically. The state lock (taken in `Engine::open`) keeps other
     /// writers out.
-    fn edit_config(
+    pub(crate) fn edit_config(
         &mut self,
         key: &str,
         edit: impl FnOnce(&mut DocumentMut) -> bool,
@@ -448,6 +495,22 @@ mod tests {
         assert_eq!(usage("aliases.BotW"), "alias_invalid:BotW");
         assert!(typed_value(&Key::Alias("a".into()), "k", &["cemu/101c9400".into()]).is_ok());
         assert!(typed_value(&Key::Alias("a".into()), "k", &["101c9400".into()]).is_err());
+        assert_eq!(
+            parse_key("names.dolphin.01-GZ2E").unwrap(),
+            Key::Name("dolphin".into(), "01-gz2e".into())
+        );
+        assert_eq!(usage("names.cemu"), "config_unknown_key:names.cemu");
+        assert_eq!(usage("names.x.ab"), "config_unknown_emulator:x");
+        assert_eq!(usage("names.cemu.a.b"), "config_bad_value:names.cemu.a.b");
+        let name = Key::Name("cemu".into(), "ab".into());
+        assert_eq!(
+            typed_value(&name, "k", &[" A\tB ".into()])
+                .unwrap()
+                .as_str(),
+            Some("A B")
+        );
+        assert!(typed_value(&name, "k", &["\u{7}".into()]).is_err());
+        assert!(typed_value(&name, "k", &["a".into(), "b".into()]).is_err());
     }
 
     #[test]
@@ -467,6 +530,9 @@ mod tests {
         assert!(is_table("emulators.cemu").unwrap());
         assert!(is_table("emulators.cemu.games").unwrap());
         assert!(is_table("leases").unwrap());
+        assert!(is_table("names").unwrap());
+        assert!(is_table("names.cemu").unwrap());
+        assert!(!is_table("names.nope").unwrap());
         assert!(!is_table("emulators.nope").unwrap());
         assert!(!is_table("emulators.cemu.other").unwrap());
     }

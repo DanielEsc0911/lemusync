@@ -30,6 +30,10 @@ pub struct LocalConfig {
     /// references). Local to this device.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub aliases: BTreeMap<String, String>,
+    /// Custom display names, emulator → game key → name (config-and-cli §Game names, D54).
+    /// Local to this device, never synced.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// `conflict_policy`: `ask` leaves conflicts for the player; `newest` resolves them to the
@@ -138,6 +142,7 @@ impl LocalConfig {
             leases: LeaseSettings::default(),
             conflict_policy: ConflictPolicy::Ask,
             aliases: BTreeMap::new(),
+            names: BTreeMap::new(),
         }
     }
 
@@ -157,7 +162,7 @@ impl LocalConfig {
     /// # Errors
     /// `Config` for invalid TOML, an unknown `config_version` or an out-of-range value.
     pub fn parse(text: &str) -> Result<Self, EngineError> {
-        let config: Self = toml::from_str(text).map_err(|e| parse_error(text, &e))?;
+        let mut config: Self = toml::from_str(text).map_err(|e| parse_error(text, &e))?;
         if config.config_version != CONFIG_VERSION {
             return Err(EngineError::Config(format!(
                 "unsupported config_version {}",
@@ -185,6 +190,7 @@ impl LocalConfig {
                 )));
             }
         }
+        config.names = clean_names(std::mem::take(&mut config.names))?;
         Ok(config)
     }
 
@@ -211,6 +217,32 @@ impl LocalConfig {
         fsx::write_atomic(path, text.as_bytes())?;
         Ok(())
     }
+}
+
+/// `[names]` as loaded, normalised so a hand-edited file keeps loading: keys lowercased,
+/// names cleaned and capped (`games::clean_name`, at most `MAX_NAME_CHARS`), names that clean
+/// to nothing dropped. Only a key that is unsafe even lowercased (dots, slashes, anything
+/// outside the game-key alphabet, over 64 bytes) fails (config-and-cli §Game names).
+fn clean_names(
+    names: BTreeMap<String, BTreeMap<String, String>>,
+) -> Result<BTreeMap<String, BTreeMap<String, String>>, EngineError> {
+    let mut out: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for (emu, games) in names {
+        for (key, name) in games {
+            let (e, k) = (emu.to_lowercase(), key.to_lowercase());
+            if !crate::games::valid_key(&e) || !crate::games::valid_key(&k) {
+                return Err(EngineError::Config(format!(
+                    "names.{}.{}: the emulator and the game key are 1-64 of a-z, 0-9, - and _",
+                    crate::game_refs::echo(&emu),
+                    crate::game_refs::echo(&key)
+                )));
+            }
+            if let Some(name) = crate::games::clean_name(&name) {
+                out.entry(e).or_default().insert(k, name);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Makes `old` hold `new`'s values, keeping `old`'s comments and order where keys survive.
@@ -436,6 +468,46 @@ mod tests {
             };
             assert!(e.contains(what), "{e}");
         }
+    }
+
+    #[test]
+    fn custom_names_are_optional_and_checked_on_load() {
+        let base = toml::to_string(&sample()).unwrap();
+        assert!(LocalConfig::parse(&base).unwrap().names.is_empty());
+        assert!(!base.contains("names"), "an empty table isn't written");
+        let ok = format!("{base}\n[names.dolphin]\n\"01-gz2e\" = \"Twilight Princess\"\n");
+        let c = LocalConfig::parse(&ok).unwrap();
+        assert_eq!(c.names["dolphin"]["01-gz2e"], "Twilight Princess");
+        for (bad, what) in [
+            ("[names.cemu]\n\"A.B\" = \"x\"", "names.cemu.A.B"),
+            ("[names.cemu]\n\"a/b\" = \"x\"", "names.cemu.a/b"),
+            ("[names.cemu]\n\"a-é\" = \"x\"", "names.cemu.a-é"),
+        ] {
+            let text = format!("{base}\n{bad}\n");
+            let Err(EngineError::Config(e)) = LocalConfig::parse(&text) else {
+                panic!("{bad} accepted");
+            };
+            assert!(e.contains(what), "{e}");
+        }
+    }
+
+    #[test]
+    fn hand_edited_names_are_normalised_not_refused() {
+        let base = toml::to_string(&sample()).unwrap();
+        let long = "x".repeat(2000);
+        let text = format!(
+            "{base}\n[names.Cemu]\n\"AB-01\" = \"Zelda\"\nempty = \" \\u0007 \"\nlong = \"{long}\"\n"
+        );
+        let c = LocalConfig::parse(&text).unwrap();
+        let cemu = &c.names["cemu"];
+        assert_eq!(cemu["ab-01"], "Zelda");
+        assert!(
+            !cemu.contains_key("empty"),
+            "a name that cleans to nothing is dropped"
+        );
+        assert!(cemu["long"].len() <= 1024);
+        assert_eq!(cemu["long"].chars().count(), crate::games::MAX_NAME_CHARS);
+        assert!(!c.names.contains_key("Cemu"));
     }
 
     #[test]

@@ -425,6 +425,79 @@ async fn a_watch_mode_lease_is_renewed_while_the_emulator_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn alias_and_name_requests_run_through_the_service() {
+    let root = tempfile::tempdir().unwrap();
+    let a = pc(root.path()).await;
+    let svc = start(a.engine, cfg());
+    started(&svc.handle).await;
+    let game = |r: Response| match r {
+        Response::Game(g) => (g.emulator, g.game),
+        other => panic!("{other:?}"),
+    };
+    let want = ("cemu".to_owned(), "101c9400".to_owned());
+    let handle = &svc.handle;
+    let add = |alias: &str, replace: bool| Request::AliasAdd {
+        game: "101c9400".into(),
+        emu: None,
+        alias: alias.into(),
+        replace,
+    };
+    assert_eq!(game(handle.call(add("z", false)).await), want);
+    assert_eq!(game(handle.call(add("z", true)).await), want);
+    let r = handle
+        .call(Request::AliasRename {
+            old: "z".into(),
+            new: "zz".into(),
+        })
+        .await;
+    assert_eq!(game(r), want);
+    let Response::Aliases(list) = handle.call(Request::Aliases).await else {
+        panic!("aliases")
+    };
+    assert_eq!(list.aliases.len(), 1);
+    assert_eq!(list.aliases[0].alias, "zz");
+    assert!(list.aliases[0].stale, "synced, not installed here");
+    // A custom name shows in the cached status report at once.
+    let r = handle
+        .call(Request::NameSet {
+            game: "zz".into(),
+            emu: None,
+            name: "Mine".into(),
+        })
+        .await;
+    assert_eq!(game(r), want);
+    let Response::Status(status) = handle.call(Request::Status).await else {
+        panic!("status")
+    };
+    assert_eq!(status.streams[0].name.as_deref(), Some("Mine"));
+    let r = handle
+        .call(Request::NameRemove {
+            game: "mine".into(),
+            emu: None,
+        })
+        .await;
+    assert_eq!(game(r), want);
+    let r = handle
+        .call(Request::NameRemove {
+            game: "zz".into(),
+            emu: None,
+        })
+        .await;
+    let Response::Error(e) = r else {
+        panic!("{r:?}")
+    };
+    assert_eq!(
+        lemusync_engine::EngineError::from_body(&e).to_string(),
+        "name_unknown:zz"
+    );
+    let Response::Status(status) = handle.call(Request::Status).await else {
+        panic!("status")
+    };
+    assert_eq!(status.streams[0].name, None);
+    svc.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_setup_change_through_the_service_refreshes_its_status_report() {
     let root = tempfile::tempdir().unwrap();
     let a = pc(root.path()).await;
