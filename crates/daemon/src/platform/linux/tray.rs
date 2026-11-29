@@ -122,13 +122,14 @@ impl ksni::Tray for Item {
             status.into(),
             MenuItem::Separator,
             item(&m.sync_now, TrayAction::SyncNow, true),
-            pause,
         ];
-        // Only when the app was found and there is a display (D53): otherwise it opens nothing.
+        // Right below Sync now, and only when the app was found and there is a display (D53):
+        // otherwise it opens nothing.
         if v.open_library {
             items.push(item(&m.open_library, TrayAction::OpenLibrary, true));
         }
         items.extend([
+            pause,
             recent.into(),
             MenuItem::Separator,
             item(&m.quit, TrayAction::Quit, true),
@@ -188,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn open_library_sits_above_recent_games_only_when_shown() {
+    fn open_library_sits_right_below_sync_now_only_when_shown() {
         let (tx, _rx) = mpsc::channel(1);
         let mut tray = Item {
             view: Some(TrayView {
@@ -212,7 +213,7 @@ mod tests {
         };
         assert_eq!(
             labels(&ksni::Tray::menu(&tray)),
-            ["S", "N", "P", "L", "R", "Q"]
+            ["S", "N", "L", "P", "R", "Q"]
         );
         if let Some(v) = &mut tray.view {
             v.open_library = false;
