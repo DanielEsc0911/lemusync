@@ -147,7 +147,7 @@ impl Engine {
                                 detail: format!("{}/{}", s.game, s.account),
                             });
                         }
-                        let files = fsx::list_files(&s.path).unwrap_or_else(|_| {
+                        let files = s.scope().list().unwrap_or_else(|_| {
                             warnings.push(Warning {
                                 code: WarningCode::UnreadableFolder,
                                 detail: s.path.display().to_string(),

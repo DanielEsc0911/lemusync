@@ -201,6 +201,85 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, Metadata)>) -> io::Resu
     Ok(())
 }
 
+/// A save location: a whole folder, or one game's file inside a folder shared by many games
+/// (`per_game_file`, Dolphin's memory card folder). `only` is the file name, lowercase.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SaveDir {
+    pub dir: PathBuf,
+    pub only: Option<String>,
+}
+
+impl SaveDir {
+    #[must_use]
+    pub fn whole(dir: PathBuf) -> Self {
+        Self { dir, only: None }
+    }
+}
+
+/// A borrowed [`SaveDir`]. Plain paths convert to a whole folder, so folder-only callers
+/// (and tests) pass a `&Path`.
+#[derive(Clone, Copy, Debug)]
+pub struct Scope<'a> {
+    pub dir: &'a Path,
+    pub only: Option<&'a str>,
+}
+
+impl<'a> From<&'a Path> for Scope<'a> {
+    fn from(dir: &'a Path) -> Self {
+        Self { dir, only: None }
+    }
+}
+
+impl<'a> From<&'a PathBuf> for Scope<'a> {
+    fn from(dir: &'a PathBuf) -> Self {
+        Self { dir, only: None }
+    }
+}
+
+impl<'a> From<&'a SaveDir> for Scope<'a> {
+    fn from(s: &'a SaveDir) -> Self {
+        Self {
+            dir: &s.dir,
+            only: s.only.as_deref(),
+        }
+    }
+}
+
+impl Scope<'_> {
+    /// The files in scope: every file under the folder, or just the one file (never through a
+    /// symlink). Same sorted `/`-separated names as [`list_files`].
+    ///
+    /// # Errors
+    /// As [`list_files`].
+    pub fn list(&self) -> io::Result<Vec<(String, Metadata)>> {
+        let Some(only) = self.only else {
+            return list_files(self.dir);
+        };
+        let mut out = Vec::new();
+        for entry in fs::read_dir(self.dir)? {
+            let entry = entry?;
+            let name = entry.file_name().into_string().map_err(|_| {
+                io::Error::new(io::ErrorKind::PermissionDenied, "non-UTF-8 file name")
+            })?;
+            if name.to_lowercase() != only || is_temp_name(&name) {
+                continue;
+            }
+            let meta = fs::symlink_metadata(entry.path())?;
+            if meta.file_type().is_symlink() {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!("symlink at {name}"),
+                ));
+            }
+            if meta.is_file() {
+                out.push((name, meta));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(out)
+    }
+}
+
 /// Copies every file under `src` into `dst` (created), each written atomically.
 ///
 /// # Errors

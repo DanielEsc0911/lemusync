@@ -497,7 +497,7 @@ impl Engine {
                 restore::restore(&ctx, &stream, &folder, Source::Remote(v), "pre-restore").await?;
                 report.version = Some(h.to_string());
                 row.base = Some(*h);
-                row.base_files = on_disk(&folder, &v.files);
+                row.base_files = on_disk(&folder.dir, &v.files);
                 row.replace_local = false;
             }
         }

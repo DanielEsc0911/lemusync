@@ -9,7 +9,10 @@ use lemusync_core::profile::{Profile, expand};
 
 use crate::{EngineError, Locations};
 
-const BUNDLED: [&str; 1] = [include_str!("../../../profiles/cemu.toml")];
+const BUNDLED: [&str; 2] = [
+    include_str!("../../../profiles/cemu.toml"),
+    include_str!("../../../profiles/dolphin.toml"),
+];
 const MAX_CONFIG_FILE: u64 = 1024 * 1024;
 
 pub struct Install {
@@ -220,6 +223,34 @@ mod tests {
             i.config_dir,
             loc.home.join(".var/app/info.cemu.Cemu/config/Cemu")
         );
+    }
+
+    fn dolphin() -> Profile {
+        bundled().unwrap().remove(1)
+    }
+
+    #[test]
+    fn dolphin_is_bundled_and_found_in_the_flatpak_data_folder() {
+        assert_eq!(dolphin().id, "dolphin");
+        let dir = tempfile::tempdir().unwrap();
+        let loc = Locations::under(dir.path());
+        assert!(
+            resolve(&dolphin(), &loc, None, &|_| true)
+                .unwrap()
+                .is_none()
+        );
+        let native = loc.xdg_data.join("dolphin-emu");
+        std::fs::create_dir_all(&native).unwrap();
+        let i = resolve(&dolphin(), &loc, None, &|_| true).unwrap().unwrap();
+        assert_eq!(i.saves_root, native.join("GC"));
+        let flat = loc
+            .home
+            .join(".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu");
+        std::fs::create_dir_all(&flat).unwrap();
+        let i = resolve(&dolphin(), &loc, None, &|_| true).unwrap().unwrap();
+        assert_eq!(i.base, flat);
+        assert_eq!(i.saves_root, flat.join("GC"));
+        assert!(i.accounts_root.is_none() && !i.provisional);
     }
 
     #[test]

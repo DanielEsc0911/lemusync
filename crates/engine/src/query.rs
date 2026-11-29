@@ -19,7 +19,7 @@ pub(crate) struct Target {
     pub player: lemusync_core::PlayerId,
     pub account: String,
     pub profile: lemusync_core::profile::Profile,
-    pub folder: std::path::PathBuf,
+    pub folder: crate::fsx::SaveDir,
     pub names: Vec<String>,
 }
 

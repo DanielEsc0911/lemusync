@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use lemusync_core::manifest::FileEntry;
 use lemusync_core::{BlobId, RelPath};
 
+use crate::fsx::Scope;
 use crate::{EngineError, fsx};
 
 pub(crate) enum Quick {
@@ -23,11 +24,15 @@ pub(crate) struct Snapshot {
 }
 
 /// Names, sizes and mtimes only; never reads file contents.
-pub(crate) fn quick(src: &Path, base_files: &[FileEntry]) -> Result<Quick, EngineError> {
-    if !src.is_dir() {
+pub(crate) fn quick<'a>(
+    src: impl Into<Scope<'a>>,
+    base_files: &[FileEntry],
+) -> Result<Quick, EngineError> {
+    let src = src.into();
+    if !src.dir.is_dir() {
         return Ok(Quick::Missing);
     }
-    let files = fsx::list_files(src)?;
+    let files = src.list()?;
     if files.is_empty() {
         return Ok(Quick::Missing);
     }
@@ -59,16 +64,17 @@ pub(crate) fn same_files(a: &[FileEntry], b: &[FileEntry]) -> bool {
 /// Errors: `Busy(path)` if a file changed, appeared or vanished during the read;
 /// `Usage("file_too_large:<path>")` or `Usage("file_name_invalid:<path>")`; `Io` for symlinks
 /// and I/O failures.
-pub(crate) fn take(
-    src: &Path,
+pub(crate) fn take<'a>(
+    src: impl Into<Scope<'a>>,
     dest: &Path,
     max_file_bytes: u64,
     blob_id: &dyn Fn(&[u8]) -> BlobId,
 ) -> Result<Option<Snapshot>, EngineError> {
-    if !src.is_dir() {
+    let src = src.into();
+    if !src.dir.is_dir() {
         return Ok(None);
     }
-    let listed = fsx::list_files(src)?;
+    let listed = src.list()?;
     if listed.is_empty() {
         return Ok(None);
     }
@@ -78,7 +84,7 @@ pub(crate) fn take(
 /// `take` after the listing: reads every listed file, then re-lists `src` and requires the
 /// same paths, sizes and mtimes, so the set is never a mix of old and new files.
 fn take_listed(
-    src: &Path,
+    src: Scope<'_>,
     dest: &Path,
     listed: &[(String, Metadata)],
     max_file_bytes: u64,
@@ -99,7 +105,7 @@ fn take_listed(
 }
 
 fn copy_listed(
-    src: &Path,
+    src: Scope<'_>,
     tmp: &Path,
     listed: &[(String, Metadata)],
     max_file_bytes: u64,
@@ -113,7 +119,7 @@ fn copy_listed(
         if before.len() > max_file_bytes {
             return Err(EngineError::Usage(format!("file_too_large:{rel}")));
         }
-        let bytes = read_consistent(&src.join(rel), rel, before, max_file_bytes)?;
+        let bytes = read_consistent(&src.dir.join(rel), rel, before, max_file_bytes)?;
         fsx::write_atomic(&tmp.join(rel), &bytes)?;
         files.push(FileEntry {
             path,
@@ -122,7 +128,7 @@ fn copy_listed(
             blob: blob_id(&bytes),
         });
     }
-    if let Some(rel) = first_change(listed, &fsx::list_files(src)?) {
+    if let Some(rel) = first_change(listed, &src.list()?) {
         return Err(EngineError::Busy(rel));
     }
     Ok(files)
@@ -287,7 +293,7 @@ mod tests {
         std::fs::write(src.path().join("b.sav"), b"b").unwrap();
         let hist = tempfile::tempdir().unwrap();
         let dest = hist.path().join("s");
-        let r = take_listed(src.path(), &dest, &listed, 1024, &fake_id);
+        let r = take_listed(src.path().into(), &dest, &listed, 1024, &fake_id);
         assert!(matches!(r, Err(EngineError::Busy(_))));
         assert!(!dest.exists(), "no partial snapshot");
     }
@@ -301,7 +307,7 @@ mod tests {
         std::fs::remove_file(src.path().join("b.sav")).unwrap();
         let hist = tempfile::tempdir().unwrap();
         let dest = hist.path().join("s");
-        let r = take_listed(src.path(), &dest, &listed, 1024, &fake_id);
+        let r = take_listed(src.path().into(), &dest, &listed, 1024, &fake_id);
         assert!(matches!(r, Err(EngineError::Busy(p)) if p == "b.sav"));
         assert!(!dest.exists(), "no partial snapshot");
     }

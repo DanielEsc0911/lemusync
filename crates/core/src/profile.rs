@@ -183,7 +183,16 @@ pub struct GameKey {
 pub enum PatternPart {
     Literal(String),
     Var(String),
+    /// `*`: any one folder at this level (Dolphin's region folder: USA, EUR, JAP).
+    AnyDir,
+    /// `{game}<suffix>`, the last component of a `per_game_file` pattern: a file whose name
+    /// without the suffix is the game key (`{game}.gci`).
+    GameFile(String),
 }
+
+/// A profile's layout: one folder per game and account, or one file per game.
+pub const LAYOUT_DIR: &str = "per_game_user_dir";
+pub const LAYOUT_FILE: &str = "per_game_file";
 
 impl Profile {
     /// # Errors
@@ -194,9 +203,44 @@ impl Profile {
         Ok(p)
     }
 
+    /// True for `per_game_file`: each game is one file in a folder shared by all games.
+    #[must_use]
+    pub fn is_file_layout(&self) -> bool {
+        self.layout == LAYOUT_FILE
+    }
+
     #[must_use]
     pub fn max_file_bytes(&self) -> u64 {
         u64::from(self.saves.max_file_mb.unwrap_or(DEFAULT_MAX_FILE_MB)) * 1024 * 1024
+    }
+
+    fn validate_pattern(&self) -> Result<(), ProfileError> {
+        let parts = parse_pattern(&self.saves.pattern)?;
+        if self.is_file_layout() {
+            // One file per game, no accounts: `*/Card A/{game}.gci`.
+            let last_only = matches!(parts.last(), Some(PatternPart::GameFile(_)))
+                && parts
+                    .iter()
+                    .filter(|p| matches!(p, PatternPart::GameFile(_) | PatternPart::Var(_)))
+                    .count()
+                    == 1;
+            if !last_only || self.accounts.is_some() {
+                return Err(ProfileError::Field("saves.pattern"));
+            }
+        } else {
+            for needed in ["title_id", "account"] {
+                if !parts.contains(&PatternPart::Var(needed.into())) {
+                    return Err(ProfileError::Field("saves.pattern"));
+                }
+            }
+            if parts
+                .iter()
+                .any(|p| matches!(p, PatternPart::AnyDir | PatternPart::GameFile(_)))
+            {
+                return Err(ProfileError::Field("saves.pattern"));
+            }
+        }
+        Ok(())
     }
 
     fn validate(&self) -> Result<(), ProfileError> {
@@ -211,7 +255,7 @@ impl Profile {
         {
             return Err(ProfileError::Field("id"));
         }
-        if self.layout != "per_game_user_dir" {
+        if self.layout != LAYOUT_DIR && self.layout != LAYOUT_FILE {
             return Err(ProfileError::Unsupported(self.layout.clone()));
         }
         if self
@@ -251,12 +295,7 @@ impl Profile {
             }
         }
         check_template(&self.saves.root)?;
-        let parts = parse_pattern(&self.saves.pattern)?;
-        for needed in ["title_id", "account"] {
-            if !parts.contains(&PatternPart::Var(needed.into())) {
-                return Err(ProfileError::Field("saves.pattern"));
-            }
-        }
+        self.validate_pattern()?;
         for shared in &self.saves.shared {
             parse_pattern(shared)?;
         }
@@ -273,7 +312,12 @@ impl Profile {
                 })?;
             }
         }
-        if self.game_key.from != "title_id"
+        let key_from = if self.is_file_layout() {
+            "game"
+        } else {
+            "title_id"
+        };
+        if self.game_key.from != key_from
             || self.game_key.normalize.iter().any(|n| n != "lowercase")
         {
             return Err(ProfileError::Field("game_key"));
@@ -401,6 +445,18 @@ pub fn parse_pattern(pattern: &str) -> Result<Vec<PatternPart>, ProfileError> {
                 } else {
                     Err(ProfileError::UnknownVar(name.to_owned()))
                 }
+            } else if c == "*" {
+                Ok(PatternPart::AnyDir)
+            } else if let Some(suffix) = c.strip_prefix("{game}") {
+                let ok = !suffix.is_empty()
+                    && suffix.len() <= 16
+                    && suffix.starts_with('.')
+                    && suffix[1..].bytes().all(|b| b.is_ascii_alphanumeric());
+                if ok {
+                    Ok(PatternPart::GameFile(suffix.to_owned()))
+                } else {
+                    Err(ProfileError::Malformed)
+                }
             } else if c.is_empty() || c == "." || c == ".." || c.contains(['{', '}', '\\', ':']) {
                 Err(ProfileError::Malformed)
             } else {
@@ -435,6 +491,49 @@ mod tests {
         );
         assert!(linux.process.contains(&"cemu".to_owned()));
         assert_eq!(p.max_file_bytes(), 64 * 1024 * 1024);
+    }
+
+    const DOLPHIN: &str = include_str!("../../../profiles/dolphin.toml");
+
+    #[test]
+    fn the_bundled_dolphin_profile_is_valid_and_has_no_accounts() {
+        let p = Profile::from_toml(DOLPHIN).unwrap();
+        assert_eq!(p.id, "dolphin");
+        assert!(p.is_file_layout() && p.accounts.is_none() && p.launch.is_none());
+        assert!(
+            p.platforms["linux"]
+                .process
+                .contains(&"dolphin-emu".to_owned())
+        );
+        assert_eq!(
+            parse_pattern(&p.saves.pattern).unwrap(),
+            [
+                PatternPart::AnyDir,
+                PatternPart::Literal("Card A".into()),
+                PatternPart::GameFile(".gci".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_layout_needs_one_game_file_pattern_and_no_accounts() {
+        for (from, to) in [
+            ("*/Card A/{game}.gci", "*/Card A/{game}"),
+            ("*/Card A/{game}.gci", "{game}.gci/Card A"),
+            ("*/Card A/{game}.gci", "*/Card A/{game}.g ci"),
+            ("*/Card A/{game}.gci", "*/Card A/*"),
+            ("from = \"game\"", "from = \"title_id\""),
+        ] {
+            let text = DOLPHIN.replace(from, to);
+            assert!(Profile::from_toml(&text).is_err(), "{to}");
+        }
+        let with_accounts = format!(
+            "{DOLPHIN}\n[accounts]\nroot = \"{{base}}/x\"\nid_regex = \"a\"\nname_file = \"n\"\nname_key = \"k\"\n"
+        );
+        assert!(Profile::from_toml(&with_accounts).is_err());
+        // The folder layout keeps refusing file patterns.
+        let text = CEMU.replace("{title_id}/user/{account}", "*/{account}/{game}.sav");
+        assert!(Profile::from_toml(&text).is_err());
     }
 
     #[test]

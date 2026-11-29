@@ -13,6 +13,7 @@ use lemusync_core::manifest::Version;
 use lemusync_core::{RelPath, StreamId};
 use serde::{Deserialize, Serialize};
 
+use crate::fsx::Scope;
 use crate::progress::Meter;
 use crate::repo::Repo;
 use crate::{
@@ -48,6 +49,9 @@ pub(crate) struct Ctx<'a> {
 #[derive(Serialize, Deserialize)]
 struct SwapData {
     target: PathBuf,
+    /// One game's file inside `target` (`per_game_file`); the whole folder when `None`.
+    #[serde(default)]
+    only: Option<String>,
     grant: PathBuf,
     backup: Option<PathBuf>,
     /// The stream's local history, for the pre-rollback backup.
@@ -128,16 +132,16 @@ fn sync_up(dir: &Path, stop: &Path) -> Result<(), EngineError> {
 /// Copies every file of `src` into `dest` (inside `history`), consistently (`Busy` if a file
 /// changes meanwhile) and durably: built in a temp sibling, every file and folder fsynced,
 /// then renamed into place. A failure leaves nothing that looks like a backup.
-fn backup_to(src: &Path, dest: &Path, history: &Path) -> Result<(), EngineError> {
+fn backup_to(src: Scope<'_>, dest: &Path, history: &Path) -> Result<(), EngineError> {
     std::fs::create_dir_all(history)?;
     let tmp = fsx::temp_sibling(dest)?;
     let result = (|| {
-        let listed = fsx::list_files(src)?;
+        let listed = src.list()?;
         std::fs::create_dir_all(&tmp)?;
         for (rel, _) in &listed {
-            fsx::write_atomic(&tmp.join(rel), &std::fs::read(src.join(rel))?)?;
+            fsx::write_atomic(&tmp.join(rel), &std::fs::read(src.dir.join(rel))?)?;
         }
-        if let Some(rel) = snapshot::first_change(&listed, &fsx::list_files(src)?) {
+        if let Some(rel) = snapshot::first_change(&listed, &src.list()?) {
             return Err(EngineError::Busy(rel));
         }
         fsx::sync_tree(&tmp)?;
@@ -156,16 +160,22 @@ fn backup_to(src: &Path, dest: &Path, history: &Path) -> Result<(), EngineError>
 async fn prepare(
     ctx: &Ctx<'_>,
     source: &Source<'_>,
-    target: &Path,
+    target: Scope<'_>,
     staging: &Path,
     history: &Path,
     reason: &str,
 ) -> Result<(Vec<String>, Option<PathBuf>), EngineError> {
     let files = stage(ctx, source, staging).await?;
+    // A shared folder: the version may only hold the game's own file, never a neighbour's.
+    if let Some(only) = target.only
+        && let Some(bad) = files.iter().find(|f| f.to_lowercase() != only)
+    {
+        return Err(EngineError::Data(format!("file_name_invalid:{bad}")));
+    }
     if ctx.probe.running(ctx.process_names) {
         return Err(EngineError::EmulatorRunning(ctx.process_names.join(", ")));
     }
-    let backup = if target.is_dir() && !fsx::list_files(target)?.is_empty() {
+    let backup = if target.dir.is_dir() && !target.list()?.is_empty() {
         let dir = history.join(format!("{}-{reason}", now_ms()));
         backup_to(target, &dir, history)?;
         Some(dir)
@@ -180,14 +190,14 @@ async fn prepare(
 /// in the backup), then make the folder durable.
 fn swap(
     ctx: &Ctx<'_>,
-    target: &Path,
+    target: Scope<'_>,
     grant: &Path,
     staging: &Path,
     files: &[String],
 ) -> Result<(), EngineError> {
-    std::fs::create_dir_all(target)?;
+    std::fs::create_dir_all(target.dir)?;
     for (i, rel) in files.iter().enumerate() {
-        let dest = target.join(rel);
+        let dest = target.dir.join(rel);
         fsx::ensure_no_symlinks(grant, &dest)?;
         fsx::write_atomic(&dest, &std::fs::read(staging.join(rel))?)?;
         if i == 0 {
@@ -195,15 +205,15 @@ fn swap(
         }
     }
     let keep: BTreeSet<&str> = files.iter().map(String::as_str).collect();
-    for (rel, _) in fsx::list_files(target)? {
+    for (rel, _) in target.list()? {
         if !keep.contains(rel.as_str()) {
-            let path = target.join(&rel);
+            let path = target.dir.join(&rel);
             fsx::ensure_no_symlinks(grant, &path)?;
             std::fs::remove_file(path)?;
         }
     }
-    fsx::sync_tree(target)?;
-    sync_up(target, grant)?;
+    fsx::sync_tree(target.dir)?;
+    sync_up(target.dir, grant)?;
     ctx.fp.hit("restore.before_done")
 }
 
@@ -215,13 +225,14 @@ fn swap(
 /// `Data("file_too_large:…" | "wrong_size:…" | "file_name_invalid:…")`, `Busy`, repo and I/O
 /// errors. A failure before the swap leaves the target untouched; a failure during it is rolled
 /// back at once, or by `recover` if the process dies.
-pub(crate) async fn restore(
+pub(crate) async fn restore<'a>(
     ctx: &Ctx<'_>,
     stream: &StreamId,
-    target: &Path,
+    target: impl Into<Scope<'a>>,
     source: Source<'_>,
     reason: &str,
 ) -> Result<Option<PathBuf>, EngineError> {
+    let target: Scope<'_> = target.into();
     if reason.is_empty()
         || !reason
             .bytes()
@@ -232,8 +243,8 @@ pub(crate) async fn restore(
         )));
     }
     // Confinement first: nothing is downloaded for a folder we may not write.
-    let grant = grants::require(ctx.grants, target)?;
-    fsx::ensure_no_symlinks(&grant, target)?;
+    let grant = grants::require(ctx.grants, target.dir)?;
+    fsx::ensure_no_symlinks(&grant, target.dir)?;
     let op = new_version_id()?.to_string().to_lowercase();
     let staging = ctx.data_dir.join("staging").join(&op);
     let history = history_dir(ctx.data_dir, stream);
@@ -246,7 +257,8 @@ pub(crate) async fn restore(
     };
     // Step 4: journal "swap started" (I5), durable before the first live write.
     let data = SwapData {
-        target: target.to_path_buf(),
+        target: target.dir.to_path_buf(),
+        only: target.only.map(str::to_owned),
         grant: grant.clone(),
         backup: backup.clone(),
         history,
@@ -307,11 +319,12 @@ fn roll_back(d: &SwapData) -> Result<(), EngineError> {
         Some(b) => fsx::list_files(b)?.into_iter().map(|(n, _)| n).collect(),
         None => Vec::new(),
     };
+    let scope = Scope {
+        dir: &d.target,
+        only: d.only.as_deref(),
+    };
     let current: Vec<String> = if d.target.is_dir() {
-        fsx::list_files(&d.target)?
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect()
+        scope.list()?.into_iter().map(|(n, _)| n).collect()
     } else {
         Vec::new()
     };
@@ -326,7 +339,7 @@ fn roll_back(d: &SwapData) -> Result<(), EngineError> {
     }
     if !current.is_empty() {
         let keep = d.history.join(format!("{}-pre-rollback", now_ms()));
-        backup_to(&d.target, &keep, &d.history)?;
+        backup_to(scope, &keep, &d.history)?;
     }
     for rel in current.iter().filter(|rel| !old.contains(rel)) {
         let path = d.target.join(rel);
@@ -512,6 +525,41 @@ mod tests {
                 || std::fs::read_dir(data.join("staging")).unwrap().count() == 0,
             "staging is cleaned up"
         );
+    }
+
+    #[tokio::test]
+    async fn a_file_restore_refuses_a_version_that_holds_other_files() {
+        let w = world().await;
+        let card = w.root.join("grant/card");
+        std::fs::create_dir_all(&card).unwrap();
+        std::fs::write(card.join("a.gci"), b"A").unwrap();
+        std::fs::write(card.join("option.sav"), b"NEIGHBOUR").unwrap();
+        let grants = vec![w.root.join("grant").canonicalize().unwrap()];
+        let (probe, fp, data) = (
+            FakeProbe::default(),
+            Failpoints::default(),
+            w.root.join("data"),
+        );
+        // The version holds `0/game_data.sav` and `option.sav`, not `a.gci`.
+        let scope = Scope {
+            dir: &card,
+            only: Some("a.gci"),
+        };
+        let r = restore(
+            &ctx(&w, &grants, &probe, &fp, &data),
+            &w.version.stream,
+            scope,
+            Source::Remote(&w.version),
+            "pre-restore",
+        )
+        .await;
+        assert!(matches!(r, Err(EngineError::Data(m)) if m.starts_with("file_name_invalid:")));
+        assert_eq!(
+            std::fs::read(card.join("option.sav")).unwrap(),
+            b"NEIGHBOUR"
+        );
+        assert_eq!(std::fs::read(card.join("a.gci")).unwrap(), b"A");
+        assert!(!card.join("0").exists());
     }
 
     #[tokio::test]

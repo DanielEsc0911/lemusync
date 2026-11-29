@@ -39,11 +39,11 @@ The engine derives the tier. Profiles don't declare it ([D9](../decisions.md#d9-
 | `platforms.android.package` | string | Package name for launching and detection |
 | `config_keys` | [{file, format, key, var, default?}] | Read a user-customised path from the emulator's config (`format`: xml, ini, json) into variable `var`; optional `default` is the value used when the key is missing |
 | `saves.root` | template | Save root under the base folder |
-| `saves.pattern` | template | Path per stream, with captures `{title_id}`, `{account}`, `{game}` |
+| `saves.pattern` | template | Path per stream, with captures `{title_id}`, `{account}`. `per_game_user_dir` needs both. `per_game_file` ends with `{game}.<ext>` (the file; its name without the extension is the game key, [D52](../decisions.md#d52-per_game_file-profiles-one-stream-per-file-matched-by-a-gameext-pattern-2026-11-29)), may use `*` for one folder of any name, and has no `[accounts]` |
 | `saves.shared` | [template] | Folders shared by all accounts |
 | `saves.include` / `saves.exclude` | [glob] | Files that belong to a stream |
 | `saves.max_file_mb` | int, default `64` | Per-file size limit for snapshots (disk-fill guard) |
-| `accounts` | {root, id_regex, name_file?, name_key?} | Account discovery (multi-user emulators) |
+| `accounts` | {root, id_regex, name_file?, name_key?} | Account discovery (multi-user emulators). Without it the install has one implicit account, `main` ([D51](../decisions.md#d51-an-emulator-without-accounts-has-one-implicit-account-main-for-its-whole-install-2026-11-29)) |
 | `accounts.create` | {id, max_accounts, name_max_utf16, header, file, vars?, keys[]} | How to write a new account as data, from a closed set of template functions ([players-and-accounts](players-and-accounts.md#creating-a-cemu-account-sp8)). Implemented (`crates/core/src/account_template.rs`) |
 | `game_key` | {from, normalize[]} | Which capture identifies the game, and how to normalise it |
 | `compat` | [string] | Compat groups whose files are interchangeable |
@@ -145,7 +145,7 @@ Per device: base path, extra roots, include/exclude tweaks, disable a profile. *
 |---|---|---|---|
 | Cemu | `per_game_user_dir` → Full | Full: `user/<account>/` per title, plus `user/common` | Windows, macOS (Android port: verify) |
 | RetroArch | `per_game_file` → Standard (honours "sort saves by core") | Standard: `saves/<core>/<rom>.srm` | All, including Android and iOS |
-| Dolphin | Wii: `per_game_dir` → Standard. GC: `container` (`.raw`) → Basic, or GCI folders → Standard | GC: GCI folder is the default → Standard | Windows, macOS, Android |
+| Dolphin | **Bundled: GC GCI folders, `per_game_file` → Standard** (`profiles/dolphin.toml`, no accounts, no `[launch]`: its game list is INI, which `[games]` can't read yet). Not covered: Wii NAND (`per_game_dir`), `.raw` cards (`container` → Basic), a custom `GCIFolderAPath` | GC: GCI folder is the default → Standard | Windows, macOS, Android |
 | DuckStation | Shared card → Basic. Per-game cards → Standard (recommended setting) | Per-game card (by title) is the default → Standard | Windows, macOS, Android |
 | PCSX2 | `.ps2` file → Basic. Folder memory cards → Standard (recommended setting) | `Mcd001.ps2` file → Basic | Windows, macOS |
 
@@ -191,6 +191,7 @@ Evidence commands: `flatpak list --app --columns=application,version`; `find ~/.
 ## Verify
 - **V-PROF-1** Windows and macOS paths, config keys and process names for the initial set; Linux portable/AppImage process names and RetroArch's Linux portable mode; PCSX2 folder-card save-folder naming on a real card (spike SP7). Linux Flatpak and native rules: [Linux paths (SP7)](#linux-paths-sp7). The Windows, macOS and CachyOS passes are deferred by the maintainer (2026-10-08).
 - **V-PROF-2** Android save locations and accessibility for each emulator (SP3).
+- **V-PROF-4** Dolphin (GC GCI folder, Linux Flatpak, SP7 evidence plus fixtures and engine tests): a live sync of a real `.gci` through `lemusync` on the maintainer's machine; a restore onto a device with no region folder yet (`save_location_unknown` until Dolphin has created `GC/<region>/Card A`); `launch` is left out until `[games]` can read Dolphin's INI game paths.
 - **V-PROF-3** Which iOS emulators expose saves in the Files app (SP5).
 - **V-GAME-1** Cemu `GamePaths` and `meta.xml` on Windows, macOS and native Linux (`cemu-bin`), and the game folders' usual depth there (SP10). Source says the same code path runs everywhere; only Flatpak was seen.
 - **V-GAME-2** When Cemu 2.6 writes `title_list_cache.xml` (source: on a finished scan that changed the list, `TitleList.cpp` L320–323, in the user data folder) and why the maintainer's Flatpak has none. Until proven, `[games]` has no `cache` part, so `.wua`/`.wux` names aren't known (SP10).
@@ -198,7 +199,7 @@ Evidence commands: `flatpak list --app --columns=application,version`; `find ~/.
 
 ## Open questions
 Schema gaps found by SP7 (config outside the base is solved by `platforms.<os>.config_roots`; the drafts in `profiles/` work around them with comments; resolve in Phase 1 before adopting):
-- **Extra captures.** RetroArch's core folder and Dolphin's region folder have no capture (`{core}`, `{region}`); the drafts match them with a glob.
-- **Two layouts in one emulator.** Dolphin has Wii NAND (`per_game_dir`) and GameCube cards (`per_game_file` or `container`). One profile declares one `layout`.
+- **Extra captures.** RetroArch's core folder has no capture (`{core}`) and the RetroArch draft matches it with a glob. Dolphin's region folder is the `*` component of its pattern (no `{region}`).
+- **Two layouts in one emulator.** Dolphin has Wii NAND (`per_game_dir`) and GameCube cards (`per_game_file` or `container`). One profile declares one `layout`; the bundled Dolphin profile covers the GameCube card folder only.
 - **Config value forms.** RetroArch paths may start with `~` or be `default`; DuckStation and PCSX2 folders are relative to the data root.
 [cemu-launch]: https://github.com/cemu-project/Cemu/blob/main/src/config/LaunchSettings.cpp

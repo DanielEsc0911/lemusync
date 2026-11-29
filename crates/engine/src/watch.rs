@@ -265,7 +265,7 @@ impl Engine {
                         .unwrap_or_default(),
                     emulator: profile.id.clone(),
                     game,
-                    folder,
+                    folder: folder.dir,
                 });
             }
         }
