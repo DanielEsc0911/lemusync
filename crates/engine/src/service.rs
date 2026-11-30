@@ -242,7 +242,10 @@ impl Service {
     #[must_use]
     pub fn new(engine: Engine, cfg: ServiceConfig) -> (Service, ServiceHandle) {
         let (tx, rx) = mpsc::channel(64);
-        let model = StatusModel::new();
+        let mut model = StatusModel::new();
+        if engine.config.repo.is_none() {
+            model.update(|f| f.error = Some(ErrorKind::NotSetUp));
+        }
         let handle = ServiceHandle {
             tx,
             events: model.sender(),
@@ -379,7 +382,7 @@ impl Service {
                 Box::pin(do_work(w, &mut engine, &mut core, &mut inputs)).await;
                 if std::mem::take(&mut core.refresh) {
                     if let Some(Ok(report)) = drive(engine.status(), &mut core, &mut inputs).await {
-                        core.report = Some(report);
+                        core.cache_report(report);
                     }
                     if refresh_targets(&mut engine, &mut core, &mut inputs, watcher.as_mut()).await
                     {
@@ -562,6 +565,17 @@ impl Core {
         if self.cancel_at.is_none() {
             self.cancel_at = Some(now.saturating_add(ms(self.cfg.finish)));
         }
+    }
+
+    fn cache_report(&mut self, report: StatusReport) {
+        self.model.update(|facts| {
+            if report.repo.is_none() {
+                facts.error = Some(ErrorKind::NotSetUp);
+            } else if facts.error == Some(ErrorKind::NotSetUp) {
+                facts.error = None;
+            }
+        });
+        self.report = Some(report);
     }
 
     /// A status report with the daemon's live state (architecture §Process model).
@@ -787,7 +801,7 @@ async fn after_sync(engine: &mut Engine, core: &mut Core, inputs: &mut Inputs, r
     }
     core.set_counts();
     if let Some(Ok(report)) = drive(engine.status(), core, inputs).await {
-        core.report = Some(report);
+        core.cache_report(report);
     }
 }
 
@@ -1110,7 +1124,7 @@ async fn request(
     let out = match r {
         Request::Status => drive(engine.status(), core, inputs).await.map(|r| {
             r.map(|report| {
-                core.report = Some(report.clone());
+                core.cache_report(report.clone());
                 Response::Status(core.with_daemon(report))
             })
         }),

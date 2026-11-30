@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
+import 'package:lemusync/app/folder_picker.dart';
 import 'package:lemusync/app/folders.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/theme.dart';
@@ -98,9 +99,11 @@ Widget harness(
   double height = 800,
   bool disableAnimations = false,
   FoldersController? folders,
+  FolderPicker? picker,
 }) => AppScope(
   controller: controller,
   folders: folders,
+  picker: picker,
   child: MaterialApp(
     theme: lsTheme(colors),
     locale: Locale(locale),

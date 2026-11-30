@@ -13,6 +13,7 @@ import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import '../setup/setup_flow.dart';
 import 'apply_banner.dart';
 import 'recent_games.dart';
 import 'status_mapper.dart';
@@ -88,10 +89,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  List<Widget> _notSetUp(AppLocalizations l) => [
-    EmptyState(title: l.homeNotSetUpTitle, body: l.homeNotSetUpBody),
-    const _Commands(['lemusync init', 'lemusync join']),
-  ];
+  List<Widget> _notSetUp(AppLocalizations l) {
+    // Mobile has no terminal: the CLI lines show only where there is one.
+    final cli = AppScope.pickerOf(context)?.needsApply != true;
+    return [
+      EmptyState(title: l.homeNotSetUpTitle, body: l.homeNotSetUpBody),
+      _SetupButton(label: l.homeSetUpButton),
+      if (cli) ...[
+        _Lead(l.setupCliLead),
+        const _Commands(['lemusync init', 'lemusync join']),
+      ],
+    ];
+  }
 
   List<Widget> _live(
     AppState state,
@@ -114,6 +123,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     return [
+      if (state.players.isEmpty && state.loaded) ...[
+        _Lead(l.homeFinishSetUpBody),
+        _SetupButton(label: l.homeFinishSetUpButton),
+        const SizedBox(height: LsSpace.md),
+      ],
       RepaintBoundary(
         child: ListenableBuilder(
           listenable: folders ?? _noChange,
@@ -162,6 +176,24 @@ class _HomeScreenState extends State<HomeScreen> {
       const ApplyBanner(),
     ];
   }
+}
+
+class _SetupButton extends StatelessWidget {
+  const _SetupButton({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: LsSpace.sm),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton(
+        onPressed: () => SetupFlow.open(context),
+        child: Text(label),
+      ),
+    ),
+  );
 }
 
 class _Caption extends StatelessWidget {

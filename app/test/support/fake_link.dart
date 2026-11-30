@@ -20,6 +20,7 @@ class FakeDaemonLink implements DaemonLink {
     players: [],
   );
   dto.GamesDto? nextGames;
+  Future<SyncNow>? pendingSyncNow;
   SyncNow nextSyncNow = const SyncNow.done();
 
   int snapshotCalls = 0;
@@ -55,7 +56,7 @@ class FakeDaemonLink implements DaemonLink {
   Future<SyncNow> syncNow() async {
     syncNowCalls++;
     if (throwOnCall case final e?) throw e;
-    return nextSyncNow;
+    return pendingSyncNow ?? nextSyncNow;
   }
 
   // Game flows (3c): each call is logged in [calls] and answers the matching

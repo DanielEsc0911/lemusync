@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Pc, SAVE, map};
-use lemusync_api::{Event, Request, Response, StatusState, StreamAction};
+use lemusync_api::{ErrorKind, Event, Request, Response, Secret, StatusState, StreamAction};
 use lemusync_core::schedule::ScheduleConfig;
 use lemusync_engine::{Engine, Locations, MapChoice, Service, ServiceConfig, ServiceHandle};
 use lemusync_store::Faults;
@@ -746,6 +746,37 @@ fn manual() -> ServiceConfig {
         quiet: Duration::from_millis(200),
         ..cfg()
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn manual_host_reports_setup_state_before_any_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = Pc::new(&root.path().join("a"), true, b"first");
+    a.engine
+        .backend_add_fs(&root.path().join("remote"))
+        .unwrap();
+    let svc = start(a.engine, manual());
+    let Response::Status(before) = svc.handle.call(Request::Status).await else {
+        panic!("expected status");
+    };
+    assert_eq!(
+        before.daemon.unwrap().status.error,
+        Some(ErrorKind::NotSetUp)
+    );
+
+    let passphrase = Secret::new(zeroize::Zeroizing::new("pass phrase".into()));
+    assert!(matches!(
+        svc.handle.call(Request::Init { passphrase }).await,
+        Response::Init { .. }
+    ));
+    let Response::Status(after) = svc.handle.call(Request::Status).await else {
+        panic!("expected status after init");
+    };
+    assert!(after.repo.is_some());
+    let status = after.daemon.unwrap().status;
+    assert_eq!(status.error, None);
+    assert_eq!(status.last_sync_ms, None);
+    svc.stop().await;
 }
 
 /// Positive control (the loop is past startup), then a 3 s spread in which nothing may sync.

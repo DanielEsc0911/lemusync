@@ -192,7 +192,10 @@ void main() {
       link,
       st: status(dto.StateDto.error, error: dto.ErrorKindDto.notSetUp),
     );
-    expect(find.text('Set up LemuSync'), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'Set up LemuSync'),
+      findsOneWidget,
+    );
     expect(find.text('lemusync init'), findsOneWidget);
     expect(find.text('lemusync join'), findsOneWidget);
     expect(find.text('Sync now'), findsNothing);

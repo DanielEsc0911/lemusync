@@ -162,8 +162,8 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Flow (as decided in Task 1):** Welcome (language) → Create → Storage (S3/R2 or Local folder → details → probe) → Passphrase (twice) → Recovery key (shown once, "I saved it" checkbox before Next; copy button; never stored by the app) → You (player name) → This device (read-only name) → Find emulators (scan → confirm suggested grants) → found games (read-only list) → Initial sync (`confirm_first_sync`, then live progress) → Home.
 
-- [ ] **Step 1: failing tests:** every step and its Back; a failed probe stays on Storage with the code text; secrets are cleared after the call and absent from the controller state; the recovery key screen cannot be skipped; an interrupted setup (app closed after `init`) resumes at the right step from the daemon's state (`status` says set up but no player, etc.; V-FLOW-2). Goldens: Storage and Recovery key at 390, light, en and es (4 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(app): set up LemuSync from the app`.
+- [x] **Step 1: failing tests:** every step and its Back; a failed probe stays on Storage with the code text; secrets are cleared after the call and absent from the controller state; the recovery key screen cannot be skipped; an interrupted setup (app closed after `init`) resumes at the right step from the daemon's state (`status` says set up but no player, etc.; V-FLOW-2). Goldens: Storage and Recovery key at 390, light, en and es (4 PNGs).
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(app): set up LemuSync from the app`.
 
 ### Task 12: Join existing
 
@@ -171,8 +171,8 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Flow:** Welcome → Join → Storage → Passphrase or recovery key → This device → Find emulators → Map accounts (scan's accounts, proposed by name, confirm; keep/replace when both sides have files, `accounts_map` `NeedsChoice`; [D65](../../decisions.md#d65-join-finds-emulators-before-it-maps-accounts-on-every-platform-2026-11-29)) → Initial sync (pull) → Home.
 
-- [ ] **Step 1: failing tests:** both secret kinds; map proposal by name; `NeedsChoice` asks keep or replace with a confirmation on Replace; pull progress. Goldens: Map accounts at 390 and 900, light, en (2 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(app): join an existing repo from the app`.
+- [x] **Step 1: failing tests:** both secret kinds; map proposal by name; `NeedsChoice` asks keep or replace with a confirmation on Replace; pull progress. Goldens: Map accounts at 390 and 900, light, en (2 PNGs).
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(app): join an existing repo from the app`.
 
 ### Task 13: golden, accessibility and performance pass, then maintainer review (gate)
 
@@ -184,7 +184,8 @@ As 3b Task 11 for every 3c screen: 200 % text and 320 px in all four themes, sem
 ## Verify
 
 - `V-FLOW-1` (Tasks 2, 13): how long `restore` and `resolve` take on the maintainer's real saves through the daemon's one-at-a-time queue; 120 s is a starting timeout.
-- `V-FLOW-2` (Task 11): the daemon's `status` tells every partial setup state apart (repo created but no player, no grants, first sync not confirmed), so the wizard can resume. If not, the wizard restarts at the first missing step that `status` can see, and the gap is reported.
+- `V-FLOW-2` (Task 11, **answered by what the app can see, 2026-11-30**: `status` and the snapshot tell "no repo" (`notSetUp`) from "repo", and the snapshot lists the players; they do not tell grants or a confirmed first sync apart, so a repo without a player resumes at You and a repo with one is treated as finished. A recovery key lost by closing the app after `init` cannot be shown again; confirm on a real daemon): the daemon's `status` tells every partial setup state apart (repo created but no player, no grants, first sync not confirmed), so the wizard can resume. If not, the wizard restarts at the first missing step that `status` can see, and the gap is reported.
+- `V-FLOW-5` (4a Task 13): Welcome follows the operating-system language. The planned language selector remains open.
 - `V-FLOW-3` (Task 3): a play session survives the app closing (the daemon finishes the upload and releases the lease) when started from the app, as it does from the CLI.
 - `V-FLOW-4` (Task 9, decision 3): `file_selector`'s Linux folder dialog works under KDE Wayland on the maintainer's PC and inside a future Flatpak (SP11).
 

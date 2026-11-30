@@ -234,15 +234,21 @@ As [3c Task 10](phase-3c-flows.md#task-10-setup-components); tick 3c too. **Comm
 
 As [3c Task 11](phase-3c-flows.md#task-11-first-run-create), plus: the Storage step lists S3-compatible only when `!supportsLocalFolder`; Find emulators shows, for each profile with no install, "Choose <emulator>'s folder" (`setupChooseEmulatorFolder`) through `FolderPicker` (Android) or "Add a folder" (desktop), then scans again; Home's not-set-up state hides the CLI lines on Android (D64); host error codes show their strings. Tick 3c too. **Commit** `feat(app): set up LemuSync from the app`.
 
+- [x] Done as 3c Task 11 (2026-11-30).
+
 ### Task 14: Join (3c Task 12) with the Android deltas
 
 As [3c Task 12](phase-3c-flows.md#task-12-join-existing) in D65's order (Find emulators before Map accounts), plus the Storage and Find emulators deltas from Task 13; Map accounts proposes Dolphin's implicit account for the player with the same name or the only player. On Android the Initial sync ends with the Apply step (same confirmation as Task 11) so the pulled saves reach Dolphin's folder. Tick 3c too. **Commit** `feat(app): join an existing repo from the app`.
 
+- [x] Join and account mapping implemented as 3c Task 12 (2026-11-30). Both setup flows request the first sync after confirmation.
+
 ### Task 15: Android build, emulator smoke and the maintainer's phone (gate)
 
-- [ ] **Step 1:** `cd app && flutter build apk --release --split-per-abi`; install the x86_64 APK on the `Pixel_8` AVD; the app starts, `adb logcat` shows the host started and the socket bound (V-AND-6), Home shows the not-set-up state with Set up. Record the results in android.md (W3).
-- [ ] **Step 2:** if a Dolphin for Android APK from the official site (dolphin-emu.org, checksum checked) can be installed on the AVD: start it once, then in LemuSync choose Dolphin's folder and record V-AND-7, V-AND-8 and V-AND-10. Else record "pending, maintainer". Storage probes only against a throwaway test bucket, never the maintainer's.
+- [x] **Step 1:** `cd app && flutter build apk --release --split-per-abi`; install the x86_64 APK on the `Pixel_8` AVD; the app starts, `adb logcat` shows the host started and the socket bound (V-AND-6), Home shows the not-set-up state with Set up. Record the results in android.md (W3).
+- [ ] **Step 2 (pending, maintainer):** if a Dolphin for Android APK from the official site (dolphin-emu.org, checksum checked) can be installed on the AVD: start it once, then in LemuSync choose Dolphin's folder and record V-AND-7, V-AND-8 and V-AND-10. Else record "pending, maintainer". Storage probes only against a throwaway test bucket, never the maintainer's.
 - [ ] **Step 3: maintainer (stop here).** On the phone: install the arm64 APK, Join with the R2 storage and the passphrase, choose Dolphin's folder, map Dolphin's account to Daniel, initial sync, close Dolphin, Apply, open Dolphin: Twilight Princess's save is in the memory card. Save in game on the phone, open LemuSync, Sync now; on the PC `lemusync history` shows the phone's version. Tick when approved.
+
+**Smoke result (2026-11-30).** Release APKs built for all three ABIs. The Android 14 Pixel 8 AVD booted using host graphics with snapshots disabled. The x86_64 APK installed and launched. Home offered Set up, Join opened the storage step, and the application socket listened with SELinux enforcing. Startup originally treated an empty device as a repo with no players. The engine service now reports `NotSetUp` before any sync and clears it once status confirms a repo. The rebuilt APK passed the same smoke test. The official Dolphin download and release pages did not provide an Android APK checksum, so the Dolphin provider checks remain on the maintainer's phone.
 
 ## Verify
 

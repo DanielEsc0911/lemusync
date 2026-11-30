@@ -65,7 +65,7 @@ Now: GitHub Releases APKs (one per ABI) signed with the maintainer's own release
 - **V-AND-3** Launch intents with a game path for each emulator (SP3).
 - **V-AND-4** Live Update promotion rules and OEM rendering (SP4).
 - **V-AND-5** F-Droid build of a Flutter + Rust app (Phase 4).
-- **V-AND-6** An app can bind a Unix socket in its files dir under SELinux (Phase 4a Task 15).
+- **V-AND-6 (verified 2026-11-30)** The x86_64 release APK bound `<filesDir>/run/daemon.sock` on the Android 14 Pixel 8 AVD with SELinux enforcing. Home read the host status and opened Join (Phase 4a Task 15, W3).
 - **V-AND-7** Dolphin for Android exposes its user folder through a documents provider that `ACTION_OPEN_DOCUMENT_TREE` can grant, with create, delete and rename (Phase 4a Task 15).
 - **V-AND-8** Dolphin for Android's default GameCube slot A is a GCI folder at `GC/<region>/Card A` in that user folder (Phase 4a Task 15).
 - **V-AND-9** Reconcile time for Dolphin's `GC` subtree over SAF (budget 1 s unchanged) (Phase 4a Task 15).
