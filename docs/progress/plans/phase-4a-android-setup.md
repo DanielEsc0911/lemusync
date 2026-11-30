@@ -206,9 +206,9 @@ No `cfg(target_os = "android")` on this logic, so it runs in Linux tests. `host_
 
 **Files:** `KeystoreSecrets.kt` (`ForeignSecrets`: AES-256-GCM key in `AndroidKeyStore`, alias `lemusync-secrets`, non-exportable; each value encrypted with a fresh IV into `noBackupFilesDir/secrets/<sha256 hex of name>`, temp file + rename; a decrypt or keystore failure **throws** `ForeignError`, never returns null), `SafTree.kt` (`ForeignTree` over `DocumentsContract` for one persisted tree URI: `list` walks only the requested subtree; `write_new` creates with `createDocument` and, if the returned document's display name differs from the requested one, deletes it and throws `AlreadyExists`; `replace` deletes the target, then `renameDocument`; every name component with `/`, `..` or NUL is refused), `TreePicker.kt` (`MethodChannel("lemusync/folders")`: `pickTree(emulator)` launches `ACTION_OPEN_DOCUMENT_TREE`, takes the persistable read+write grant, stores `{emulator → uri}` in `SharedPreferences` (the only copy; Rust never reads it), calls `host_add_tree`, returns `true`/`false`; `hasTree(emulator)`), `MainActivity.kt` (after `Bridge.initTls`: `host_start(filesDir, KeystoreSecrets, trees from SharedPreferences)`; a failure is logged and leaves the app on the connection gate's "not running" state). `AndroidManifest.xml`: no new permissions; `android:allowBackup="false"`. android.md as built.
 
-- [ ] **Step 1: failing tests:** JVM unit tests (`app/android/app/src/test`): name-component validation, the secret file name mapping, the stored-URI map round trip. SAF and the Keystore are exercised in Task 15.
-- [ ] **Step 2–4:** FAIL, implement, `cd app/android && ./gradlew testDebugUnitTest`, `cd app && flutter build apk --debug`, `just check`.
-- [ ] **Step 5:** docs; tick. **Commit** `feat(android): keystore secrets, SAF folder and the engine host`.
+- [x] **Step 1: failing tests:** JVM unit tests (`app/android/app/src/test`): name-component validation, the secret file name mapping, the stored-URI map round trip. SAF and the Keystore are exercised in Task 15.
+- [x] **Step 2–4:** FAIL, implement, `cd app/android && ./gradlew testDebugUnitTest`, `cd app && flutter build apk --debug`, `just check`.
+- [x] **Step 5:** docs; tick. **Commit** `feat(android): keystore secrets, SAF folder and the engine host`.
 
 ### Task 10: bridge setup calls (3c Task 9)
 
