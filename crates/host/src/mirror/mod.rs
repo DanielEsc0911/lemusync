@@ -299,11 +299,21 @@ impl Mirror {
     /// recorded. A failing path goes to `Report::failed` and keeps its old baseline record.
     pub fn pull(&self) -> io::Result<Report> {
         let recovered = self.recover()?;
+        // A kept journal's target may look deleted (the replace removed it): leave it alone.
+        let held = Journal::load(&self.state_dir)
+            .ok()
+            .flatten()
+            .map(|j| j.target);
         let (folder, empty_scopes) = self.scan_folder()?;
         // No baseline (first run, or lost): every differing mirror file is backed up first.
         let mut base = Baseline::load(&self.baseline_path())?.unwrap_or_else(Baseline::empty);
         let mut report = Report::default();
         report.failed.extend(recovered.failed);
+        if let Some(t) = &held {
+            report
+                .failed
+                .push((t.clone(), "recover_pending".to_owned()));
+        }
         let mut backups = self.backups();
 
         let (mirror_set, skipped) = self.mirror_files();
@@ -311,7 +321,9 @@ impl Mirror {
         let mut paths: BTreeSet<String> = base.files.keys().cloned().collect();
         paths.extend(folder.keys().cloned());
         paths.extend(mirror_set);
-        paths.retain(|p| is_safe(p) && in_scope(p, &self.scope) && !is_temp(p));
+        paths.retain(|p| {
+            is_safe(p) && in_scope(p, &self.scope) && !is_temp(p) && held.as_deref() != Some(p)
+        });
 
         let mut gone = Vec::new(); // in the baseline, not in the folder
         for path in paths {
@@ -521,6 +533,11 @@ impl Mirror {
         let mut backups = self.backups();
         report.pending = self.pending()?;
         for path in report.pending.clone() {
+            // A live journal is the one in-flight write: nothing may start over it.
+            if journal::path(&self.state_dir).exists() {
+                tracing::warn!("mirror: a write is unfinished, the rest of the run is left alone");
+                break;
+            }
             match self.apply_one(&path, &mut base, &mut backups) {
                 Ok(true) => report.applied.push(path),
                 Ok(false) => {}
@@ -578,8 +595,9 @@ impl Mirror {
             drop_journal();
             return Err(e.into());
         }
-        // From here a failed `replace` leaves the tmp and the journal for recover(); every
-        // earlier exit deletes both.
+        // From here a failed `replace`, or a failed baseline save after it, leaves the tmp and
+        // the journal for recover(), and `apply` stops the run. Every earlier exit deletes both
+        // (best effort: a failed delete leaves a stray that the next recover sweeps).
         let current = match self.read_target(path) {
             Ok(c) if matches_baseline(&c, base) => c,
             Ok(_) => {
@@ -686,7 +704,13 @@ impl Mirror {
         if target_sha.as_deref() == Some(j.sha256.as_str()) {
             record = true; // the replace already happened
         } else if complete && (target.is_none() || target_sha == recorded) {
-            // The folder still has what we last saw, or the target is gone: finish.
+            // The folder still has what we last saw, or the target is gone: finish, unless the
+            // emulator wrote the target since we read it (then it wins and our temp goes).
+            let again = self.read_target(&j.target)?;
+            if again.is_some() && again != target {
+                self.tree.delete(&j.tmp)?;
+                return Ok(false);
+            }
             let mut backups = self.backups();
             if let Some(t) = &target {
                 backups
@@ -725,7 +749,7 @@ impl Mirror {
                 }
             };
             for e in entries {
-                if is_temp(&e.path)
+                if is_our_temp(&e.path)
                     && is_safe(&e.path)
                     && Some(e.path.as_str()) != keep
                     && let Err(err) = self.tree.delete(&e.path)
@@ -736,6 +760,20 @@ impl Mirror {
             }
         }
     }
+}
+
+/// Exactly the names `temp_for` makes: `.lemusync-<8 hex>-<hex>.tmp`.
+fn is_our_temp(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let Some(mid) = name
+        .strip_prefix(".lemusync-")
+        .and_then(|n| n.strip_suffix(".tmp"))
+    else {
+        return false;
+    };
+    let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    mid.split_once('-')
+        .is_some_and(|(a, b)| a.len() == 8 && hex(a) && hex(b))
 }
 
 fn walk_mirror(
@@ -1027,6 +1065,9 @@ mod tests {
         fail_write_new: bool,
         write_new_exists: bool,
         fail_list_after_write: bool,
+        /// After a replace, make this dir read-only so the baseline save (and the journal drop)
+        /// fail, like a crash at step 4.
+        fail_baseline_save: Option<PathBuf>,
         on_read: Box<dyn Fn(&str) + Send + Sync>,
     }
 
@@ -1038,6 +1079,7 @@ mod tests {
                 fail_write_new: false,
                 write_new_exists: false,
                 fail_list_after_write: false,
+                fail_baseline_save: None,
                 on_read: Box::new(|_| {}),
             }
         }
@@ -1067,7 +1109,12 @@ mod tests {
             if self.fail_replace {
                 return Err(io::Error::other("replace"));
             }
-            self.inner.replace(tmp, target)
+            self.inner.replace(tmp, target)?;
+            if let Some(dir) = &self.fail_baseline_save {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555))?;
+            }
+            Ok(())
         }
         fn delete(&self, rel: &str) -> io::Result<()> {
             self.inner.delete(rel)
@@ -1754,5 +1801,134 @@ mod tests {
         assert_eq!(r.tree.get(F).unwrap(), b"one");
         no_journal(&r);
         assert_eq!(m.pending().unwrap(), vec![F]);
+    }
+
+    const F2: &str = "User/GC/b.raw";
+
+    #[test]
+    fn a_stuck_write_stops_the_run_and_a_healthy_apply_finishes_both() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        r.tree.put(F2, b"bone", 1);
+        let mut h = Hooked::new(r.tree.clone());
+        h.fail_replace = true;
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        r.write_mirror(F2, b"bengine");
+        let rep = m.apply().unwrap();
+        assert_eq!(
+            kinds(&rep),
+            vec![(F2, "io")],
+            "the run stopped at the first"
+        );
+        assert!(r.dir.path().join("data").join(journal::NAME).exists());
+        let temps: Vec<_> = r.tree.paths().into_iter().filter(|p| is_temp(p)).collect();
+        assert_eq!(temps.len(), 1, "{temps:?}");
+        assert_eq!(
+            r.tree.get(F).unwrap(),
+            b"one",
+            "the second file is untouched"
+        );
+        let rep = r.mirror().apply().unwrap();
+        assert_eq!(rep.applied.len(), 2, "{rep:?}");
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        assert_eq!(r.tree.get(F2).unwrap(), b"bengine");
+        no_temps(&r);
+        no_journal(&r);
+    }
+
+    #[test]
+    fn a_failed_pull_recover_does_not_delete_the_journals_target() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let mut h = Hooked::new(r.tree.clone());
+        h.fail_replace = true;
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        journal_for(&r, b"engine");
+        r.tree.remove(F);
+        r.tree.put(TMP, b"engine", 1);
+        let rep = m.pull().unwrap();
+        assert!(kinds(&rep).contains(&(F, "recover_pending")), "{rep:?}");
+        assert_eq!(r.read(F).unwrap(), b"one", "the mirror file is untouched");
+        assert!(run_dirs(&r).is_empty(), "no .deleted backup");
+        assert!(r.dir.path().join("data").join(journal::NAME).exists());
+        assert_eq!(r.tree.get(TMP).unwrap(), b"engine");
+    }
+
+    #[test]
+    fn recovery_yields_to_a_target_the_emulator_wrote_meanwhile() {
+        use std::sync::atomic::AtomicUsize;
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let mut h = Hooked::new(r.tree.clone());
+        let tree = r.tree.clone();
+        // Disarmed (high) until just before recover, so the pull's reads do not count.
+        let reads = Arc::new(AtomicUsize::new(1000));
+        let counter = reads.clone();
+        h.on_read = Box::new(move |p| {
+            if p == F && counter.fetch_add(1, Ordering::SeqCst) == 1 {
+                tree.put(F, b"emu", 2);
+            }
+        });
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        journal_for(&r, b"engine");
+        r.tree.put(TMP, b"engine", 1);
+        reads.store(0, Ordering::SeqCst);
+        let rep = m.recover().unwrap();
+        assert!(rep.applied.is_empty() && rep.failed.is_empty(), "{rep:?}");
+        assert_eq!(r.tree.get(F).unwrap(), b"emu");
+        assert_eq!(m.pending().unwrap(), vec![F], "the record was not moved");
+        no_temps(&r);
+        no_journal(&r);
+    }
+
+    #[test]
+    fn only_our_temp_names_are_swept() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        r.tree.put("User/GC/.lemusync-mine.tmp", b"x", 1);
+        r.tree.put("User/GC/.lemusync-aaaaaaaa-1.tmp", b"x", 1);
+        m.recover().unwrap();
+        assert_eq!(r.tree.paths(), vec!["User/GC/.lemusync-mine.tmp", F]);
+    }
+
+    #[test]
+    fn a_hostile_journal_shape_is_refused() {
+        let ok = |p: &str| p.starts_with("User/GC/");
+        let h = sha256_hex(b"a");
+        let bad = |t: &str, g: &str, s: &str| Journal::new(t, g, s).check(ok).is_err();
+        assert!(!bad(TMP, F, &h));
+        assert!(bad(TMP, TMP, &h));
+        assert!(bad(TMP, "User/GC/.lemusync-bbbbbbbb-2.tmp", &h));
+        assert!(bad(TMP, F, &"zz".repeat(32)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_crash_after_the_replace_inside_apply_is_closed_by_the_next_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let data = r.dir.path().join("data");
+        let mut h = Hooked::new(r.tree.clone());
+        h.fail_baseline_save = Some(data.clone());
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        assert!(m.apply().is_err());
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        assert!(data.join(journal::NAME).exists());
+        let m2 = r.mirror();
+        let rep = m2.apply().unwrap();
+        assert!(rep.failed.is_empty(), "{rep:?}");
+        no_journal(&r);
+        assert!(m2.pending().unwrap().is_empty());
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        no_temps(&r);
     }
 }

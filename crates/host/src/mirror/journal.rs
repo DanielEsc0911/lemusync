@@ -66,8 +66,11 @@ impl Journal {
         if safe_in_scope(&self.tmp)
             && safe_in_scope(&self.target)
             && is_temp(&self.tmp)
+            && !is_temp(&self.target)
+            && self.tmp != self.target
             && dir(&self.tmp) == dir(&self.target)
             && self.sha256.len() == 64
+            && self.sha256.bytes().all(|b| b.is_ascii_hexdigit())
         {
             Ok(())
         } else {
