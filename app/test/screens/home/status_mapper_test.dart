@@ -146,4 +146,23 @@ void main() {
       expect(relative(en, now, ago(const Duration(minutes: -5))), 'just now');
     });
   });
+
+  test('pending for the emulator only changes the synced detail', () {
+    final h = heroFor(
+      st(status(dto.StateDto.synced)),
+      en,
+      pendingForEmulator: 1,
+    );
+    expect(h.status, LsStatus.synced);
+    expect(h.detail, '1 save is synced to storage but waiting for Dolphin.');
+    expect(
+      heroFor(
+        st(status(dto.StateDto.synced)),
+        es,
+        pendingForEmulator: 2,
+      ).detail,
+      contains('esperan a Dolphin'),
+    );
+    expect(heroFor(st(status(dto.StateDto.synced)), en).detail, isNull);
+  });
 }

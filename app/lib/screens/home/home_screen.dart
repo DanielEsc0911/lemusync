@@ -13,6 +13,7 @@ import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import 'apply_banner.dart';
 import 'recent_games.dart';
 import 'status_mapper.dart';
 
@@ -99,24 +100,34 @@ class _HomeScreenState extends State<HomeScreen> {
     DateTime now,
   ) {
     final status = state.status!;
-    final hero = heroFor(state, l);
-    final lsStatus = hero.status;
+    final folders = AppScope.foldersOf(context);
+    final lsStatus = heroFor(state, l).status;
     final canSync = state.online && lsStatus != LsStatus.error;
     final lastSync = status.lastSyncMs;
     final session = state.session;
     // Attention shows each fact as its own banner below, so the hero does not
     // repeat them.
-    final detail = lsStatus == LsStatus.attention ? null : hero.detail;
+    HeroModel heroNow() => heroFor(
+      state,
+      l,
+      pendingForEmulator: folders?.enabled == true ? folders!.pending : 0,
+    );
 
     return [
       RepaintBoundary(
-        child: StatusHero(
-          status: lsStatus,
-          detail: detail,
-          uploads: hero.uploads,
-          downloads: hero.downloads,
-          onSync: canSync ? _syncNow : null,
-          syncPending: _syncPending,
+        child: ListenableBuilder(
+          listenable: folders ?? _noChange,
+          builder: (context, _) {
+            final hero = heroNow();
+            return StatusHero(
+              status: lsStatus,
+              detail: lsStatus == LsStatus.attention ? null : hero.detail,
+              uploads: hero.uploads,
+              downloads: hero.downloads,
+              onSync: canSync ? _syncNow : null,
+              syncPending: _syncPending,
+            );
+          },
         ),
       ),
       if (lsStatus == LsStatus.synced && lastSync != null)
@@ -148,6 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _Lead(l.homeLeasesCli),
         const _Commands(['lemusync lease status']),
       ],
+      const ApplyBanner(),
     ];
   }
 }
@@ -197,3 +209,6 @@ class _Commands extends StatelessWidget {
     children: [for (final c in commands) CommandLine(command: c)],
   );
 }
+
+/// A listenable that never fires, for when there is no folders controller.
+final _noChange = ValueNotifier<int>(0);

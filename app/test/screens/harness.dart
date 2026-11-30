@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
+import 'package:lemusync/app/folders.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/theme.dart';
 import 'package:lemusync/design/tokens/colors.g.dart';
@@ -96,8 +97,10 @@ Widget harness(
   double width = 390,
   double height = 800,
   bool disableAnimations = false,
+  FoldersController? folders,
 }) => AppScope(
   controller: controller,
+  folders: folders,
   child: MaterialApp(
     theme: lsTheme(colors),
     locale: Locale(locale),

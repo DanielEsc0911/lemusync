@@ -220,9 +220,9 @@ As [3c Task 9](phase-3c-flows.md#task-9-bridge-setup-calls), including FRB codeg
 
 **Files:** `app/lib/app/folder_picker.dart` (`abstract class FolderPicker { Future<bool> pickEmulatorFolder(String emulator); Future<String?> pickDirectory(); bool get supportsLocalFolder; bool get needsApply; }`; `PlatformFolderPicker`: the `lemusync/folders` channel on Android, `file_selector` + `grant_add` on desktop; `FakeFolderPicker`), `app/lib/app/folders.dart` (controller over `folders_pending`/`folders_apply`, Android only), a Home `LsBanner` "N saves are ready for Dolphin. Close Dolphin, then tap Apply." with Apply → confirmation (Cancel focused) → `folders_apply` → result text (applied, skipped, "kept Dolphin's save" count). Pending is fetched on app start, on resume and when `last_sync_ms` changes (no polling). ARB keys (en + es): `foldersPendingBanner`, `foldersApply`, `foldersApplyConfirmTitle`, `foldersApplyConfirmBody` ("Close Dolphin first…"), `foldersApplied`, `foldersKeptEmulator`, `hostErrorEngineLocked`, `hostErrorBindFailed`, `hostErrorConfig`, `hostErrorSecrets`, `hostErrorTree`, `setupChooseEmulatorFolder`.
 
-- [ ] **Step 1: failing tests** (fakes): Android path calls `pickTree` with the emulator id and maps `false` to cancelled; desktop path calls `grant_add` with the chosen directory; `supportsLocalFolder` false and `needsApply` true on Android; banner hidden with 0 pending; Cancel calls nothing; Confirm calls `folders_apply` once. Golden: Home with the banner at 390, light, en and es (2 PNGs), opened and reviewed.
-- [ ] **Step 2–4:** FAIL, implement, `flutter test`, `cargo xtask i18n-check`, `just check`.
-- [ ] **Step 5:** docs (app-shell, navigation); tick. **Commit** `feat(app): pick emulator folders and apply saves on Android`.
+- [x] **Step 1: failing tests** (fakes): Android path calls `pickTree` with the emulator id and maps `false` to cancelled; desktop path calls `grant_add` with the chosen directory; `supportsLocalFolder` false and `needsApply` true on Android; banner hidden with 0 pending; Cancel calls nothing; Confirm calls `folders_apply` once. Golden: Home with the banner at 390, light, en and es (2 PNGs), opened and reviewed.
+- [x] **Step 2–4:** FAIL, implement, `flutter test`, `cargo xtask i18n-check`, `just check`.
+- [x] **Step 5:** docs (app-shell, navigation); tick. **Commit** `feat(app): pick emulator folders and apply saves on Android`.
 
 ### Task 12: setup components (3c Task 10)
 

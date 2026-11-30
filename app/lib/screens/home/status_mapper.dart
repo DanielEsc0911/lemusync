@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../app/app_state.dart';
+import '../../app/folders.dart' show androidEmulatorName;
 import '../../bridge/link/model.dart' as dto;
 import '../../design/status.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -23,7 +24,13 @@ class HeroModel {
 
 /// Maps the daemon's state to the hero (status-and-notifications, Status
 /// model). Pure: the same state and locale always give the same hero.
-HeroModel heroFor(AppState state, AppLocalizations l) {
+/// [pendingForEmulator] is the count of saves waiting to be applied to the
+/// emulator's folder (Android); it only changes the detail line.
+HeroModel heroFor(
+  AppState state,
+  AppLocalizations l, {
+  int pendingForEmulator = 0,
+}) {
   final s = state.status;
   final status = state.lsStatus;
   if (s == null || status == null) {
@@ -35,6 +42,10 @@ HeroModel heroFor(AppState state, AppLocalizations l) {
   } else {
     detail = switch (status) {
       LsStatus.offline when s.queued > 0 => l.homeOfflineQueued(s.queued),
+      LsStatus.synced when pendingForEmulator > 0 => l.heroPendingForEmulator(
+        pendingForEmulator,
+        androidEmulatorName,
+      ),
       LsStatus.attention => _attention(s, l),
       LsStatus.error => _error(s.error, l),
       _ => null,

@@ -311,5 +311,126 @@
   "secretStrengthGood": "Good.",
   "@secretStrengthGood": {
     "description": "Hint under a new passphrase of 12 or more characters."
+  },
+  "foldersPendingBanner": "{count, plural, =1{1 save is ready for {emulator}. Close {emulator}, then tap Apply.} other{{count} saves are ready for {emulator}. Close {emulator}, then tap Apply.}}",
+  "@foldersPendingBanner": {
+    "description": "Home banner (Android): saves pulled from storage wait to be written into the emulator's folder.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "heroPendingForEmulator": "{count, plural, =1{1 save is synced to storage but waiting for {emulator}.} other{{count} saves are synced to storage but waiting for {emulator}.}}",
+  "@heroPendingForEmulator": {
+    "description": "Home hero detail (Android): synced, but saves still wait to be applied to the emulator.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "foldersDismiss": "Dismiss",
+  "@foldersDismiss": {
+    "description": "Button that hides the result of an Apply."
+  },
+  "foldersApply": "Apply",
+  "@foldersApply": {
+    "description": "Button that writes pending saves into the emulator's folder."
+  },
+  "foldersApplyConfirmTitle": "Apply saves?",
+  "@foldersApplyConfirmTitle": {
+    "description": "Title of the Apply confirmation dialog."
+  },
+  "foldersApplyConfirmBody": "Close {emulator} first. Applying while it is open can overwrite its own saves. Your current files are backed up.",
+  "@foldersApplyConfirmBody": {
+    "description": "Body of the Apply confirmation dialog.",
+    "placeholders": {
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "foldersApplyCancel": "Cancel",
+  "@foldersApplyCancel": {
+    "description": "Cancel button of the Apply confirmation (focused by default)."
+  },
+  "foldersApplied": "{count, plural, =1{1 save applied.} other{{count} saves applied.}}",
+  "@foldersApplied": {
+    "description": "Result of Apply: files written.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "foldersSkipped": "{count, plural, =1{1 save could not be written yet and stays pending.} other{{count} saves could not be written yet and stay pending.}}",
+  "@foldersSkipped": {
+    "description": "Result of Apply: files skipped.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "foldersKeptEmulator": "{count, plural, =1{1 save was changed by {emulator} meanwhile, so its version was kept. Both are backed up.} other{{count} saves were changed by {emulator} meanwhile, so its versions were kept. Both are backed up.}}",
+  "@foldersKeptEmulator": {
+    "description": "Result of Apply: the emulator changed files, its bytes were kept.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "foldersFailedTrees": "{count, plural, =1{1 folder could not be written. Choose it again.} other{{count} folders could not be written. Choose them again.}}",
+  "@foldersFailedTrees": {
+    "description": "Result of Apply: folders that failed.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hostErrorEngineLocked": "LemuSync is already running in another window or process.",
+  "@hostErrorEngineLocked": {
+    "description": "Host error: another engine holds the app state."
+  },
+  "hostErrorBindFailed": "LemuSync could not start its service. Restart the app.",
+  "@hostErrorBindFailed": {
+    "description": "Host error: the socket could not be bound."
+  },
+  "hostErrorConfig": "LemuSync's settings or folders have a problem. Try again.",
+  "@hostErrorConfig": {
+    "description": "Host error: config, path or profile problem."
+  },
+  "hostErrorSecrets": "The device's secure storage failed. Try again.",
+  "@hostErrorSecrets": {
+    "description": "Host error: the keystore failed."
+  },
+  "hostErrorTree": "The emulator's folder could not be read or written. Choose it again.",
+  "@hostErrorTree": {
+    "description": "Host error: an emulator folder failed."
+  },
+  "hostErrorBusy": "Another action is still running. Wait a moment.",
+  "@hostErrorBusy": {
+    "description": "Host error: an Apply is already running."
+  },
+  "setupChooseEmulatorFolder": "Choose {emulator}'s folder",
+  "@setupChooseEmulatorFolder": {
+    "description": "Setup button: pick the emulator's save folder.",
+    "placeholders": {
+      "emulator": {
+        "type": "String"
+      }
+    }
   }
 }
