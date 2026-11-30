@@ -13,6 +13,11 @@ import '../command_line.dart';
 /// code (config-and-cli, Error codes). The raw message is never shown.
 String setupErrorText(AppLocalizations l, dto.ConnectionState state) =>
     switch (state) {
+      dto.ConnectionState_Failed(
+        code: 'usage',
+        message: 'save_location_unknown',
+      ) =>
+        l.setupErrorDolphinCardMissing,
       dto.ConnectionState_Failed(:final code) => switch (code) {
         'backend_offline' => l.setupErrorOffline,
         'backend_auth' => l.setupErrorAuth,

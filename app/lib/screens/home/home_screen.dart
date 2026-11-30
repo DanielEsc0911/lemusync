@@ -158,10 +158,11 @@ class _HomeScreenState extends State<HomeScreen> {
         FutureBuilder<bool>(
           future: _hasDolphin,
           builder: (context, grant) =>
-              grant.connectionState == ConnectionState.done &&
-                  grant.data == false
+              grant.connectionState == ConnectionState.done
               ? _SetupButton(
-                  label: l.homeFinishSetUpButton,
+                  label: grant.data == false
+                      ? l.homeFinishSetUpButton
+                      : l.homeDolphinSetupButton,
                   onPressed: () => _openSetup(resumeDolphin: true),
                 )
               : const SizedBox.shrink(),

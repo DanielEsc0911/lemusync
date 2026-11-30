@@ -472,4 +472,25 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Finish setting up'), findsOneWidget);
   });
+  testWidgets('Home reopens Dolphin setup even when its grant is saved', (
+    t,
+  ) async {
+    picker = FakeFolderPicker(supportsLocalFolder: false, needsApply: true)
+      ..hasGrant = true;
+    link.next = dto.Snapshot(
+      connection: online,
+      status: status(dto.StateDto.synced),
+      players: const ['Daniel'],
+    );
+    link.nextScan = const CallOk(ScanDto(installs: []));
+    await t.pumpWidget(
+      harness(app, const HomeScreen(), picker: picker, height: 900),
+    );
+    link.emit(dto.LinkEvent.snapshot(link.next));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Dolphin setup'));
+    await t.pumpAndSettle();
+    expect(find.text('Find emulators'), findsOneWidget);
+    expect(link.calls, ['scan']);
+  });
 }

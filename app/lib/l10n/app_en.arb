@@ -691,6 +691,14 @@
   "@homeSetUpButton": {
     "description": "Home button that starts the setup."
   },
+  "homeDolphinSetupButton": "Dolphin setup",
+  "setupErrorDolphinCardMissing": "Dolphin has no GameCube Card A folder yet. Open the GameCube game in Dolphin, make an in-game save with Slot A set to GCI Folder, close Dolphin, then try mapping again.",
+  "@homeDolphinSetupButton": {
+    "description": "Home button to reopen Dolphin setup when its folder is already granted."
+  },
+  "@setupErrorDolphinCardMissing": {
+    "description": "Setup error when there is no GameCube Card A folder for the save."
+  },
   "homeFinishSetUpButton": "Finish setting up",
   "@homeFinishSetUpButton": {
     "description": "Home button that resumes an interrupted setup."

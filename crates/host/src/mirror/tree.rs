@@ -2,23 +2,24 @@
 
 use std::io;
 
-/// Files per `list` call before the run fails (a runaway or hostile provider).
+/// Entries per `list` call before the run fails (a runaway or hostile provider).
 pub const MAX_ENTRIES: usize = 10_000;
 /// Bytes per file before the run fails, unless the profile's `max_file_mb` is smaller.
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// One file in the folder.
+/// One document in the folder. Directories carry no file data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// Relative to the folder root, `/`-separated.
     pub path: String,
     pub size: u64,
     pub mtime_ms: i64,
+    pub is_directory: bool,
 }
 
 /// The emulator's folder (SAF in Kotlin, Task 9). Every returned path is untrusted.
 pub trait TreeFs: Send + Sync {
-    /// Files under `rel`, recursive. A missing `rel` is `Ok(vec![])`.
+    /// Files and directories under `rel`, recursive. A missing `rel` is `Ok(vec![])`.
     ///
     /// # Errors
     /// Any I/O error from the provider.

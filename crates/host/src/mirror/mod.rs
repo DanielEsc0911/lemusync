@@ -82,6 +82,13 @@ struct Seen {
     sha: String,
 }
 
+#[derive(Default)]
+struct FolderScan {
+    files: BTreeMap<String, Seen>,
+    directories: BTreeSet<String>,
+    empty_scopes: BTreeSet<String>,
+}
+
 /// The run's backup directory, created on first use.
 struct Backups {
     root: PathBuf,
@@ -250,17 +257,16 @@ impl Mirror {
     /// The folder's files in scope, read and hashed one at a time (bytes dropped). Fails on a
     /// cap, before anything is written. Always hashes (V-AND-10: mtimes are not trusted yet).
     /// Also returns the scopes whose listing came back empty.
-    fn scan_folder(&self) -> io::Result<(BTreeMap<String, Seen>, BTreeSet<String>)> {
-        let mut out = BTreeMap::new();
-        let mut empty = BTreeSet::new();
+    fn scan_folder(&self) -> io::Result<FolderScan> {
+        let mut scan = FolderScan::default();
         for s in &self.scope {
             let entries = self.tree.list(s)?;
-            if entries.is_empty() {
-                empty.insert(s.clone());
+            if entries.iter().all(|entry| entry.is_directory) {
+                scan.empty_scopes.insert(s.clone());
             }
             if entries.len() > MAX_ENTRIES {
                 return Err(io::Error::other(format!(
-                    "{s}: more than {MAX_ENTRIES} files"
+                    "{s}: more than {MAX_ENTRIES} entries"
                 )));
             }
             for entry in entries {
@@ -271,12 +277,16 @@ impl Mirror {
                 if is_temp(&entry.path) {
                     continue;
                 }
+                if entry.is_directory {
+                    scan.directories.insert(entry.path);
+                    continue;
+                }
                 let bytes = self.read_capped(&entry)?;
                 let sha = sha256_hex(&bytes);
-                out.insert(entry.path.clone(), Seen { entry, sha });
+                scan.files.insert(entry.path.clone(), Seen { entry, sha });
             }
         }
-        Ok((out, empty))
+        Ok(scan)
     }
 
     /// Reads a folder file, checking the cap before (reported size) and after (read length).
@@ -304,11 +314,24 @@ impl Mirror {
             .ok()
             .flatten()
             .map(|j| j.target);
-        let (folder, empty_scopes) = self.scan_folder()?;
+        let FolderScan {
+            files: folder,
+            directories,
+            empty_scopes,
+        } = self.scan_folder()?;
         // No baseline (first run, or lost): every differing mirror file is backed up first.
         let mut base = Baseline::load(&self.baseline_path())?.unwrap_or_else(Baseline::empty);
         let mut report = Report::default();
         report.failed.extend(recovered.failed);
+        for directory in directories {
+            if self
+                .mirror_path(&directory)
+                .and_then(std::fs::create_dir_all)
+                .is_err()
+            {
+                report.failed.push((directory, "io".to_owned()));
+            }
+        }
         if let Some(t) = &held {
             report
                 .failed
@@ -632,7 +655,7 @@ impl Mirror {
             .tree
             .list(path)
             .ok()
-            .and_then(|l| l.into_iter().find(|e| e.path == path))
+            .and_then(|l| l.into_iter().find(|e| !e.is_directory && e.path == path))
             .map_or(0, |e| e.mtime_ms);
         Record {
             size: len as u64,
@@ -749,7 +772,8 @@ impl Mirror {
                 }
             };
             for e in entries {
-                if is_our_temp(&e.path)
+                if !e.is_directory
+                    && is_our_temp(&e.path)
                     && is_safe(&e.path)
                     && Some(e.path.as_str()) != keep
                     && let Err(err) = self.tree.delete(&e.path)
@@ -1156,6 +1180,7 @@ mod tests {
         m.pull().unwrap();
         r.tree.remove(F);
         r.tree.remove("User/GC/b.gci");
+        r.tree.put_dir("User/GC/Empty");
         let rep = m.pull().unwrap();
         assert_eq!(
             kinds(&rep),

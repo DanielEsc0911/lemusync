@@ -33,6 +33,7 @@ impl TreeFs for TreeAdapter {
                     path: e.path,
                     size: e.size,
                     mtime_ms: e.mtime_ms,
+                    is_directory: e.is_directory,
                 })
                 .collect()),
             // The contract: a missing `rel` is an empty list.

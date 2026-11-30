@@ -139,9 +139,10 @@ class SafTree(context: Context, private val tree: Uri) : ForeignTree {
         for (d in children(id)) {
             val path = if (prefix.isEmpty()) d.name else "$prefix/${d.name}"
             if (d.doc.isDir) {
+                out.add(ForeignEntry(path, 0uL, d.doc.mtime, true))
                 walk(d.doc.id, path, out)
             } else {
-                out.add(ForeignEntry(path, d.doc.size.coerceAtLeast(0).toULong(), d.doc.mtime))
+                out.add(ForeignEntry(path, d.doc.size.coerceAtLeast(0).toULong(), d.doc.mtime, false))
             }
         }
     }
@@ -154,7 +155,7 @@ class SafTree(context: Context, private val tree: Uri) : ForeignTree {
         children(rootId) // a dead root or revoked grant fails here, before anything is NotFound
         val d = resolve(p, HashMap()) ?: throw ForeignException.NotFound()
         // A file: one entry with its own size and mtime (the mirror asks this for the mtime).
-        if (!d.isDir) return@guard listOf(ForeignEntry(rel, d.size.coerceAtLeast(0).toULong(), d.mtime))
+        if (!d.isDir) return@guard listOf(ForeignEntry(rel, d.size.coerceAtLeast(0).toULong(), d.mtime, false))
         val out = ArrayList<ForeignEntry>()
         walk(d.id, p.joinToString("/"), out)
         out

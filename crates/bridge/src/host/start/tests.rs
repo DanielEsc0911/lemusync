@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use lemusync_api::{MapChoiceWire, Response, Secret};
+use lemusync_api::{JoinWire, MapChoiceWire, Response, Secret};
 use lemusync_engine::MemorySecrets;
 use lemusync_host::{Entry, FakeTree};
 use tempfile::TempDir;
@@ -134,6 +134,48 @@ async fn add_tree_makes_dolphin_visible_to_scan() {
         .unwrap();
     assert!(dolphin.granted, "the mirror folder is granted");
     assert!(dolphin.accounts.iter().any(|a| a.id == "main"));
+}
+
+#[tokio::test]
+async fn join_maps_dolphin_and_restores_into_an_empty_card_folder() {
+    let source = TempDir::new().unwrap();
+    let pc = start(&source, Vec::new());
+    pc.add_tree("dolphin", spy_with_save(b"zelda"))
+        .await
+        .unwrap();
+    set_up_repo(&pc, &source).await;
+    ok(&call(&pc, Request::Sync { dry_run: false }).await);
+
+    let target = TempDir::new().unwrap();
+    let phone = start(&target, Vec::new());
+    let tree = Arc::new(FakeTree::new());
+    tree.put_dir("GC/USA/Card A");
+    phone.add_tree("dolphin", tree.clone()).await.unwrap();
+    let path = source.path().join("remote").to_string_lossy().into_owned();
+    ok(&call(&phone, Request::BackendAddFs { path }).await);
+    ok(&call(
+        &phone,
+        Request::Join {
+            secret: JoinWire::Passphrase(secret("correct horse battery")),
+        },
+    )
+    .await);
+    ok(&call(
+        &phone,
+        Request::AccountsMap {
+            player: "ana".into(),
+            emulator: "dolphin".into(),
+            account: "main".into(),
+            choice: MapChoiceWire::Ask,
+        },
+    )
+    .await);
+    ok(&call(&phone, Request::ConfirmFirstSync).await);
+    ok(&call(&phone, Request::Sync { dry_run: false }).await);
+    assert_eq!(phone.pending().await.unwrap(), 1);
+    assert_eq!(tree.get(SAVE), None);
+    assert_eq!(phone.apply().await.unwrap().applied, 1);
+    assert_eq!(tree.get(SAVE).as_deref(), Some(b"zelda".as_slice()));
 }
 
 #[tokio::test]

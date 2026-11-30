@@ -137,6 +137,8 @@
   "setupSyncDone": "Todo está sincronizado.",
   "setupFinish": "Terminar",
   "homeSetUpButton": "Configurar LemuSync",
+  "homeDolphinSetupButton": "Configurar Dolphin",
+  "setupErrorDolphinCardMissing": "Dolphin aún no tiene una carpeta para la tarjeta A de GameCube. Abre el juego de GameCube en Dolphin, guarda la partida con la ranura A configurada como carpeta GCI, cierra Dolphin y vuelve a vincular la cuenta.",
   "homeFinishSetUpButton": "Terminar la configuración",
   "homeFinishSetUpBody": "Este dispositivo tiene un repositorio pero todavía no tiene jugador.",
   "setupJoin": "Unirte a un repositorio existente",

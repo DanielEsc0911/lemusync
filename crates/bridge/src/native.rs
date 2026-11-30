@@ -52,12 +52,13 @@ impl std::fmt::Display for ForeignError {
 
 impl std::error::Error for ForeignError {}
 
-/// One file the foreign folder reports (mirrors `lemusync_host::Entry`).
+/// One document the foreign folder reports (mirrors `lemusync_host::Entry`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ForeignEntry {
     pub path: String,
     pub size: u64,
     pub mtime_ms: i64,
+    pub is_directory: bool,
 }
 
 /// The platform keystore, implemented in Kotlin (Android Keystore) or Swift (Keychain).

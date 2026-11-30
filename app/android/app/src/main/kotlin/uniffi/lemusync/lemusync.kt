@@ -1222,6 +1222,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -2197,7 +2220,7 @@ public object FfiConverterTypeForeignTree: FfiConverter<ForeignTree, Long> {
 
 
 /**
- * One file the foreign folder reports (mirrors `lemusync_host::Entry`).
+ * One document the foreign folder reports (mirrors `lemusync_host::Entry`).
  */
 data class ForeignEntry (
     var `path`: kotlin.String
@@ -2205,6 +2228,8 @@ data class ForeignEntry (
     var `size`: kotlin.ULong
     , 
     var `mtimeMs`: kotlin.Long
+    ,
+    var `isDirectory`: kotlin.Boolean
     
 ){
     
@@ -2224,19 +2249,22 @@ public object FfiConverterTypeForeignEntry: FfiConverterRustBuffer<ForeignEntry>
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: ForeignEntry) = (
             FfiConverterString.allocationSize(value.`path`) +
             FfiConverterULong.allocationSize(value.`size`) +
-            FfiConverterLong.allocationSize(value.`mtimeMs`)
+            FfiConverterLong.allocationSize(value.`mtimeMs`) +
+            FfiConverterBoolean.allocationSize(value.`isDirectory`)
     )
 
     override fun write(value: ForeignEntry, buf: ByteBuffer) {
             FfiConverterString.write(value.`path`, buf)
             FfiConverterULong.write(value.`size`, buf)
             FfiConverterLong.write(value.`mtimeMs`, buf)
+            FfiConverterBoolean.write(value.`isDirectory`, buf)
     }
 }
 
