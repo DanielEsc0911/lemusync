@@ -228,6 +228,8 @@ As [3c Task 9](phase-3c-flows.md#task-9-bridge-setup-calls), including FRB codeg
 
 As [3c Task 10](phase-3c-flows.md#task-10-setup-components); tick 3c too. **Commit** `feat(design): add the wizard step and secret field`.
 
+- [x] Done: tests, goldens, gallery and design-system §Components; 3c Task 10 ticked.
+
 ### Task 13: First run (3c Task 11) with the Android deltas
 
 As [3c Task 11](phase-3c-flows.md#task-11-first-run-create), plus: the Storage step lists S3-compatible only when `!supportsLocalFolder`; Find emulators shows, for each profile with no install, "Choose <emulator>'s folder" (`setupChooseEmulatorFolder`) through `FolderPicker` (Android) or "Add a folder" (desktop), then scans again; Home's not-set-up state hides the CLI lines on Android (D64); host error codes show their strings. Tick 3c too. **Commit** `feat(app): set up LemuSync from the app`.

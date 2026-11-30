@@ -52,5 +52,11 @@
   "gamesNoFile": "Sin archivo del juego en este dispositivo",
   "gamesEmptyTitle": "Aún no se encontraron juegos",
   "gamesEmptyBody": "LemuSync lista los juegos que encuentra para tus emuladores. Búscalos con:",
-  "gamesPlayers": "{count, plural, =1{1 jugador} other{{count} jugadores}}"
+  "gamesPlayers": "{count, plural, =1{1 jugador} other{{count} jugadores}}",
+  "wizardStepOf": "Paso {step} de {of}",
+  "secretShow": "Mostrar",
+  "secretHide": "Ocultar",
+  "secretStrengthShort": "Muy corta. Usa al menos 12 caracteres.",
+  "secretStrengthFair": "Aceptable. Una frase más larga es más segura.",
+  "secretStrengthGood": "Buena longitud."
 }

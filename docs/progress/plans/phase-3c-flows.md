@@ -153,8 +153,8 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 `WizardStep(title, body, primary, secondary, step, of)`: same steps in every container; Back keeps entered values except secrets. `SecretField`: obscured, show/hide toggle, no autofill, no suggestions, clears on dispose; strength hint for a new passphrase (length only, no external list).
 
-- [ ] **Step 1: failing tests** (semantics, 200 %, focus, the field clears its controller on dispose). Goldens: a wizard step at 390 and 900, light and dark, en (4 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(design): add the wizard step and secret field`.
+- [x] **Step 1: failing tests** (semantics, 200 %, focus, the field clears its controller on dispose). Goldens: a wizard step at 390 and 900, light and dark, en (4 PNGs).
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(design): add the wizard step and secret field`.
 
 ### Task 11: First run (create)
 
