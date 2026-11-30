@@ -19,8 +19,17 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ),
     ("lemusync-ipc", &["lemusync-api"]),
     (
-        "lemusync-daemon",
+        "lemusync-host",
         &["lemusync-api", "lemusync-engine", "lemusync-ipc"],
+    ),
+    (
+        "lemusync-daemon",
+        &[
+            "lemusync-api",
+            "lemusync-engine",
+            "lemusync-ipc",
+            "lemusync-host",
+        ],
     ),
     (
         "lemusync-cli",
@@ -28,7 +37,12 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ),
     (
         "lemusync-bridge",
-        &["lemusync-api", "lemusync-engine", "lemusync-ipc"],
+        &[
+            "lemusync-api",
+            "lemusync-engine",
+            "lemusync-ipc",
+            "lemusync-host",
+        ],
     ),
 ];
 

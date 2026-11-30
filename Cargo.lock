@@ -2236,6 +2236,7 @@ dependencies = [
  "ksni",
  "lemusync-api",
  "lemusync-engine",
+ "lemusync-host",
  "lemusync-ipc",
  "notify-rust",
  "tempfile",
@@ -2276,6 +2277,18 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "zeroize",
+]
+
+[[package]]
+name = "lemusync-host"
+version = "0.0.1-alpha.1"
+dependencies = [
+ "lemusync-api",
+ "lemusync-engine",
+ "lemusync-ipc",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

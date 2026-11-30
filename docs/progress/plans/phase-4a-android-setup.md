@@ -75,8 +75,8 @@ pub async fn serve(server: Server, handle: ServiceHandle, hooks: Arc<dyn Hooks>,
 
 Check the real `Request` variant names in `crates/api/src/wire.rs` and list them in `touches_saves` exhaustively (a `match` with no `_` arm, so a new variant forces a choice). `play` gets no hooks (D64: nothing is launched on Android).
 
-- [ ] **Step 1: failing tests** in `crates/host`: a counting `Hooks` sees `before` then `after` once for a `sync` request and none for `status`, `games` or `subscribe`; the moved daemon tests pass with only their imports changed.
-- [ ] **Step 2–4:** FAIL, move and implement, `cargo test -p lemusync-host -p lemusync-daemon`, `cargo xtask layers`, `just check`.
+- [x] **Step 1: failing tests** in `crates/host`: a counting `Hooks` sees `before` then `after` once for a `sync` request and none for `status`, `games` or `subscribe`; the moved daemon tests pass with only their imports changed.
+- [x] **Step 2–4:** FAIL, move and implement, `cargo test -p lemusync-host -p lemusync-daemon`, `cargo xtask layers`, `just check`.
 - [ ] **Step 5:** docs; tick. **Commit** `refactor(host): move the daemon's serve loop into lemusync-host`.
 
 ### Task 3: Android locations and profile platform

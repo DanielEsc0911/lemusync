@@ -12,11 +12,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::collections::HashMap;
 
 use lemusync_api::{
-    ErrorBody, ErrorKind as ApiErrorKind, Event, GamesReport, PlayAnswer, Request, Response,
-    Session, Status, StatusReport, StatusState,
+    ErrorBody, ErrorKind as ApiErrorKind, Event, GamesReport, Request, Response, Session, Status,
+    StatusReport, StatusState,
 };
-use lemusync_engine::{PlayCall, PlayFrame, ServiceHandle};
-use lemusync_ipc::{Incoming, Server};
+use lemusync_engine::ServiceHandle;
+use lemusync_ipc::Server;
 use tokio::sync::{broadcast, mpsc};
 
 use crate::i18n::{I18n, s as fs};
@@ -233,138 +233,6 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-}
-
-/// Serves IPC clients until the task is aborted. `quit` hears a `Shutdown` request.
-async fn serve(server: Server, handle: ServiceHandle, quit: mpsc::Sender<()>) {
-    loop {
-        match server.accept().await {
-            Ok(incoming) => {
-                tokio::spawn(connection(incoming, handle.clone(), quit.clone()));
-            }
-            Err(e) => {
-                tracing::warn!("ipc accept failed: {e}");
-                // A broken listener must not spin.
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            }
-        }
-    }
-}
-
-async fn connection(incoming: Incoming, handle: ServiceHandle, quit: mpsc::Sender<()>) {
-    let mut conn = match incoming.handshake().await {
-        Ok(Some(c)) => c,
-        Ok(None) => return,
-        Err(e) => {
-            tracing::info!("ipc handshake failed: {e}");
-            return;
-        }
-    };
-    tracing::info!("ipc client {} connected", conn.client());
-    while let Some(request) = conn.recv().await {
-        match request {
-            Request::Subscribe => {
-                let mut rx = handle.subscribe();
-                if conn
-                    .send(&lemusync_api::Response::Subscribed)
-                    .await
-                    .is_err()
-                    || conn
-                        .event(&Event::StatusChanged(handle.status()))
-                        .await
-                        .is_err()
-                {
-                    return;
-                }
-                loop {
-                    match rx.recv().await {
-                        Ok(e) => {
-                            if conn.event(&e).await.is_err() {
-                                return;
-                            }
-                        }
-                        Err(broadcast::error::RecvError::Lagged(n)) => {
-                            tracing::info!("ipc subscriber lagged by {n} events");
-                        }
-                        Err(broadcast::error::RecvError::Closed) => return,
-                    }
-                }
-            }
-            Request::Play {
-                player,
-                emulator,
-                game,
-                args,
-            } => {
-                let call = PlayCall {
-                    player,
-                    emulator,
-                    game,
-                    args,
-                    io: None,
-                };
-                if !play(&mut conn, &handle, call).await {
-                    return;
-                }
-            }
-            Request::Shutdown => {
-                let r = handle.call(Request::Shutdown).await;
-                let _ = conn.send(&r).await;
-                let _ = quit.send(()).await;
-                return;
-            }
-            other => {
-                let r = handle.call(other).await;
-                if conn.send(&r).await.is_err() {
-                    return;
-                }
-            }
-        }
-    }
-}
-
-/// `play` for a client: steps and questions go out as frames, answers come back. Once the
-/// client is gone the session still runs to the end (upload, lease release), every later
-/// question gets the non-interactive answer. `false` when the client is gone.
-async fn play(
-    conn: &mut lemusync_ipc::Connection,
-    handle: &ServiceHandle,
-    mut call: PlayCall,
-) -> bool {
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    call.io = Some(tx);
-    let h = handle.clone();
-    let done = h.play(call);
-    tokio::pin!(done);
-    let mut alive = true;
-    loop {
-        tokio::select! {
-            r = &mut done => {
-                return alive && conn.send(&r).await.is_ok();
-            }
-            Some(frame) = rx.recv() => match frame {
-                PlayFrame::Event(e) => {
-                    alive = alive && conn.send(&Response::PlayEvent(e)).await.is_ok();
-                }
-                PlayFrame::Ask(q, reply) => {
-                    let answer = if alive && conn.send(&Response::Prompt(q)).await.is_ok() {
-                        match conn.recv().await {
-                            Some(Request::Answer(a)) => a,
-                            Some(_) => PlayAnswer::Refuse,
-                            None => {
-                                alive = false;
-                                PlayAnswer::Refuse
-                            }
-                        }
-                    } else {
-                        alive = false;
-                        PlayAnswer::Refuse
-                    };
-                    let _ = reply.send(answer);
-                }
-            },
-        }
-    }
 }
 
 /// `(player, emulator, game)`.
@@ -597,7 +465,12 @@ pub async fn run(
     shutdown: impl Future<Output = ()>,
 ) {
     let (quit_tx, mut quit_rx) = mpsc::channel(1);
-    let ipc = tokio::spawn(serve(server, handle.clone(), quit_tx));
+    let ipc = tokio::spawn(lemusync_host::serve(
+        server,
+        handle.clone(),
+        std::sync::Arc::new(lemusync_host::NoHooks),
+        quit_tx,
+    ));
     let mut events = handle.subscribe();
     let lang = i18n.lang();
     let (mut tray_rx, mut notice_rx) = (None, None);
