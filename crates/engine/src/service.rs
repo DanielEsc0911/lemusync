@@ -51,6 +51,9 @@ pub struct ServiceConfig {
     pub finish: Duration,
     /// Time left after `finish` to release leases before the suspend is acknowledged.
     pub release: Duration,
+    /// Watcher, process poller and scheduled syncs (the startup sync, rescans, quiet-period
+    /// syncs). `false` (Android, D62): every sync is a request.
+    pub background: bool,
 }
 
 impl Default for ServiceConfig {
@@ -63,6 +66,7 @@ impl Default for ServiceConfig {
             // 3 s + 1 s stays within the 4 s suspend budget (reliability §Sleep and resume).
             finish: Duration::from_secs(3),
             release: Duration::from_secs(1),
+            background: true,
         }
     }
 }
@@ -297,21 +301,27 @@ impl Service {
             },
         ));
         let (watch_tx, watch) = mpsc::channel(256);
-        let mut watcher = match SaveWatcher::start(Vec::new(), watch_tx) {
-            Ok(w) => Some(w),
-            Err(e) => {
-                tracing::warn!("watcher unavailable, rescans only: {e}");
-                None
+        let mut watcher = if cfg.background {
+            match SaveWatcher::start(Vec::new(), watch_tx) {
+                Ok(w) => Some(w),
+                Err(e) => {
+                    tracing::warn!("watcher unavailable, rescans only: {e}");
+                    None
+                }
             }
+        } else {
+            None
         };
         let (poll_tx, poll) = mpsc::channel(64);
         let mut names = engine.process_names_by_emulator().unwrap_or_default();
-        let mut poller = ProcessPoller::start(
-            engine.process_probe(),
-            names.clone(),
-            cfg.poll,
-            poll_tx.clone(),
-        );
+        let mut poller = cfg.background.then(|| {
+            ProcessPoller::start(
+                engine.process_probe(),
+                names.clone(),
+                cfg.poll,
+                poll_tx.clone(),
+            )
+        });
         let mut inputs = Inputs {
             cmd: rx,
             watch,
@@ -374,12 +384,14 @@ impl Service {
                         let fresh = engine.process_names_by_emulator().unwrap_or_default();
                         if fresh != names {
                             names = fresh;
-                            poller = ProcessPoller::start(
-                                engine.process_probe(),
-                                names.clone(),
-                                core.cfg.poll,
-                                poll_tx.clone(),
-                            );
+                            if core.cfg.background {
+                                poller = Some(ProcessPoller::start(
+                                    engine.process_probe(),
+                                    names.clone(),
+                                    core.cfg.poll,
+                                    poll_tx.clone(),
+                                ));
+                            }
                         }
                     }
                 }
@@ -389,7 +401,8 @@ impl Service {
                 renew_all(&mut engine, &mut core, &mut inputs).await;
                 continue;
             }
-            let next = if core.suspended {
+            // Without background work only a `sync` request runs a sync.
+            let next = if core.suspended || (!core.cfg.background && core.sync_waiters.is_empty()) {
                 Action::Idle
             } else {
                 core.scheduler.next_action(now)
@@ -404,12 +417,14 @@ impl Service {
                         let fresh = engine.process_names_by_emulator().unwrap_or_default();
                         if fresh != names {
                             names = fresh;
-                            poller = ProcessPoller::start(
-                                engine.process_probe(),
-                                names.clone(),
-                                core.cfg.poll,
-                                poll_tx.clone(),
-                            );
+                            if core.cfg.background {
+                                poller = Some(ProcessPoller::start(
+                                    engine.process_probe(),
+                                    names.clone(),
+                                    core.cfg.poll,
+                                    poll_tx.clone(),
+                                ));
+                            }
                         }
                     }
                     continue;

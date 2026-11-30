@@ -108,9 +108,9 @@ No `config_roots` on Android: Dolphin's game folders there are content URIs, so 
 
 `ServiceConfig` gains `pub background: bool` (default `true`). `false` means: no `SaveWatcher`, no process poller, no scheduled rescans or quiet-period syncs; requests, `status`, `pause`, `resume`, `subscribe` and events work as before.
 
-- [ ] **Step 1: failing tests:** with `background: false`, writing into a granted save folder and advancing paused time past `quiet` and the rescan interval starts no sync (no `StatusChanged` to syncing, no new version); a `sync` request still syncs; `background: true` is unchanged (existing tests).
-- [ ] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-engine`, `just check`.
-- [ ] **Step 5:** docs; tick. **Commit** `feat(engine): let the service run without background work`.
+- [x] **Step 1: failing tests:** with `background: false`, writing into a granted save folder and advancing paused time past `quiet` and the rescan interval starts no sync (no `StatusChanged` to syncing, no new version); a `sync` request still syncs; `background: true` is unchanged (existing tests).
+- [x] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-engine`, `just check`.
+- [x] **Step 5:** docs; tick. **Commit** `feat(engine): let the service run without background work`.
 
 ### Task 5: the tree mirror, pull and apply
 

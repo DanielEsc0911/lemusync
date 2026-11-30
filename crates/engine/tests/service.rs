@@ -31,6 +31,7 @@ fn cfg() -> ServiceConfig {
         renew: Duration::from_millis(500),
         finish: Duration::from_millis(500),
         release: Duration::from_millis(500),
+        background: true,
     }
 }
 
@@ -732,4 +733,49 @@ async fn a_manual_sync_from_error_shows_syncing_before_any_request() {
     assert!(matches!(r, Response::Sync(_)), "{r:?}");
     assert_eq!(svc.handle.status().state, StatusState::Synced);
     svc.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_only_a_request_syncs() {
+    let root = tempfile::tempdir().unwrap();
+    let a = pc(root.path()).await;
+    let file = save_file(&a);
+    let quiet = Duration::from_millis(200);
+    let (svc, mut rx) = start_subscribed(
+        a.engine,
+        ServiceConfig {
+            background: false,
+            schedule: ScheduleConfig {
+                rescan_ms: 50,
+                backoff_min_ms: 50,
+                backoff_max_ms: 200,
+            },
+            quiet,
+            ..cfg()
+        },
+    );
+    std::fs::write(&file, b"changed").unwrap();
+    // Past the quiet period and many rescan intervals: nothing runs.
+    tokio::time::sleep(quiet * 5).await;
+    assert_eq!(svc.handle.status().last_sync_ms, None);
+    while let Ok(e) = rx.try_recv() {
+        assert!(
+            !matches!(&e, Event::StatusChanged(s) if s.state == StatusState::Syncing),
+            "{e:?}"
+        );
+    }
+    // Requests still work.
+    assert!(matches!(
+        svc.handle.call(Request::Status).await,
+        Response::Status(_)
+    ));
+    let Response::Sync(r) = svc.handle.call(Request::Sync { dry_run: false }).await else {
+        panic!("sync")
+    };
+    assert!(
+        r.streams.iter().any(|s| s.action == StreamAction::Upload),
+        "{r:?}"
+    );
+    let mut engine = svc.stop().await;
+    assert_eq!(versions(&mut engine).await, 2);
 }
