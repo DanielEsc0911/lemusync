@@ -13,6 +13,7 @@
 
 mod baseline;
 mod fake;
+mod journal;
 mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +27,7 @@ use lemusync_engine::fsx;
 
 use baseline::{Baseline, Record, sha256_hex};
 pub use fake::FakeTree;
+use journal::Journal;
 pub use tree::{Entry, TreeFs};
 use tree::{MAX_ENTRIES, MAX_FILE_BYTES, in_scope, is_safe, is_temp};
 
@@ -46,7 +48,7 @@ pub struct Report {
     /// Paths where the emulator's bytes won over a changed mirror file (both are backed up).
     pub kept_emulator: Vec<String>,
     /// `(path, kind)` for paths left untouched. Kinds: `folder_empty`, `too_many_deletions`,
-    /// `changed_during_pull`, `changed_during_apply`, `backup_failed`, `unsafe_name`, `symlink`,
+    /// `changed_during_pull`, `changed_during_apply`, `backup_failed`, `recover`, `unsafe_name`, `symlink`,
     /// `io`.
     pub failed: Vec<(String, String)>,
 }
@@ -296,11 +298,12 @@ impl Mirror {
     /// A cap, an unreadable folder, or an unreadable baseline fails the run with nothing
     /// recorded. A failing path goes to `Report::failed` and keeps its old baseline record.
     pub fn pull(&self) -> io::Result<Report> {
-        // Task 6: recover() goes here.
+        let recovered = self.recover()?;
         let (folder, empty_scopes) = self.scan_folder()?;
         // No baseline (first run, or lost): every differing mirror file is backed up first.
         let mut base = Baseline::load(&self.baseline_path())?.unwrap_or_else(Baseline::empty);
         let mut report = Report::default();
+        report.failed.extend(recovered.failed);
         let mut backups = self.backups();
 
         let (mirror_set, skipped) = self.mirror_files();
@@ -506,8 +509,11 @@ impl Mirror {
     /// # Errors
     /// An unreadable baseline. A failing path goes to `Report::failed` and keeps its old record.
     pub fn apply(&self) -> io::Result<Report> {
-        // Task 6: recover() goes here.
-        let mut report = Report::default();
+        let mut report = self.recover()?;
+        if journal::path(&self.state_dir).exists() {
+            tracing::warn!("mirror: an unrecovered write journal blocks apply");
+            return Ok(report);
+        }
         let Some(mut base) = Baseline::load(&self.baseline_path())? else {
             tracing::info!("mirror: nothing applied, no baseline yet (pull first)");
             return Ok(report);
@@ -557,23 +563,33 @@ impl Mirror {
         }
         let sha = sha256_hex(&bytes);
         let tmp = temp_for(path);
-        // Task 6: journal {tmp, target, sha256} is written here, before write_new.
+        // (1) journal, (2) temp, (3) replace, (4) baseline, (5) drop the journal.
+        Journal::new(&tmp, path, &sha).write(&self.state_dir)?;
+        let drop_journal = || {
+            if let Err(e) = Journal::remove(&self.state_dir) {
+                tracing::warn!("mirror: could not remove the write journal: {e}");
+            }
+        };
         if let Err(e) = self.tree.write_new(&tmp, &bytes) {
             if e.kind() != io::ErrorKind::AlreadyExists {
                 let _ = self.tree.delete(&tmp);
             }
+            // An existing name is not our file: never delete it, never name it in a journal.
+            drop_journal();
             return Err(e.into());
         }
-        // From here a failed `replace` leaves the tmp for Task 6's recover(); every earlier
-        // exit deletes it.
+        // From here a failed `replace` leaves the tmp and the journal for recover(); every
+        // earlier exit deletes both.
         let current = match self.read_target(path) {
             Ok(c) if matches_baseline(&c, base) => c,
             Ok(_) => {
                 let _ = self.tree.delete(&tmp);
+                drop_journal();
                 return Err(Fail("changed_during_apply"));
             }
             Err(e) => {
                 let _ = self.tree.delete(&tmp);
+                drop_journal();
                 return Err(e.into());
             }
         };
@@ -581,24 +597,144 @@ impl Mirror {
             && let Err(e) = backups.put(&format!("{path}.emulator"), c)
         {
             let _ = self.tree.delete(&tmp);
+            drop_journal();
             return Err(backup_failed(path, &e));
         }
         self.tree.replace(&tmp, path)?;
+        base.files
+            .insert(path.to_owned(), self.folder_record(path, bytes.len(), sha));
+        // Saved per file: the journal may only go once the record is on disk.
+        base.save(&self.baseline_path())?;
+        drop_journal();
+        Ok(true)
+    }
+
+    fn folder_record(&self, path: &str, len: usize, sha256: String) -> Record {
         let mtime_ms = self
             .tree
             .list(path)
             .ok()
             .and_then(|l| l.into_iter().find(|e| e.path == path))
             .map_or(0, |e| e.mtime_ms);
-        base.files.insert(
-            path.to_owned(),
-            Record {
-                size: bytes.len() as u64,
-                mtime_ms,
-                sha256: sha,
+        Record {
+            size: len as u64,
+            mtime_ms,
+            sha256,
+        }
+    }
+
+    /// Finishes or rolls back a write that was interrupted, then deletes stray
+    /// `.lemusync-*.tmp` files in scope that no journal names. Runs at the start of `pull` and
+    /// `apply`. `Report::applied` lists a finished path; a problem is `failed` with kind
+    /// `recover`. An unreadable or hostile journal is kept and reported, and nothing is swept.
+    ///
+    /// # Errors
+    /// An unreadable baseline (while a journal needs it).
+    pub fn recover(&self) -> io::Result<Report> {
+        let mut report = Report::default();
+        let mut named = None;
+        let loaded = Journal::load(&self.state_dir).and_then(|j| {
+            if let Some(j) = &j {
+                j.check(|p| is_safe(p) && in_scope(p, &self.scope))?;
+            }
+            Ok(j)
+        });
+        match loaded {
+            Err(e) => {
+                tracing::warn!("mirror: write journal kept, unusable: {e}");
+                report
+                    .failed
+                    .push((journal::NAME.to_owned(), "recover".to_owned()));
+                return Ok(report);
+            }
+            Ok(None) => {}
+            Ok(Some(j)) => match self.recover_one(&j) {
+                Ok(finished) => {
+                    if finished {
+                        report.applied.push(j.target.clone());
+                    }
+                    if let Err(e) = Journal::remove(&self.state_dir) {
+                        tracing::warn!("mirror: could not remove the write journal: {e}");
+                        named = Some(j.tmp);
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("mirror: {}: recover failed: {e}", j.target);
+                    report.failed.push((j.target, "recover".to_owned()));
+                    named = Some(j.tmp);
+                }
             },
-        );
-        Ok(true)
+        }
+        self.sweep_temps(named.as_deref(), &mut report);
+        Ok(report)
+    }
+
+    /// `Ok(true)` when the new bytes were put in place by this call.
+    fn recover_one(&self, j: &Journal) -> io::Result<bool> {
+        let Some(mut base) = Baseline::load(&self.baseline_path())? else {
+            // No baseline: apply never ran here. Nothing to finish.
+            self.tree.delete(&j.tmp)?;
+            return Ok(false);
+        };
+        let tmp = self.read_target(&j.tmp)?;
+        let complete = tmp.is_some_and(|b| sha256_hex(&b) == j.sha256);
+        let target = self.read_target(&j.target)?;
+        let target_sha = target.as_deref().map(sha256_hex);
+        let recorded = base.files.get(&j.target).map(|r| r.sha256.clone());
+        let mut finished = false;
+        let mut record = false;
+        if target_sha.as_deref() == Some(j.sha256.as_str()) {
+            record = true; // the replace already happened
+        } else if complete && (target.is_none() || target_sha == recorded) {
+            // The folder still has what we last saw, or the target is gone: finish.
+            let mut backups = self.backups();
+            if let Some(t) = &target {
+                backups
+                    .put(&format!("{}.emulator", j.target), t)
+                    .map_err(|e| io::Error::other(format!("backup failed: {e}")))?;
+            }
+            self.tree.replace(&j.tmp, &j.target)?;
+            backups.prune();
+            finished = true;
+            record = true;
+        } else if target.is_none() {
+            // The mirror holds the bytes; drop the record so the next apply writes the path.
+            if base.files.remove(&j.target).is_some() {
+                base.save(&self.baseline_path())?;
+            }
+        }
+        // Finished or rolled back, the temp is gone either way (idempotent).
+        self.tree.delete(&j.tmp)?;
+        if record {
+            let len = self.read_target(&j.target)?.map_or(0, |b| b.len());
+            let rec = self.folder_record(&j.target, len, j.sha256.clone());
+            base.files.insert(j.target.clone(), rec);
+            base.save(&self.baseline_path())?;
+        }
+        Ok(finished)
+    }
+
+    fn sweep_temps(&self, keep: Option<&str>, report: &mut Report) {
+        for s in &self.scope {
+            let entries = match self.tree.list(s) {
+                Ok(e) => e,
+                Err(e) => {
+                    tracing::warn!("mirror: {s}: {e}");
+                    report.failed.push((s.clone(), "recover".to_owned()));
+                    continue;
+                }
+            };
+            for e in entries {
+                if is_temp(&e.path)
+                    && is_safe(&e.path)
+                    && Some(e.path.as_str()) != keep
+                    && let Err(err) = self.tree.delete(&e.path)
+                {
+                    tracing::warn!("mirror: {}: {err}", e.path);
+                    report.failed.push((e.path, "recover".to_owned()));
+                }
+            }
+        }
     }
 }
 
@@ -884,10 +1020,12 @@ mod tests {
     }
 
     /// Wraps the fake folder to inject failures and races.
+    #[allow(clippy::struct_excessive_bools)] // independent fault switches
     struct Hooked {
         inner: Arc<FakeTree>,
         fail_replace: bool,
         fail_write_new: bool,
+        write_new_exists: bool,
         fail_list_after_write: bool,
         on_read: Box<dyn Fn(&str) + Send + Sync>,
     }
@@ -898,6 +1036,7 @@ mod tests {
                 inner,
                 fail_replace: false,
                 fail_write_new: false,
+                write_new_exists: false,
                 fail_list_after_write: false,
                 on_read: Box::new(|_| {}),
             }
@@ -918,6 +1057,9 @@ mod tests {
         fn write_new(&self, rel: &str, bytes: &[u8]) -> io::Result<()> {
             if self.fail_write_new {
                 return Err(io::Error::other("write"));
+            }
+            if self.write_new_exists {
+                return Err(io::Error::from(io::ErrorKind::AlreadyExists));
             }
             self.inner.write_new(rel, bytes)
         }
@@ -1377,5 +1519,240 @@ mod tests {
         assert!(rep.pulled.is_empty());
         assert!(!rep.failed.is_empty());
         assert!(std::fs::read_dir(&outside).unwrap().next().is_none());
+    }
+
+    const TMP: &str = "User/GC/.lemusync-aaaaaaaa-1.tmp";
+
+    /// Pulled `F` = "one", mirror = "engine"; returns the mirror.
+    fn journal_rig(r: &Rig) -> Mirror {
+        r.tree.put(F, b"one", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        m
+    }
+
+    fn journal_for(r: &Rig, bytes: &[u8]) {
+        Journal::new(TMP, F, &sha256_hex(bytes))
+            .write(&r.dir.path().join("data"))
+            .unwrap();
+    }
+
+    fn no_temps(r: &Rig) {
+        assert!(
+            r.tree.paths().iter().all(|p| !is_temp(p)),
+            "{:?}",
+            r.tree.paths()
+        );
+    }
+
+    fn no_journal(r: &Rig) {
+        assert!(!r.dir.path().join("data").join(journal::NAME).exists());
+    }
+
+    #[test]
+    fn a_clean_apply_leaves_no_journal_and_no_temp() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        assert_eq!(m.apply().unwrap().applied, vec![F]);
+        no_journal(&r);
+        no_temps(&r);
+    }
+
+    #[test]
+    fn crash_after_the_journal_rolls_back() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        let rep = m.recover().unwrap();
+        assert!(rep.failed.is_empty());
+        assert_eq!(r.tree.get(F).unwrap(), b"one");
+        no_journal(&r);
+        assert_eq!(m.pending().unwrap(), vec![F]);
+    }
+
+    #[test]
+    fn crash_after_a_complete_temp_finishes_it() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        r.tree.put(TMP, b"engine", 1);
+        let rep = m.recover().unwrap();
+        assert_eq!(rep.applied, vec![F]);
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        no_temps(&r);
+        no_journal(&r);
+        assert!(m.pending().unwrap().is_empty());
+        // The replaced bytes were backed up.
+        assert_eq!(run_dirs(&r).len(), 1);
+    }
+
+    #[test]
+    fn a_partial_temp_is_rolled_back() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        r.tree.put(TMP, b"eng", 1);
+        m.recover().unwrap();
+        assert_eq!(r.tree.get(F).unwrap(), b"one");
+        no_temps(&r);
+        no_journal(&r);
+    }
+
+    #[test]
+    fn crash_after_the_replace_only_moves_the_baseline() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        r.tree.put(F, b"engine", 3);
+        m.recover().unwrap();
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        assert!(m.pending().unwrap().is_empty());
+        no_journal(&r);
+    }
+
+    #[test]
+    fn crash_after_the_baseline_leaves_a_journal_that_recovers_idempotently() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        m.apply().unwrap();
+        journal_for(&r, b"engine");
+        m.recover().unwrap();
+        m.recover().unwrap();
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        assert!(m.pending().unwrap().is_empty());
+        no_journal(&r);
+    }
+
+    #[test]
+    fn a_missing_target_with_a_complete_temp_is_finished() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        r.tree.put(TMP, b"engine", 1);
+        r.tree.remove(F);
+        m.recover().unwrap();
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        no_temps(&r);
+    }
+
+    #[test]
+    fn a_missing_target_with_a_partial_temp_stays_pending_and_is_rewritten() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        r.tree.put(TMP, b"eng", 1);
+        r.tree.remove(F);
+        let rep = m.recover().unwrap();
+        assert!(rep.failed.is_empty());
+        assert!(r.tree.get(F).is_none());
+        no_temps(&r);
+        assert_eq!(m.pending().unwrap(), vec![F]);
+        assert_eq!(m.apply().unwrap().applied, vec![F]);
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+    }
+
+    #[test]
+    fn a_target_the_emulator_changed_is_not_overwritten_by_recovery() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        r.tree.put(TMP, b"engine", 1);
+        r.tree.put(F, b"emu", 2);
+        m.recover().unwrap();
+        assert_eq!(r.tree.get(F).unwrap(), b"emu");
+        no_temps(&r);
+    }
+
+    #[test]
+    fn a_failed_replace_is_finished_by_the_next_apply() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let mut h = Hooked::new(r.tree.clone());
+        h.fail_replace = true;
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        assert_eq!(kinds(&m.apply().unwrap()), vec![(F, "io")]);
+        // A healthy host starts: recover finishes the write.
+        let m2 = r.mirror();
+        let rep = m2.apply().unwrap();
+        assert_eq!(rep.applied, vec![F]);
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        no_temps(&r);
+        no_journal(&r);
+    }
+
+    #[test]
+    fn pull_recovers_first() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        journal_for(&r, b"engine");
+        r.tree.put(TMP, b"engine", 1);
+        let rep = m.pull().unwrap();
+        assert!(rep.failed.is_empty());
+        assert_eq!(r.tree.get(F).unwrap(), b"engine");
+        no_temps(&r);
+    }
+
+    #[test]
+    fn a_stray_temp_is_removed_and_one_outside_scope_is_not() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        r.tree.put("User/GC/sub/.lemusync-bbbbbbbb-9.tmp", b"x", 1);
+        r.tree.put("User/Other/.lemusync-bbbbbbbb-9.tmp", b"x", 1);
+        m.recover().unwrap();
+        assert_eq!(
+            r.tree.paths(),
+            vec![F, "User/Other/.lemusync-bbbbbbbb-9.tmp"]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_journal_is_kept_reported_and_blocks_apply() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        let jp = r.dir.path().join("data").join(journal::NAME);
+        std::fs::write(&jp, b"{not json").unwrap();
+        r.tree.put(TMP, b"stray", 1);
+        let rep = m.apply().unwrap();
+        assert_eq!(kinds(&rep), vec![(journal::NAME, "recover")]);
+        assert_eq!(std::fs::read(&jp).unwrap(), b"{not json");
+        assert_eq!(r.tree.get(F).unwrap(), b"one");
+        assert!(
+            r.tree.get(TMP).is_some(),
+            "nothing is swept without a journal"
+        );
+    }
+
+    #[test]
+    fn a_journal_naming_a_path_outside_the_scope_is_kept_and_reported() {
+        let r = Rig::new();
+        let m = journal_rig(&r);
+        Journal::new(
+            "User/Other/.lemusync-aaaaaaaa-1.tmp",
+            "User/Other/x",
+            &sha256_hex(b"a"),
+        )
+        .write(&r.dir.path().join("data"))
+        .unwrap();
+        let rep = m.recover().unwrap();
+        assert_eq!(kinds(&rep), vec![(journal::NAME, "recover")]);
+        assert!(r.dir.path().join("data").join(journal::NAME).exists());
+    }
+
+    #[test]
+    fn a_provider_that_reports_already_exists_leaves_the_target_and_the_other_file() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let mut h = Hooked::new(r.tree.clone());
+        h.write_new_exists = true;
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        assert_eq!(kinds(&m.apply().unwrap()), vec![(F, "io")]);
+        assert_eq!(r.tree.get(F).unwrap(), b"one");
+        no_journal(&r);
+        assert_eq!(m.pending().unwrap(), vec![F]);
     }
 }

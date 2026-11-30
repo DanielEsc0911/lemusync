@@ -158,9 +158,9 @@ Baseline: per path `{size, mtime_ms, sha256}` of the folder's file as last seen,
 
 Apply per file: (1) write the journal `{tmp, target, sha256}` with `fsx::write_atomic` **before** `write_new`; (2) `write_new(tmp)`; (3) `replace(tmp, target)`; (4) update the baseline record; (5) remove the journal. `recover()` runs at the start of `pull` and `apply` whenever a journal exists: if the folder has `tmp` with the journal's sha256 → `replace` (finish); if `tmp` is missing or partial → `delete(tmp)` and leave the target (roll back); then delete every `.lemusync-*.tmp` in scope that no journal names. `write_new` errors when the name exists (Kotlin must check that the provider didn't rename, Task 9).
 
-- [ ] **Step 1: failing tests** with fault injection after each of steps 1–4: after `recover`, the target is the old or the new bytes, never missing, and no temp file remains; a stray temp file is removed; a provider that renames on create (`write_new` reports `AlreadyExists`) leaves the target untouched.
-- [ ] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-host`, `just check`.
-- [ ] **Step 5:** docs; tick. **Commit** `feat(host): recover an interrupted write into the emulator folder`.
+- [x] **Step 1: failing tests** with fault injection after each of steps 1–4: after `recover`, the target is the old or the new bytes, never missing, and no temp file remains; a stray temp file is removed; a provider that renames on create (`write_new` reports `AlreadyExists`) leaves the target untouched.
+- [x] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-host`, `just check`.
+- [x] **Step 5:** docs; tick. **Commit** `feat(host): recover an interrupted write into the emulator folder`.
 
 ### Task 7: foreign-trait adapters in the bridge
 
