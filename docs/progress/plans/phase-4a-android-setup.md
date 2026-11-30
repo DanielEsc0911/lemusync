@@ -148,9 +148,9 @@ Baseline: per path `{size, mtime_ms, sha256}` of the folder's file as last seen,
 
 **Untrusted input:** every `Entry.path` is checked component by component (no leading `/`, no `..`, `.`, empty, `\` or NUL) and must sit under a scope entry, else skipped and logged. Caps: 10 000 entries per `list`, 64 MiB per file (the profile's `max_file_mb` if smaller); over a cap → that path or that run fails with an error, never a partial baseline. Mirror paths are confined with `fsx::ensure_no_symlinks`.
 
-- [ ] **Step 1: failing tests** with an in-memory `FakeTree`: first run pulls everything and leaves no pending; each pull row; `kept_emulator` writes both backups; apply writes only where the folder still has the baseline bytes; apply never deletes; a hostile entry (`../x`, `/x`, `a\b`, outside scope) is skipped; caps; same-size, same-mtime but different bytes is still pulled (the always-hash rule).
-- [ ] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-host`, `just check`.
-- [ ] **Step 5:** docs; tick. **Commit** `feat(host): mirror an emulator folder reached through SAF`.
+- [x] **Step 1: failing tests** with an in-memory `FakeTree`: first run pulls everything and leaves no pending; each pull row; `kept_emulator` writes both backups; apply writes only where the folder still has the baseline bytes; apply never deletes; a hostile entry (`../x`, `/x`, `a\b`, outside scope) is skipped; caps; same-size, same-mtime but different bytes is still pulled (the always-hash rule).
+- [x] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-host`, `just check`.
+- [x] **Step 5:** docs; tick. **Commit** `feat(host): mirror an emulator folder reached through SAF`.
 
 ### Task 6: journaled apply and recovery
 
