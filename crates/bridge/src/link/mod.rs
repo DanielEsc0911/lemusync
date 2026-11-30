@@ -32,9 +32,17 @@ pub(crate) struct Link {
     pub path: Option<PathBuf>,
 }
 
+/// The socket of the engine this process hosts (Android, D62); set once by `host_start`.
+pub(crate) static HOSTED: OnceLock<PathBuf> = OnceLock::new();
+
 impl Link {
-    /// The user's own daemon socket.
+    /// The hosted engine's socket when there is one, else the user's own daemon socket.
     pub(crate) fn default_socket() -> Link {
+        if let Some(path) = HOSTED.get() {
+            return Link {
+                path: Some(path.clone()),
+            };
+        }
         Link {
             // Only `NoRuntimeDir` can happen; either way there is no socket to try.
             path: socket::default_path().ok(),
@@ -64,8 +72,14 @@ pub(crate) fn runtime() -> std::io::Result<&'static Runtime> {
         .thread_name("lemusync-link")
         .enable_all()
         .build()?;
-    // A racing caller may have set it first; use whichever won, drop ours.
-    Ok(RUNTIME.get_or_init(|| rt))
+    // A racing caller may have set it first; use whichever won. Ours goes without waiting for
+    // its threads: dropping a runtime inside another runtime's thread panics.
+    if let Err(unused) = RUNTIME.set(rt) {
+        unused.shutdown_background();
+    }
+    RUNTIME
+        .get()
+        .ok_or_else(|| std::io::Error::other("runtime missing"))
 }
 
 #[cfg(test)]

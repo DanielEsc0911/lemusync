@@ -10,8 +10,7 @@ pub mod api;
 // style isn't ours, so lints are off for its output.
 #[allow(unsafe_code, clippy::all, clippy::pedantic, clippy::unwrap_used)]
 mod frb_generated;
-// Adapters from the foreign traits in `native` to the engine and host traits.
-#[allow(dead_code)] // wired by the engine host (Task 8)
+// The Android engine host and the adapters from the foreign traits in `native`.
 mod host;
 // The daemon link (plain Rust); `api::daemon` exposes it to Dart.
 mod link;

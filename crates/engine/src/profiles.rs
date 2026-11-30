@@ -49,6 +49,27 @@ pub fn bundled() -> Result<Vec<Profile>, EngineError> {
         .collect()
 }
 
+/// The folder-relative subtrees an emulator's Android profile mirrors (D63).
+///
+/// # Errors
+/// `Config` when there is no such bundled profile, it has no Android table or the table
+/// mirrors nothing.
+pub fn mirror_scope(emulator: &str) -> Result<Vec<String>, EngineError> {
+    let profile = bundled()?
+        .into_iter()
+        .find(|p| p.id == emulator)
+        .ok_or_else(|| EngineError::Config(format!("no profile {emulator}")))?;
+    let scope = platform_for(&profile, "android")
+        .map(|p| p.mirror.clone())
+        .unwrap_or_default();
+    if scope.is_empty() {
+        return Err(EngineError::Config(format!(
+            "{emulator} has no android mirror"
+        )));
+    }
+    Ok(scope)
+}
+
 fn config_err(e: &impl ToString) -> EngineError {
     EngineError::Config(e.to_string())
 }
@@ -140,7 +161,14 @@ pub fn resolve(
     override_root: Option<&Path>,
     granted: &dyn Fn(&Path) -> bool,
 ) -> Result<Option<Install>, EngineError> {
-    resolve_for(profile, loc, override_root, granted, PLATFORM)
+    // Locations with a trees folder are the Android host's (D62): its profiles read the
+    // `android` table whatever the build target (this is what Linux tests run).
+    let key = if loc.trees_dir.is_some() {
+        "android"
+    } else {
+        PLATFORM
+    };
+    resolve_for(profile, loc, override_root, granted, key)
 }
 
 /// [`resolve`] against the `key` platform table (tests read the Android table on Linux).

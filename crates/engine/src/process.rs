@@ -230,6 +230,20 @@ fn same_name(found: &str, wanted: &str) -> bool {
     }
 }
 
+/// Reports nothing running. For hosts that cannot see other apps' processes (Android, D64).
+#[derive(Default)]
+pub struct NoProcesses;
+
+impl ProcessProbe for NoProcesses {
+    fn running(&self, _names: &[String]) -> bool {
+        false
+    }
+
+    fn running_set(&self, _names_by_emulator: &[(String, Vec<String>)]) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+}
+
 /// For tests: reports "running" when set.
 #[derive(Default)]
 pub struct FakeProbe(AtomicBool);
@@ -258,6 +272,13 @@ impl ProcessProbe for FakeProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_processes_reports_nothing() {
+        let names = vec![("dolphin".to_owned(), vec!["dolphin-emu".to_owned()])];
+        assert!(!NoProcesses.running(&["dolphin-emu".to_owned()]));
+        assert!(NoProcesses.running_set(&names).is_empty());
+    }
 
     #[test]
     fn the_fake_probe_reports_what_it_is_told() {

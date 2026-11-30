@@ -2176,6 +2176,7 @@ dependencies = [
  "rustls-platform-verifier",
  "tempfile",
  "tokio",
+ "tracing",
  "uniffi",
  "zeroize",
 ]

@@ -89,3 +89,36 @@ pub trait ForeignTree: Send + Sync {
     fn replace(&self, tmp: String, target: String) -> Result<(), ForeignError>;
     fn delete(&self, rel: String) -> Result<(), ForeignError>;
 }
+
+/// Starts the engine inside this app process (Android, D62). Idempotent. Kotlin calls it once
+/// from `MainActivity`, after the TLS setup.
+///
+/// # Errors
+/// A [`HostError`] code; see its variants.
+#[uniffi::export]
+#[allow(clippy::needless_pass_by_value)] // UniFFI hands owned values
+pub fn host_start(
+    files_dir: String,
+    secrets: std::sync::Arc<dyn ForeignSecrets>,
+    trees: std::collections::HashMap<String, std::sync::Arc<dyn ForeignTree>>,
+) -> Result<(), crate::host::HostError> {
+    crate::host::start_global(
+        &files_dir,
+        secrets,
+        trees,
+        lemusync_engine::KdfParams::DEFAULT,
+    )
+}
+
+/// Stores the folder the user picked for `emulator`, mirrors it and grants the mirror.
+///
+/// # Errors
+/// A [`HostError`] code; `Config` before `host_start`.
+#[uniffi::export]
+#[allow(clippy::needless_pass_by_value)] // UniFFI hands owned values
+pub fn host_add_tree(
+    emulator: String,
+    tree: std::sync::Arc<dyn ForeignTree>,
+) -> Result<(), crate::host::HostError> {
+    crate::host::add_tree_global(&emulator, tree)
+}

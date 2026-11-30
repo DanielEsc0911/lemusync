@@ -2,4 +2,5 @@
 //! generated Dart binding (`app/lib/src/rust/`).
 
 pub mod daemon;
+pub mod host;
 pub mod probe;

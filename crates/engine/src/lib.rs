@@ -45,7 +45,6 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use lemusync_core::DeviceId;
-use lemusync_crypto::KdfParams;
 
 pub use accounts::{MapChoice, MapOutcome};
 pub use error::EngineError;
@@ -56,6 +55,7 @@ pub use games::{GameEntry, stream_prefix};
 pub use lease::{Acquire, LeaseHandle};
 pub use lemusync_core::VersionId;
 pub use lemusync_core::game_ref::owns;
+pub use lemusync_crypto::KdfParams;
 pub use lemusync_store::redact;
 pub use library::{LibraryEntry, PlayerStream, RECENT_MAX, RecentItem, library, recent};
 pub use local_config::{
@@ -63,7 +63,8 @@ pub use local_config::{
 };
 pub use locations::Locations;
 pub use play::{LeaseChoice, PlayPrompt};
-pub use process::{Child, FakeProbe, Launcher, OsLauncher, OsProbe, ProcessProbe};
+pub use process::{Child, FakeProbe, Launcher, NoProcesses, OsLauncher, OsProbe, ProcessProbe};
+pub use profiles::mirror_scope;
 pub use progress::{ConnectionSink, ProgressSink};
 pub use remote::only_player;
 pub use remote_play::{PROMPT_TIMEOUT, PlayCall, PlayFrame};

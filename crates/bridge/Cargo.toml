@@ -29,6 +29,7 @@ lemusync-engine = { path = "../engine" }
 lemusync-host = { path = "../host" }
 lemusync-ipc = { path = "../ipc" }
 zeroize = { workspace = true }
+tracing = { workspace = true }
 futures-util = { workspace = true }
 # `rt-multi-thread` and `net` beyond the plan's list: `link` owns a 1-worker runtime for the
 # event stream (V-SHELL-1) and the IPC client uses Unix sockets.
