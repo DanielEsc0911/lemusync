@@ -6,40 +6,61 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lemusync_api::{Event, PlayAnswer, Request, Response};
+use lemusync_api::{ErrorBody, Event, PlayAnswer, Request, Response};
 use lemusync_engine::{PlayCall, PlayFrame, ServiceHandle};
 use lemusync_ipc::{Incoming, Server};
 use tokio::sync::{broadcast, mpsc};
 
-/// What a hook returns.
+/// What `after` returns.
 pub type HookFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
-/// How long a hook may run before the request goes on without it.
+/// What `before` returns: a ticket (a held lock) or the answer that refuses the request.
+pub type BeforeFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<Ticket>, Response>> + Send + 'a>>;
+
+/// Whatever `before` needs kept alive until the request is done (a lock guard). The connection
+/// task owns it on its stack, so a drop, cancel or panic releases it.
+pub type Ticket = Box<dyn std::any::Any + Send>;
+
+/// How long `before` may run before the request is refused as `busy`.
 pub const HOOK_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Runs around requests that read or write saves (`touches_saves`). Never fails a request: log instead.
+/// Runs around requests that read or write saves (`touches_saves`).
 ///
 /// Hooks are per connection and may overlap across connections, so an implementation that needs
 /// exclusion must lock itself (the Android one does). Syncs the service starts by itself never
-/// call hooks (Android runs the service with `background: false`, D62). Each hook is bounded by
-/// [`HOOK_TIMEOUT`]; on expiry it is dropped, logged, and the request carries on.
+/// call hooks (Android runs the service with `background: false`, D62). `before` is bounded by
+/// [`HOOK_TIMEOUT`]; on expiry or `Err` the request never reaches the engine and the client gets
+/// `Response::Error` (`busy` on expiry). The ticket stays with the serve loop until `after`.
 pub trait Hooks: Send + Sync {
     /// Before the service runs `req`.
-    fn before<'a>(&'a self, req: &'a Request) -> HookFuture<'a>;
-    /// After the service answered `req`.
-    fn after<'a>(&'a self, req: &'a Request) -> HookFuture<'a>;
+    fn before<'a>(&'a self, req: &'a Request) -> BeforeFuture<'a>;
+    /// After the service answered `req`; the ticket is dropped when this returns.
+    fn after<'a>(&'a self, req: &'a Request, ticket: Option<Ticket>) -> HookFuture<'a>;
+    /// Whether a client may stop the engine. The daemon yes; the Android host no.
+    fn allows_shutdown(&self) -> bool {
+        true
+    }
 }
 
 /// No hooks: the daemon's.
 pub struct NoHooks;
 
 impl Hooks for NoHooks {
-    fn before<'a>(&'a self, _: &'a Request) -> HookFuture<'a> {
+    fn before<'a>(&'a self, _: &'a Request) -> BeforeFuture<'a> {
+        Box::pin(async { Ok(None) })
+    }
+    fn after<'a>(&'a self, _: &'a Request, _: Option<Ticket>) -> HookFuture<'a> {
         Box::pin(async {})
     }
-    fn after<'a>(&'a self, _: &'a Request) -> HookFuture<'a> {
-        Box::pin(async {})
-    }
+}
+
+fn refusal(code: &str, message: &str) -> Response {
+    Response::Error(ErrorBody {
+        code: code.to_owned(),
+        message: message.to_owned(),
+        detail: None,
+    })
 }
 
 /// Whether `req` reads or writes saves. No `_` arm: a new request forces a choice here.
@@ -183,6 +204,12 @@ async fn connection(
                     return;
                 }
             }
+            Request::Shutdown if !hooks.allows_shutdown() => {
+                let r = refusal("not_allowed", "this host cannot be stopped by a client");
+                if conn.send(&r).await.is_err() {
+                    return;
+                }
+            }
             Request::Shutdown => {
                 let r = handle.call(Request::Shutdown).await;
                 let _ = conn.send(&r).await;
@@ -192,10 +219,19 @@ async fn connection(
             other => {
                 // Clone only when hooked: unhooked requests may carry secrets (Join, Init).
                 let r = if touches_saves(&other) {
-                    bounded("before", hooks.before(&other), hook_timeout).await;
-                    let r = handle.call(other.clone()).await;
-                    bounded("after", hooks.after(&other), hook_timeout).await;
-                    r
+                    match tokio::time::timeout(hook_timeout, hooks.before(&other)).await {
+                        Ok(Ok(ticket)) => {
+                            // The ticket lives on this stack: a panic or drop releases it.
+                            let r = handle.call(other.clone()).await;
+                            hooks.after(&other, ticket).await;
+                            r
+                        }
+                        Ok(Err(refused)) => refused,
+                        Err(_) => {
+                            tracing::warn!("before hook timed out after {hook_timeout:?}");
+                            refusal("busy", "another save operation is running; try again")
+                        }
+                    }
                 } else {
                     handle.call(other).await
                 };
@@ -204,12 +240,6 @@ async fn connection(
                 }
             }
         }
-    }
-}
-
-async fn bounded(which: &str, hook: HookFuture<'_>, limit: Duration) {
-    if tokio::time::timeout(limit, hook).await.is_err() {
-        tracing::warn!("{which} hook timed out after {limit:?}; going on without it");
     }
 }
 
@@ -284,11 +314,11 @@ mod tests {
     }
 
     impl Hooks for Counting {
-        fn before<'a>(&'a self, req: &'a Request) -> HookFuture<'a> {
+        fn before<'a>(&'a self, req: &'a Request) -> BeforeFuture<'a> {
             self.0.lock().unwrap().push(format!("before:{}", name(req)));
-            Box::pin(async {})
+            Box::pin(async { Ok(None) })
         }
-        fn after<'a>(&'a self, req: &'a Request) -> HookFuture<'a> {
+        fn after<'a>(&'a self, req: &'a Request, _: Option<Ticket>) -> HookFuture<'a> {
             self.0.lock().unwrap().push(format!("after:{}", name(req)));
             Box::pin(async {})
         }
@@ -362,18 +392,52 @@ mod tests {
     struct Slow(Mutex<Vec<&'static str>>);
 
     impl Hooks for Slow {
-        fn before<'a>(&'a self, _: &'a Request) -> HookFuture<'a> {
+        fn before<'a>(&'a self, _: &'a Request) -> BeforeFuture<'a> {
             self.0.lock().unwrap().push("before");
-            Box::pin(tokio::time::sleep(Duration::from_secs(3600)))
+            Box::pin(async {
+                tokio::time::sleep(Duration::from_secs(3600)).await;
+                Ok(None)
+            })
         }
-        fn after<'a>(&'a self, _: &'a Request) -> HookFuture<'a> {
+        fn after<'a>(&'a self, _: &'a Request, _: Option<Ticket>) -> HookFuture<'a> {
             self.0.lock().unwrap().push("after");
             Box::pin(async {})
         }
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_hook_past_the_timeout_still_gets_the_request_answered() {
+    /// Refuses shutdown; its ticket flips a flag when dropped.
+    struct Strict(Arc<std::sync::atomic::AtomicBool>);
+
+    struct Flag(Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for Flag {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    impl Hooks for Strict {
+        fn before<'a>(&'a self, _: &'a Request) -> BeforeFuture<'a> {
+            let t: Ticket = Box::new(Flag(self.0.clone()));
+            Box::pin(async move { Ok(Some(t)) })
+        }
+        fn after<'a>(&'a self, _: &'a Request, _: Option<Ticket>) -> HookFuture<'a> {
+            Box::pin(async {})
+        }
+        fn allows_shutdown(&self) -> bool {
+            false
+        }
+    }
+
+    type Rig = (
+        tempfile::TempDir,
+        std::path::PathBuf,
+        ServiceHandle,
+        tokio::task::JoinHandle<()>,
+        std::thread::JoinHandle<Engine>,
+        mpsc::Receiver<()>,
+    );
+
+    fn rig(hooks: Arc<dyn Hooks>, timeout: Duration) -> Rig {
         let root = tempfile::tempdir().unwrap();
         let mut env = EngineEnv::system().unwrap();
         env.locations = Locations::under(root.path());
@@ -384,18 +448,51 @@ mod tests {
         let thread = service.spawn().unwrap();
         let path = root.path().join("host.sock");
         let server = Server::bind(&path).unwrap();
-        let hooks = Arc::new(Slow(Mutex::default()));
-        let (quit_tx, _quit_rx) = mpsc::channel(1);
+        let (quit_tx, quit_rx) = mpsc::channel(1);
         let task = tokio::spawn(serve_with_timeout(
             server,
             handle.clone(),
-            hooks.clone(),
+            hooks,
             quit_tx,
-            Duration::from_millis(50),
+            timeout,
         ));
+        (root, path, handle, task, thread, quit_rx)
+    }
+
+    fn code(r: &Response) -> &str {
+        match r {
+            Response::Error(e) => &e.code,
+            _ => "",
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_before_past_the_timeout_is_busy_and_the_engine_sees_nothing() {
+        let hooks = Arc::new(Slow(Mutex::default()));
+        let (_root, path, handle, task, thread, _q) = rig(hooks.clone(), Duration::from_millis(50));
+        let mut c = Client::connect(&path, "test").await.unwrap();
+        let r = c.call(Request::Sync { dry_run: true }).await.unwrap();
+        assert_eq!(code(&r), "busy");
+        assert_eq!(*hooks.0.lock().unwrap(), ["before"]);
+        task.abort();
+        handle.stop().await;
+        tokio::task::spawn_blocking(move || thread.join())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_ticket_is_released_after_the_request_and_shutdown_can_be_refused() {
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (_root, path, handle, task, thread, mut quit) =
+            rig(Arc::new(Strict(dropped.clone())), HOOK_TIMEOUT);
         let mut c = Client::connect(&path, "test").await.unwrap();
         c.call(Request::Sync { dry_run: true }).await.unwrap();
-        assert_eq!(*hooks.0.lock().unwrap(), ["before", "after"]);
+        assert!(dropped.load(std::sync::atomic::Ordering::SeqCst));
+        let r = c.call(Request::Shutdown).await.unwrap();
+        assert_eq!(code(&r), "not_allowed");
+        assert!(quit.try_recv().is_err());
         task.abort();
         handle.stop().await;
         tokio::task::spawn_blocking(move || thread.join())

@@ -18,15 +18,22 @@ class FoldersReport {
   /// Files the emulator changed meanwhile: its bytes were kept, both versions backed up.
   final int keptEmulator;
 
+  /// Folders that failed outright (revoked grant, unreadable). The counts above still hold.
+  final int failedTrees;
+
   const FoldersReport({
     required this.applied,
     required this.skipped,
     required this.keptEmulator,
+    required this.failedTrees,
   });
 
   @override
   int get hashCode =>
-      applied.hashCode ^ skipped.hashCode ^ keptEmulator.hashCode;
+      applied.hashCode ^
+      skipped.hashCode ^
+      keptEmulator.hashCode ^
+      failedTrees.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -35,7 +42,8 @@ class FoldersReport {
           runtimeType == other.runtimeType &&
           applied == other.applied &&
           skipped == other.skipped &&
-          keptEmulator == other.keptEmulator;
+          keptEmulator == other.keptEmulator &&
+          failedTrees == other.failedTrees;
 }
 
 /// `engine_locked`, `bind_failed`, `config`, `secrets`, `tree`.

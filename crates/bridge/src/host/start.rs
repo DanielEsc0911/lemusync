@@ -20,6 +20,9 @@ use super::{SecretsAdapter, TreeAdapter};
 use crate::link;
 use crate::native::{ForeignSecrets, ForeignTree};
 
+/// Longest socket path the host binds (`sockaddr_un.sun_path` is 108 on Linux and Android).
+const MAX_SOCKET_PATH: usize = 100;
+
 pub(crate) struct Host {
     gate: Arc<Gate>,
     handle: ServiceHandle,
@@ -70,7 +73,13 @@ impl Host {
         let engine = Engine::open(env).map_err(|e| engine_err(&e))?;
         let gate = Arc::new(Gate::default());
         for (emulator, tree) in trees {
-            let mirror = mirror_for(files_dir, &emulator, tree)?;
+            let mirror = match mirror_for(files_dir, &emulator, tree) {
+                Ok(m) => m,
+                Err(e) => {
+                    tracing::warn!("tree {emulator} skipped: {e}");
+                    continue;
+                }
+            };
             // Interrupted Apply first, then the pull. A folder that fails now (revoked grant)
             // must not keep the app from starting: the next pull reports it.
             if let Err(e) = mirror.recover().and_then(|_| mirror.pull()) {
@@ -79,6 +88,10 @@ impl Host {
             gate.set(&emulator, Arc::new(mirror));
         }
         let socket = files_dir.join("run/daemon.sock");
+        // `sun_path` holds about 108 bytes; stay clear of the limit.
+        if socket.as_os_str().len() > MAX_SOCKET_PATH {
+            return Err(HostError::BindFailed);
+        }
         let _entered = rt.enter();
         let server = Server::bind(&socket).map_err(|_| HostError::BindFailed)?;
         let (service, handle) = Service::new(
@@ -112,9 +125,9 @@ impl Host {
         emulator: &str,
         tree: Arc<dyn TreeFs>,
     ) -> Result<(), HostError> {
-        let mirror = mirror_for(&self.files_dir, emulator, tree)?;
+        let mirror = Arc::new(mirror_for(&self.files_dir, emulator, tree)?);
         let dir = self.files_dir.join("trees").join(emulator);
-        self.gate.add(emulator, Arc::new(mirror)).await?;
+        self.gate.pull_once(mirror.clone()).await?;
         let granted = self
             .handle
             .call(Request::GrantAdd {
@@ -122,7 +135,11 @@ impl Host {
             })
             .await;
         match granted {
-            Response::Path(_) => Ok(()),
+            // Registered only now: a refused grant leaves no half-added folder.
+            Response::Path(_) => {
+                self.gate.set(emulator, mirror);
+                Ok(())
+            }
             _ => Err(HostError::Config),
         }
     }

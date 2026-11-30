@@ -47,4 +47,6 @@ pub struct FoldersReport {
     pub skipped: u32,
     /// Files the emulator changed meanwhile: its bytes were kept, both versions backed up.
     pub kept_emulator: u32,
+    /// Folders that failed outright (revoked grant, unreadable). The counts above still hold.
+    pub failed_trees: u32,
 }

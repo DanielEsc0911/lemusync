@@ -298,6 +298,27 @@ fn read_xml_key(file: &Path, key: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn locations_without_trees_resolve_the_linux_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let loc = Locations::under(dir.path());
+        assert!(loc.trees_dir.is_none());
+        write(
+            &dir.path()
+                .join("trees/dolphin/GC/USA/Card A/01-GZ2E-gczelda2.gci"),
+            "x",
+        );
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
+        let all = |_: &Path| true;
+        assert!(resolve(&dolphin, &loc, None, &all).unwrap().is_none());
+        assert!(!vars(&dolphin, &loc, PLATFORM).unwrap().contains_key("tree"));
+    }
+
     #[test]
     fn android_tree_expands_only_when_its_folder_exists_and_finds_the_gci() {
         let dir = tempfile::tempdir().unwrap();
