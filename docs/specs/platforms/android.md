@@ -15,9 +15,24 @@ Android is the most common portable emulation platform. It also restricts file a
 |---|---|---|
 | Public shared storage (e.g., `/storage/emulated/0/RetroArch`) | SAF tree grant, or "All files access" (`MANAGE_EXTERNAL_STORAGE`) | Play only allows All-files access for qualifying app types. Backup/sync qualification must be verified (SP3). F-Droid/GitHub builds can offer it freely |
 | SD cards / USB | SAF tree grant | Persistable permissions |
-| `Android/data/<other app>` | **Not accessible** to other apps on Android 11+ (and SAF blocks it on 13+) | Users must switch the emulator to a public folder. Profiles' `recommend` explains how per emulator |
+| `Android/data/<other app>` | **Not accessible** to other apps on Android 11+ (and SAF blocks it on 13+) | Users must switch the emulator to a public folder (this applies only to emulators without a documents provider; see [Folder access](#folder-access)). Profiles' `recommend` explains how per emulator |
 
 SAF is slow for large trees, so only the specific save subtrees are scanned.
+
+Emulators whose folder has a documents provider (Dolphin, [D63](../../decisions.md#d63-android-reaches-an-emulators-folder-through-saf-via-a-private-mirror-writes-into-that-folder-need-the-users-apply-2026-11-29)) are reached through the mirror in [Folder access](#folder-access) instead.
+
+## Engine host
+The app hosts the engine service on `<filesDir>/run/daemon.sock` through `lemusync_ipc::Server::bind` (directory `0700`, socket `0600`, peer-UID check), the same protocol and `link` client as desktop ([D62](../../decisions.md#d62-on-android-the-app-hosts-the-engine-service-on-an-app-private-socket-2026-11-29)). It is not a network port ([B2](../../rules.md#b2-security-first-no-backdoors-no-exploits)). The service runs with its folder watcher, process poller and scheduled syncs off (`ServiceConfig.background = false`): every sync is a request, so every sync passes the mirror hooks. The connection loop is the `host` crate, shared with the daemon ([architecture §Layers](../architecture.md#layers)).
+
+## Folder access
+The engine sees plain paths (`<filesDir>/trees/<emulator>/`); only the profile's `mirror` subtrees are copied ([D63](../../decisions.md#d63-android-reaches-an-emulators-folder-through-saf-via-a-private-mirror-writes-into-that-folder-need-the-users-apply-2026-11-29)).
+- **Pull** (folder → mirror) runs before every request that reads or writes saves. It never writes the folder.
+- **Apply** (mirror → folder) runs only from an explicit user action that first says "Close Dolphin first" (Android cannot see whether Dolphin runs). It writes a file only if the folder's copy still has the baseline's bytes, through a journaled temp-then-replace, and never deletes in the folder in this phase.
+- A file Dolphin changed while the mirror also holds a newer engine version keeps Dolphin's bytes. Both versions are first copied to `<filesDir>/data/mirror-backup/<ms>/` and the report lists the path ("kept Dolphin's save"). The other version is in the remote history, so nothing is lost; a real conflict is Phase 4b.
+- A `SaveFs` rewrite of the engine is rejected for now (P1).
+
+## First build scope
+([D64](../../decisions.md#d64-scope-of-the-first-android-build-2026-11-29).) S3-compatible storage only in the Storage step. Dolphin GameCube only. Sync runs while the app is open: on start, on resume and from **Sync now**. No foreground service, WorkManager, launching or process detection yet (Phase 4b). Home's not-set-up state hides its CLI lines.
 
 ## Background work
 | Need | Mechanism |
@@ -43,3 +58,9 @@ Now: GitHub Releases APKs (one per ABI) signed with the maintainer's own release
 - **V-AND-3** Launch intents with a game path for each emulator (SP3).
 - **V-AND-4** Live Update promotion rules and OEM rendering (SP4).
 - **V-AND-5** F-Droid build of a Flutter + Rust app (Phase 4).
+- **V-AND-6** An app can bind a Unix socket in its files dir under SELinux (Phase 4a Task 15).
+- **V-AND-7** Dolphin for Android exposes its user folder through a documents provider that `ACTION_OPEN_DOCUMENT_TREE` can grant, with create, delete and rename (Phase 4a Task 15).
+- **V-AND-8** Dolphin for Android's default GameCube slot A is a GCI folder at `GC/<region>/Card A` in that user folder (Phase 4a Task 15).
+- **V-AND-9** Reconcile time for Dolphin's `GC` subtree over SAF (budget 1 s unchanged) (Phase 4a Task 15).
+- **V-AND-10** Dolphin's provider updates `COLUMN_LAST_MODIFIED` on every save write (Phase 4a Task 15).
+- **V-AND-11** The engine and bridge build for the three Android targets with the host (Phase 4a Task 8).

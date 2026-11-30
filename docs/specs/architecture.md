@@ -31,9 +31,10 @@ Crates live under `crates/` with package names `lemusync-<dir>`. Dependencies on
 | `api` | Engine API: request/response/event types and the `EngineApi` trait. Stable and versioned | — |
 | `engine` | Orchestration: scanning, watching, snapshots, transfers, leases, journal, state DB, scheduler. Implements `EngineApi` | core, crypto, store, api |
 | `ipc` | Local-socket transport: framing, handshake, `EngineApi` client and server | api |
-| `daemon` | `lemusyncd` binary: service lifecycle, tray, notifications, sleep inhibition | api, engine, ipc |
+| `host` | Serve the engine service over IPC: the connection loop shared by the daemon and the Android app; the Android folder mirror | api, engine, ipc |
+| `daemon` | `lemusyncd` binary: service lifecycle, tray, notifications, sleep inhibition | api, engine, ipc, host |
 | `cli` | `lemusync` binary | api, engine, ipc |
-| `bridge` | Mobile/desktop UI bindings: flutter_rust_bridge + UniFFI in one cdylib | api, engine, ipc |
+| `bridge` | Mobile/desktop UI bindings: flutter_rust_bridge + UniFFI in one cdylib | api, engine, ipc, host |
 
 Rules:
 - `unsafe_code = "forbid"` in every crate except `bridge` (generated FFI) ([B2](../rules.md#b2-security-first-no-backdoors-no-exploits)).
@@ -45,7 +46,7 @@ Rules:
 |---|---|---|
 | Windows, macOS, Linux desktop | `lemusyncd` (user-level service, owns tray and notifications) + Flutter app (on demand) + `lemusync` CLI | daemon |
 | Headless (Pi, server) | `lemusyncd --headless` + CLI | daemon |
-| Android | App process. Kotlin service/jobs keep it alive during work | bridge (in-process) |
+| Android | App process. Kotlin service/jobs keep it alive during work | bridge (in-process); the app hosts the service on a private socket ([D62](../decisions.md#d62-on-android-the-app-hosts-the-engine-service-on-an-app-private-socket-2026-11-29)) |
 | iOS | App process (also used by App Intents and background tasks) | bridge (in-process) |
 
 - **One engine per user profile.** The engine takes an exclusive lock on its state directory. A second instance exits with a clear error. On desktop the CLI talks to the daemon. If no daemon is running, the CLI may run the engine itself for one command, holding the same lock. While the daemon runs, it answers `status`, `pause`, `resume` and event subscriptions at once from its own status model and runs other commands one at a time ([D35](../decisions.md#d35-the-cli-is-the-daemons-client-while-it-runs-2026-10-28)). The CLI side is `crates/cli/src/daemon_client.rs`: an `Api` that is either the local `Engine` or a `Daemon` connection, with the same calls and results; the daemon side maps each request to the engine call in `crates/engine/src/remote.rs` and runs `play` with prompts as server→client frames (`crates/engine/src/remote_play.rs`, `crates/daemon/src/run.rs`). A client that drops mid-`play` gets the non-interactive answer for every later question; the session still uploads and releases its lease.

@@ -33,7 +33,7 @@ Answered 2026-11-26: 1 → [D46](../../decisions.md#d46-secrets-typed-in-the-des
 
 ## Order
 
-Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (games flows) after 3b's review. Tasks 9–12 (setup flows) follow the games flows. Task 13 is the gate: stop and wait for the maintainer.
+Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (games flows) after 3b's review. Tasks 9–12 (setup flows) follow the games flows. Task 13 is the gate: stop and wait for the maintainer. Tasks 9–12 run in the [Phase 4a plan](phase-4a-android-setup.md) instead ([D61](../../decisions.md#d61-android-setup-comes-before-the-rest-of-3c-and-m3-2026-11-29)).
 
 ## File map
 
@@ -167,7 +167,7 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Files:** `app/lib/screens/setup/{join,map_accounts}.dart`, tests, docs (navigation §Join as built).
 
-**Flow:** Welcome → Join → Storage → Passphrase or recovery key → This device → Map accounts (scan's accounts, proposed by name, confirm; keep/replace when both sides have files, `accounts_map` `NeedsChoice`) → Find emulators → Initial sync (pull) → Home.
+**Flow:** Welcome → Join → Storage → Passphrase or recovery key → This device → Find emulators → Map accounts (scan's accounts, proposed by name, confirm; keep/replace when both sides have files, `accounts_map` `NeedsChoice`; [D65](../../decisions.md#d65-join-finds-emulators-before-it-maps-accounts-on-every-platform-2026-11-29)) → Initial sync (pull) → Home.
 
 - [ ] **Step 1: failing tests:** both secret kinds; map proposal by name; `NeedsChoice` asks keep or replace with a confirmation on Replace; pull progress. Goldens: Map accounts at 390 and 900, light, en (2 PNGs).
 - [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(app): join an existing repo from the app`.
