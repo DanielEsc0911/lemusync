@@ -35,8 +35,8 @@ The engine derives the tier. Profiles don't declare it ([D9](../decisions.md#d9-
 | `requires_closed` | bool, default `true` | Never snapshot or restore while the emulator runs |
 | `platforms.<os>.roots` | [template] | Candidate base folders, in priority order (`os`: windows, macos, linux, android, ios) |
 | `platforms.<os>.config_roots` | [string] | Config folder for each entry of `roots`, same order (Cemu keeps `settings.xml` outside its data folder). Optional; defaults to the matching root |
-| `platforms.<os>.process` | [string] | Process names for detection (desktop) |
-| `platforms.android.mirror` | [string] | Android only (D63): subtrees of the emulator's folder copied into the app-private mirror, each relative, `/`-separated, with no `..`, empty or `.` component, `\` or NUL. Empty elsewhere. `process` is optional (Android has none yet) |
+| `platforms.<os>.process` | [string] | Process names for detection; required except on `android` |
+| `platforms.android.mirror` | [string] | Android only (D63): subtrees of the emulator's folder copied into the app-private mirror, each relative, `/`-separated, with no `..`, empty or `.` component, `\` or NUL. Android only: a non-empty `mirror` on any other platform is an error, and entries must not repeat or contain one another (`GC` and `GC/USA`). `process` is optional here (Android has none yet) |
 | `platforms.android.package` | string | Package name for launching and detection |
 | `config_keys` | [{file, format, key, var, default?}] | Read a user-customised path from the emulator's config (`format`: xml, ini, json) into variable `var`; optional `default` is the value used when the key is missing |
 | `saves.root` | template | Save root under the base folder |
@@ -63,7 +63,7 @@ Allowed variables: `{base}` `{home}` `{xdg_data}` `{xdg_config}` `{appdata}` `{l
 
 The M1a parser (`crates/core/src/profile.rs`) supports `{home}` `{xdg_data}` `{xdg_config}` `{exe_dir}` `{flatpak:<app-id>}` plus `{base}` `{mlc}` and captures; the other variables arrive with the platforms that need them.
 
-`{tree}` is `<files>/trees/<profile id>`, the app-private mirror of the emulator's folder on Android ([D63](../decisions.md)). It has a value only when that folder exists; otherwise a root using it is skipped, like a missing `{exe_dir}`.
+`{tree}` is `<files>/trees/<profile id>`, the app-private mirror of the emulator's folder on Android ([D63](../decisions.md#d63-android-reaches-an-emulators-folder-through-saf-via-a-private-mirror-writes-into-that-folder-need-the-users-apply-2026-11-29)). It has a value only when that folder exists; otherwise a root using it is skipped, like a missing `{exe_dir}`.
 
 ### Platform tables
 The engine reads one table per build: `android` on Android, `linux` everywhere else (`PLATFORM` in `crates/core/src/profile.rs`; macOS and Windows still read `linux` until their SP7 pass).

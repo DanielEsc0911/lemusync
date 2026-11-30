@@ -66,6 +66,7 @@ impl Locations {
     /// The app's private files folder on Android; every path stays under `files_dir` (D62).
     #[must_use]
     pub fn android(files_dir: &Path) -> Self {
+        debug_assert!(files_dir.is_absolute());
         let home = files_dir.join("home");
         Self {
             config_dir: files_dir.join("config/lemusync"),

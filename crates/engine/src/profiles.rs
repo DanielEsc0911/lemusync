@@ -87,7 +87,7 @@ fn valid_app_id(app: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-fn platform_for<'a>(profile: &'a Profile, key: &str) -> Option<&'a Platform> {
+pub(crate) fn platform_for<'a>(profile: &'a Profile, key: &str) -> Option<&'a Platform> {
     profile.platforms.get(key)
 }
 
@@ -105,15 +105,15 @@ fn vars(
     );
     if let Some(trees) = &loc.trees_dir {
         let tree = trees.join(&profile.id);
-        if tree.is_dir() {
+        if std::fs::symlink_metadata(&tree).is_ok_and(|m| m.is_dir()) {
             v.insert("tree".to_owned(), tree.display().to_string());
         }
     }
-    if let Some(linux) = platform_for(profile, key) {
-        for t in linux
+    if let Some(platform) = platform_for(profile, key) {
+        for t in platform
             .roots
             .iter()
-            .chain(linux.config_roots.iter().flatten())
+            .chain(platform.config_roots.iter().flatten())
         {
             if let Some(app) = flatpak_of(t) {
                 if !valid_app_id(app) {
@@ -151,19 +151,19 @@ pub(crate) fn resolve_for(
     granted: &dyn Fn(&Path) -> bool,
     key: &str,
 ) -> Result<Option<Install>, EngineError> {
-    let Some(linux) = platform_for(profile, key) else {
+    let Some(platform) = platform_for(profile, key) else {
         return Ok(None);
     };
     let mut vars = vars(profile, loc, key)?;
     let mut found = None;
-    for (i, root) in linux.roots.iter().enumerate() {
+    for (i, root) in platform.roots.iter().enumerate() {
         let Ok(base) = expand(root, &vars) else {
             continue;
         };
         let base = PathBuf::from(base);
         let wanted = override_root.is_none_or(|o| o == base);
         if wanted && base.is_dir() {
-            let config = linux
+            let config = platform
                 .config_roots
                 .as_ref()
                 .and_then(|c| c.get(i))
@@ -275,7 +275,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let files = dir.path().join("files");
         let loc = Locations::android(&files);
-        let dolphin = bundled().unwrap().remove(1);
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
         let all = |_: &Path| true;
         assert!(
             resolve_for(&dolphin, &loc, None, &all, "android")
@@ -300,7 +304,11 @@ mod tests {
     fn the_platform_key_selects_the_table() {
         let dir = tempfile::tempdir().unwrap();
         let loc = Locations::under(dir.path());
-        let dolphin = bundled().unwrap().remove(1);
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
         assert!(
             resolve_for(&dolphin, &loc, None, &|_| true, "android")
                 .unwrap()
@@ -311,6 +319,25 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_tree_folder_is_not_a_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::create_dir_all(files.join("trees")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, files.join("trees/dolphin")).unwrap();
+        let loc = Locations::android(&files);
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
+        let v = vars(&dolphin, &loc, "android").unwrap();
+        assert!(!v.contains_key("tree"));
     }
 
     fn cemu() -> Profile {
@@ -343,7 +370,11 @@ mod tests {
     }
 
     fn dolphin() -> Profile {
-        bundled().unwrap().remove(1)
+        bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap()
     }
 
     #[test]

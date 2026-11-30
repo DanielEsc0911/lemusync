@@ -440,7 +440,7 @@ impl Profile {
         {
             return Err(ProfileError::Field("saves.max_file_mb"));
         }
-        for platform in self.platforms.values() {
+        for (key, platform) in &self.platforms {
             for t in platform
                 .roots
                 .iter()
@@ -462,7 +462,14 @@ impl Profile {
             {
                 return Err(ProfileError::Field("process"));
             }
-            if !platform.mirror.iter().all(|m| valid_mirror(m)) {
+            let android = key == "android";
+            if platform.process.is_empty() && !android {
+                return Err(ProfileError::Field("process"));
+            }
+            if (!android && !platform.mirror.is_empty())
+                || !platform.mirror.iter().all(|m| valid_mirror(m))
+                || mirror_overlaps(&platform.mirror)
+            {
                 return Err(ProfileError::Field("mirror"));
             }
         }
@@ -555,6 +562,19 @@ fn check_launch(args: &[String]) -> Result<(), ProfileError> {
 
 fn valid_mirror(m: &str) -> bool {
     !m.contains(['\\', '\0']) && m.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
+}
+
+/// True when two entries are equal or one contains the other (`GC` and `GC/USA`).
+fn mirror_overlaps(mirror: &[String]) -> bool {
+    mirror.iter().enumerate().any(|(i, a)| {
+        mirror.iter().skip(i + 1).any(|b| {
+            a == b
+                || b.strip_prefix(a.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+                || a.strip_prefix(b.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+        })
+    })
 }
 
 fn is_allowed(name: &str) -> bool {
@@ -650,11 +670,14 @@ pub fn parse_pattern(pattern: &str) -> Result<Vec<PatternPart>, ProfileError> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn mirror_entries_must_be_clean_relative_paths() {
         let with = |m: &str| {
-            let t = include_str!("../../../profiles/dolphin.toml")
-                .replace("mirror = [\"GC\"]", &format!("mirror = [{m}]"));
+            let base = include_str!("../../../profiles/dolphin.toml");
+            let t = base.replace("mirror = [\"GC\"]", &format!("mirror = [{m}]"));
+            assert_ne!(t, base);
             Profile::from_toml(&t)
         };
         assert!(with("\"GC\", \"a/b\"").is_ok());
@@ -671,9 +694,38 @@ mod tests {
         ] {
             assert!(with(&format!("\"{bad}\"")).is_err(), "{bad:?}");
         }
+        assert!(with("\"GC\", \"GC\"").is_err());
+        assert!(with("\"GC\", \"GC/USA\"").is_err());
+        assert!(with("\"GC/USA\", \"GC\"").is_err());
+        assert!(with("\"GC\", \"GCX\"").is_ok());
     }
 
-    use super::*;
+    #[test]
+    fn process_is_required_except_on_android_and_mirror_only_on_android() {
+        let base = include_str!("../../../profiles/dolphin.toml");
+        let no_process = base.replace("process = [\"dolphin-emu\"]\n", "");
+        assert_ne!(no_process, base);
+        assert!(matches!(
+            Profile::from_toml(&no_process),
+            Err(ProfileError::Field("process"))
+        ));
+        assert!(Profile::from_toml(base).is_ok());
+        let linux_mirror = base.replace(
+            "process = [\"dolphin-emu\"]",
+            "process = [\"dolphin-emu\"]\nmirror = [\"GC\"]",
+        );
+        assert_ne!(linux_mirror, base);
+        assert!(matches!(
+            Profile::from_toml(&linux_mirror),
+            Err(ProfileError::Field("mirror"))
+        ));
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn the_host_platform_key_is_linux_off_android() {
+        assert_eq!(PLATFORM, "linux");
+    }
 
     const CEMU: &str = include_str!("../../../profiles/cemu.toml");
     const LAUNCH: &str = "[launch]\nargs = [\"-g\", \"{game_path}\", \"-a\", \"{account}\"]\n";
