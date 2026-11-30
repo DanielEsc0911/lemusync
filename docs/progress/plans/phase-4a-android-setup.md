@@ -180,9 +180,9 @@ pub trait ForeignTree: Send + Sync { /* TreeFs's five calls; paths String, bytes
 
 `SecretsAdapter: lemusync_engine::SecretStore` (values into `Zeroizing`, any `Err` → `EngineError::Secrets`) and `TreeAdapter: lemusync_host::TreeFs`. Use `thiserror` only if the bridge already has it; else implement `Display`/`Error` by hand.
 
-- [ ] **Step 1: failing tests:** a Rust in-memory `ForeignSecrets` round-trips a secret; a `get` error stays an error through the adapter; no secret value in any `Debug` output; the tree adapter maps `AlreadyExists` and `NotFound` to the right `io::ErrorKind`.
-- [ ] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-bridge`, `cargo xtask layers`, `just check`.
-- [ ] **Step 5:** docs; tick. **Commit** `feat(bridge): adapt Kotlin's secret store and folder tree`.
+- [x] **Step 1: failing tests:** a Rust in-memory `ForeignSecrets` round-trips a secret; a `get` error stays an error through the adapter; no secret value in any `Debug` output; the tree adapter maps `AlreadyExists` and `NotFound` to the right `io::ErrorKind`.
+- [x] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-bridge`, `cargo xtask layers`, `just check`.
+- [x] **Step 5:** docs; tick. **Commit** `feat(bridge): adapt Kotlin's secret store and folder tree`.
 
 ### Task 8: the Android engine host
 

@@ -2170,6 +2170,7 @@ dependencies = [
  "jni",
  "lemusync-api",
  "lemusync-engine",
+ "lemusync-host",
  "lemusync-ipc",
  "rustls",
  "rustls-platform-verifier",

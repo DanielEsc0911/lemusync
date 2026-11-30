@@ -26,7 +26,9 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 rustls-platform-verifier = "0.7.1"
 lemusync-api = { path = "../api" }
 lemusync-engine = { path = "../engine" }
+lemusync-host = { path = "../host" }
 lemusync-ipc = { path = "../ipc" }
+zeroize = { workspace = true }
 futures-util = { workspace = true }
 zeroize = { workspace = true }
 # `rt-multi-thread` and `net` beyond the plan's list: `link` owns a 1-worker runtime for the
