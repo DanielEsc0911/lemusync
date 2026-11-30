@@ -1,14 +1,13 @@
 //! Calls for first run and Join (3c): create or unlock the repo, add the storage, grant
 //! folders, scan, add a player, map accounts and confirm the first sync. One short
-//! connection each, with a timeout, like `flows`. Secrets arrive as [`Secret`]; an error
-//! message that echoes one is redacted before it leaves (B2).
+//! connection each, with a timeout, like `flows`. Secrets arrive as [`Secret`]; calls that
+//! carry one drop the daemon's error message entirely, keeping the code (B2).
 //! Spec: docs/specs/security.md (Local IPC), docs/specs/ui/app-shell.md (Data flow).
 
 use std::time::Duration;
 
 use lemusync_api::{JoinWire, MapChoiceWire, Request, Response, Secret};
 use lemusync_ipc::IpcError;
-use zeroize::Zeroizing;
 
 use super::Link;
 use super::calls::{CallError, connect, connection_from, exchange};
@@ -20,28 +19,32 @@ pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Small local reads and writes in the daemon.
 pub(crate) const QUICK_TIMEOUT: Duration = Duration::from_secs(30);
 
-const REDACTED: &str = "[redacted]";
-
-fn redact(text: &mut String, secrets: &[&str]) {
-    for s in secrets.iter().filter(|s| !s.is_empty()) {
-        if text.contains(s) {
-            *text = text.replace(s, REDACTED);
-        }
-    }
+/// Whether the daemon's text may reach the app. Calls that carry a secret never surface it
+/// (B2): the daemon could echo the secret in any form (escaped, re-encoded), so the code
+/// stays and the message is dropped; the app shows localized text by code.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Text {
+    Keep,
+    Drop,
 }
 
-/// Removes every secret from the text of a failure.
-fn scrub(state: ConnectionState, secrets: &[&str]) -> ConnectionState {
+fn scrub(state: ConnectionState, text: Text) -> ConnectionState {
+    if text == Text::Keep {
+        return state;
+    }
     match state {
-        ConnectionState::Failed { code, mut message } => {
-            redact(&mut message, secrets);
-            ConnectionState::Failed { code, message }
-        }
-        ConnectionState::Refused { mut message } => {
-            redact(&mut message, secrets);
-            ConnectionState::Refused { message }
-        }
-        other => other,
+        ConnectionState::Failed { code, message: _ } => ConnectionState::Failed {
+            code,
+            message: String::new(),
+        },
+        ConnectionState::Refused { message: _ } => ConnectionState::Refused {
+            message: String::new(),
+        },
+        ConnectionState::Connecting
+        | ConnectionState::Online { .. }
+        | ConnectionState::NotRunning
+        | ConnectionState::Unsupported
+        | ConnectionState::Unsafe => state,
     }
 }
 
@@ -49,7 +52,7 @@ async fn one<T>(
     link: &Link,
     request: Request,
     limit: Duration,
-    secrets: &[&str],
+    text: Text,
     pick: impl FnOnce(Response) -> Option<T>,
 ) -> Result<T, ConnectionState> {
     let run = async {
@@ -59,39 +62,28 @@ async fn one<T>(
             .map_err(CallError::into_state)?;
         pick(response).ok_or_else(|| connection_from(IpcError::Protocol))
     };
-    run.await.map_err(|e| scrub(e, secrets))
+    run.await.map_err(|e| scrub(e, text))
 }
 
 fn done(r: &Response) -> Option<()> {
     matches!(r, Response::Done).then_some(())
 }
 
-fn copy(s: &Secret) -> Zeroizing<String> {
-    Zeroizing::new(s.expose().to_owned())
-}
-
 /// Creates the repo with a new passphrase; returns the device and the recovery key.
 pub(crate) async fn init(link: &Link, passphrase: Secret) -> Result<InitDto, ConnectionState> {
-    let text = copy(&passphrase);
     let request = Request::Init { passphrase };
-    one(
-        link,
-        request,
-        PROBE_TIMEOUT,
-        &[text.as_str()],
-        |r| match r {
-            Response::Init { report, recovery } => {
-                Some(InitDto::new(&report, recovery.expose().to_owned()))
-            }
-            _ => None,
-        },
-    )
+    one(link, request, PROBE_TIMEOUT, Text::Drop, |r| match r {
+        Response::Init { report, recovery } => {
+            Some(InitDto::new(&report, recovery.expose().to_owned()))
+        }
+        _ => None,
+    })
     .await
 }
 
-async fn join(link: &Link, secret: JoinWire, text: &str) -> Result<String, ConnectionState> {
+async fn join(link: &Link, secret: JoinWire) -> Result<String, ConnectionState> {
     let request = Request::Join { secret };
-    one(link, request, PROBE_TIMEOUT, &[text], |r| match r {
+    one(link, request, PROBE_TIMEOUT, Text::Drop, |r| match r {
         Response::Join(report) => Some(report.device),
         _ => None,
     })
@@ -103,20 +95,18 @@ pub(crate) async fn join_passphrase(
     link: &Link,
     passphrase: Secret,
 ) -> Result<String, ConnectionState> {
-    let text = copy(&passphrase);
-    join(link, JoinWire::Passphrase(passphrase), &text).await
+    join(link, JoinWire::Passphrase(passphrase)).await
 }
 
 /// Unlocks an existing repo with its recovery key; returns this device's name.
 pub(crate) async fn join_recovery(link: &Link, key: Secret) -> Result<String, ConnectionState> {
-    let text = copy(&key);
-    join(link, JoinWire::Recovery(key), &text).await
+    join(link, JoinWire::Recovery(key)).await
 }
 
 /// Uses a local folder as the storage.
 pub(crate) async fn backend_add_fs(link: &Link, path: &str) -> Result<(), ConnectionState> {
     let request = Request::BackendAddFs { path: path.into() };
-    one(link, request, QUICK_TIMEOUT, &[], |r| done(&r)).await
+    one(link, request, QUICK_TIMEOUT, Text::Keep, |r| done(&r)).await
 }
 
 /// Uses an S3-compatible bucket as the storage; the daemon probes it.
@@ -128,7 +118,6 @@ pub(crate) async fn backend_add_s3(
     access_key_id: &str,
     secret: Secret,
 ) -> Result<(), ConnectionState> {
-    let text = copy(&secret);
     let request = Request::BackendAddS3 {
         endpoint: endpoint.into(),
         bucket: bucket.into(),
@@ -136,13 +125,13 @@ pub(crate) async fn backend_add_s3(
         access_key_id: access_key_id.into(),
         secret,
     };
-    one(link, request, PROBE_TIMEOUT, &[text.as_str()], |r| done(&r)).await
+    one(link, request, PROBE_TIMEOUT, Text::Drop, |r| done(&r)).await
 }
 
 /// Grants a folder; returns the path the daemon stored.
 pub(crate) async fn grant_add(link: &Link, path: &str) -> Result<String, ConnectionState> {
     let request = Request::GrantAdd { path: path.into() };
-    one(link, request, QUICK_TIMEOUT, &[], |r| match r {
+    one(link, request, QUICK_TIMEOUT, Text::Keep, |r| match r {
         Response::Path(p) => Some(p),
         _ => None,
     })
@@ -151,17 +140,23 @@ pub(crate) async fn grant_add(link: &Link, path: &str) -> Result<String, Connect
 
 /// Looks for emulator installs, accounts and saves.
 pub(crate) async fn scan(link: &Link) -> Result<ScanDto, ConnectionState> {
-    one(link, Request::Scan, PROBE_TIMEOUT, &[], |r| match r {
-        Response::Scan(s) => Some(ScanDto::from(&s)),
-        _ => None,
-    })
+    one(
+        link,
+        Request::Scan,
+        PROBE_TIMEOUT,
+        Text::Keep,
+        |r| match r {
+            Response::Scan(s) => Some(ScanDto::from(&s)),
+            _ => None,
+        },
+    )
     .await
 }
 
 /// Adds a player.
 pub(crate) async fn players_add(link: &Link, name: &str) -> Result<(), ConnectionState> {
     let request = Request::PlayersAdd { name: name.into() };
-    one(link, request, QUICK_TIMEOUT, &[], |r| {
+    one(link, request, QUICK_TIMEOUT, Text::Keep, |r| {
         matches!(r, Response::Warnings(_)).then_some(())
     })
     .await
@@ -186,18 +181,24 @@ pub(crate) async fn accounts_map(
         account: account.into(),
         choice,
     };
-    one(link, request, PROBE_TIMEOUT, &[], |r| match r {
+    one(link, request, PROBE_TIMEOUT, Text::Keep, |r| match r {
         Response::Map(m) => Some(MapOutcomeDto::from(&m)),
         _ => None,
     })
     .await
 }
 
-/// Tells the daemon the user confirmed the first sync on this device.
+/// Tells the daemon the user confirmed the first sync on this device. The engine only
+/// records a timestamp (`confirm_first_sync` = one `set_meta`) and answers at once; the
+/// sync itself runs later. The 120 s limit is slack for a loaded machine, not for work.
 pub(crate) async fn confirm_first_sync(link: &Link) -> Result<(), ConnectionState> {
-    one(link, Request::ConfirmFirstSync, PROBE_TIMEOUT, &[], |r| {
-        done(&r)
-    })
+    one(
+        link,
+        Request::ConfirmFirstSync,
+        PROBE_TIMEOUT,
+        Text::Keep,
+        |r| done(&r),
+    )
     .await
 }
 
@@ -207,6 +208,7 @@ mod tests {
     use super::*;
     use crate::link::fake::{Answer, Fake, Script, error_body};
     use lemusync_api::{ErrorBody, InitReport, ScanReport};
+    use zeroize::Zeroizing;
 
     fn secret(s: &str) -> Secret {
         Secret::new(Zeroizing::new(s.into()))
@@ -369,41 +371,104 @@ mod tests {
         assert_eq!(scan(&nowhere).await, Err(ConnectionState::NotRunning));
     }
 
-    #[tokio::test]
-    async fn an_error_that_echoes_the_request_does_not_leak_the_secret() {
-        let echo = |s: &str| {
-            Answer::Error(ErrorBody {
-                code: "bad_request".into(),
-                message: format!("could not use {s} here"),
-                detail: None,
-            })
-        };
-        let fake = with("init", echo("hunter2-pass"));
-        let err = init(&fake.link, secret("hunter2-pass"))
-            .await
-            .expect_err("e");
+    fn echo(s: &str) -> Answer<Response> {
+        Answer::Error(ErrorBody {
+            code: "bad_request".into(),
+            message: format!("could not use {s} here"),
+            detail: None,
+        })
+    }
+
+    fn assert_dropped(err: &ConnectionState, parts: &[&str]) {
         let text = format!("{err:?}");
-        assert!(!text.contains("hunter2-pass"), "{text}");
-        assert!(text.contains(REDACTED));
+        assert!(
+            matches!(err, ConnectionState::Failed { code, message }
+                if code == "bad_request" && message.is_empty()),
+            "{text}"
+        );
+        // The code is ours ("bad_request"); a 1-char secret would match it, so check the
+        // text of the state without the code.
+        for p in parts {
+            assert!(
+                !text.replace("bad_request", "").contains(p),
+                "{p} in {text}"
+            );
+        }
+    }
 
-        let fake = with("join", echo("RECOVERY-KEY"));
-        let err = join_recovery(&fake.link, secret("RECOVERY-KEY"))
-            .await
-            .expect_err("e");
-        assert!(!format!("{err:?}").contains("RECOVERY-KEY"));
+    #[tokio::test]
+    async fn secret_calls_never_surface_the_daemon_message() {
+        // plain, JSON-escaped, non-ASCII and one character.
+        for pw in [
+            "hunter2-pass",
+            "p\"w\\x",
+            "contrase\u{f1}a-\u{e9}-\u{65e5}\u{672c}",
+            "q",
+        ] {
+            let escaped = pw.replace('\\', "\\\\").replace('"', "\\\"");
+            for shown in [pw.to_owned(), escaped] {
+                let fake = with("init", echo(&shown));
+                let err = init(&fake.link, secret(pw)).await;
+                assert_dropped(&err.expect_err("e"), &[pw]);
 
-        let fake = with("backend_add_s3", echo("s3-secret-key"));
-        let err = backend_add_s3(
-            &fake.link,
-            "https://e",
-            "b",
-            "r",
-            "AKID",
-            secret("s3-secret-key"),
-        )
-        .await
-        .expect_err("e");
-        assert!(!format!("{err:?}").contains("s3-secret-key"));
+                let fake = with("join", echo(&shown));
+                let err = join_passphrase(&fake.link, secret(pw)).await;
+                assert_dropped(&err.expect_err("e"), &[pw]);
+
+                let fake = with("join", echo(&shown));
+                let err = join_recovery(&fake.link, secret(pw)).await;
+                assert_dropped(&err.expect_err("e"), &[pw]);
+
+                let fake = with("backend_add_s3", echo(&shown));
+                let err = backend_add_s3(&fake.link, "https://e", "b", "r", "AKID", secret(pw));
+                assert_dropped(&err.await.expect_err("e"), &[pw]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_refusal_of_a_secret_call_drops_its_message_but_other_calls_keep_it() {
+        let refused = ConnectionState::Refused {
+            message: "echo hunter2".into(),
+        };
+        assert_eq!(
+            scrub(refused.clone(), Text::Drop),
+            ConnectionState::Refused {
+                message: String::new()
+            }
+        );
+        assert_eq!(scrub(refused.clone(), Text::Keep), refused);
+    }
+
+    #[test]
+    fn debug_of_the_states_and_dtos_holds_no_secret() {
+        use crate::link::setup_model::{InitDto, MapOutcomeDto};
+        const S: &str = "SECRET-VALUE-42";
+        let states = [
+            ConnectionState::Connecting,
+            ConnectionState::Online {
+                daemon_version: "1".into(),
+            },
+            ConnectionState::NotRunning,
+            ConnectionState::Unsupported,
+            ConnectionState::Unsafe,
+            ConnectionState::Refused {
+                message: String::new(),
+            },
+            ConnectionState::Failed {
+                code: "c".into(),
+                message: String::new(),
+            },
+        ];
+        for st in &states {
+            assert!(!format!("{st:?}").contains(S));
+        }
+        let init = InitDto::new(&report(), S.into());
+        assert!(!format!("{init:?}").contains(S));
+        let map = MapOutcomeDto::NeedsChoice {
+            games: vec!["aa".into()],
+        };
+        assert!(!format!("{map:?}").contains(S));
     }
 
     #[tokio::test(start_paused = true)]
