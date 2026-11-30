@@ -7,12 +7,14 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/daemon.dart';
+import 'api/host.dart';
 import 'api/probe.dart';
 
 import 'dart:async';
 import 'dart:convert';
 
 import 'frb_generated.dart';
+import 'host/error.dart';
 import 'link/calls.dart';
 import 'link/flow_model.dart';
 import 'link/model.dart';
@@ -137,6 +139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ErrorKindDto dco_decode_error_kind_dto(dynamic raw);
 
   @protected
+  FoldersReport dco_decode_folders_report(dynamic raw);
+
+  @protected
   GameEntry dco_decode_game_entry(dynamic raw);
 
   @protected
@@ -147,6 +152,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HistoryDto dco_decode_history_dto(dynamic raw);
+
+  @protected
+  HostError dco_decode_host_error(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -412,6 +420,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ErrorKindDto sse_decode_error_kind_dto(SseDeserializer deserializer);
 
   @protected
+  FoldersReport sse_decode_folders_report(SseDeserializer deserializer);
+
+  @protected
   GameEntry sse_decode_game_entry(SseDeserializer deserializer);
 
   @protected
@@ -422,6 +433,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HistoryDto sse_decode_history_dto(SseDeserializer deserializer);
+
+  @protected
+  HostError sse_decode_host_error(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -729,6 +743,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_error_kind_dto(ErrorKindDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_folders_report(FoldersReport self, SseSerializer serializer);
+
+  @protected
   void sse_encode_game_entry(GameEntry self, SseSerializer serializer);
 
   @protected
@@ -739,6 +756,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_history_dto(HistoryDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_error(HostError self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
