@@ -735,6 +735,90 @@ async fn a_manual_sync_from_error_shows_syncing_before_any_request() {
     svc.stop().await;
 }
 
+fn manual() -> ServiceConfig {
+    ServiceConfig {
+        background: false,
+        schedule: ScheduleConfig {
+            rescan_ms: 50,
+            backoff_min_ms: 50,
+            backoff_max_ms: 200,
+        },
+        quiet: Duration::from_millis(200),
+        ..cfg()
+    }
+}
+
+/// Positive control (the loop is past startup), then a 3 s spread in which nothing may sync.
+async fn nothing_syncs_by_itself(svc: &Running, rx: &mut Receiver<Event>) {
+    assert!(matches!(
+        svc.handle.call(Request::Status).await,
+        Response::Status(_)
+    ));
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(svc.handle.status().last_sync_ms, None);
+    }
+    while let Ok(e) = rx.try_recv() {
+        assert!(
+            !matches!(&e, Event::StatusChanged(s) if s.state == StatusState::Syncing),
+            "{e:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_a_suspend_resume_runs_no_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let a = pc(root.path()).await;
+    std::fs::write(save_file(&a), b"changed").unwrap();
+    let (svc, mut rx) = start_subscribed(a.engine, manual());
+    svc.handle.suspend().await;
+    svc.handle.resumed().await;
+    nothing_syncs_by_itself(&svc, &mut rx).await;
+    svc.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_a_pause_resume_runs_no_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let a = pc(root.path()).await;
+    std::fs::write(save_file(&a), b"changed").unwrap();
+    let (svc, mut rx) = start_subscribed(a.engine, manual());
+    assert_eq!(
+        svc.handle.call(Request::Pause { until_ms: None }).await,
+        Response::Paused
+    );
+    assert_eq!(svc.handle.call(Request::Resume).await, Response::Resumed);
+    nothing_syncs_by_itself(&svc, &mut rx).await;
+    svc.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_a_failed_request_is_not_retried() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = pc(root.path()).await;
+    std::fs::write(save_file(&a), b"changed").unwrap();
+    let faults = Faults::default();
+    faults.cut_from(0);
+    a.engine.set_store_faults(Some(faults.clone()));
+    let (svc, mut rx) = start_subscribed(a.engine, manual());
+    let r = svc.handle.call(Request::Sync { dry_run: false }).await;
+    assert!(matches!(r, Response::Error(_)), "{r:?}");
+    // The failed attempt's own events and its status refresh settle first.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    while rx.try_recv().is_ok() {}
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    while let Ok(e) = rx.try_recv() {
+        assert!(
+            !matches!(&e, Event::StatusChanged(s) if s.state == StatusState::Syncing),
+            "a retry ran by itself: {e:?}"
+        );
+    }
+    svc.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_background_work_only_a_request_syncs() {
     let root = tempfile::tempdir().unwrap();
@@ -755,20 +839,7 @@ async fn without_background_work_only_a_request_syncs() {
         },
     );
     std::fs::write(&file, b"changed").unwrap();
-    // Past the quiet period and many rescan intervals: nothing runs.
-    tokio::time::sleep(quiet * 5).await;
-    assert_eq!(svc.handle.status().last_sync_ms, None);
-    while let Ok(e) = rx.try_recv() {
-        assert!(
-            !matches!(&e, Event::StatusChanged(s) if s.state == StatusState::Syncing),
-            "{e:?}"
-        );
-    }
-    // Requests still work.
-    assert!(matches!(
-        svc.handle.call(Request::Status).await,
-        Response::Status(_)
-    ));
+    nothing_syncs_by_itself(&svc, &mut rx).await;
     let Response::Sync(r) = svc.handle.call(Request::Sync { dry_run: false }).await else {
         panic!("sync")
     };

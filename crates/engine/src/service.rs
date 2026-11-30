@@ -52,7 +52,9 @@ pub struct ServiceConfig {
     /// Time left after `finish` to release leases before the suspend is acknowledged.
     pub release: Duration,
     /// Watcher, process poller and scheduled syncs (the startup sync, rescans, quiet-period
-    /// syncs). `false` (Android, D62): every sync is a request.
+    /// syncs). `false` (Android, D62): every sync is a request. A failed requested sync is
+    /// answered with its error and not retried (the host re-requests); play sessions and
+    /// other requests still run the engine.
     pub background: bool,
 }
 
