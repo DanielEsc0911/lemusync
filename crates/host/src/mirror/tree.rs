@@ -47,9 +47,13 @@ pub trait TreeFs: Send + Sync {
 /// A path from the folder is safe if every component is a plain name.
 pub fn is_safe(path: &str) -> bool {
     !path.is_empty()
-        && path
-            .split('/')
-            .all(|c| !c.is_empty() && c != "." && c != ".." && !c.contains(['\\', '\0']))
+        && path.split('/').all(|c| {
+            !c.is_empty()
+                && c != "."
+                && c != ".."
+                && !c.contains('\\')
+                && !c.chars().any(char::is_control)
+        })
 }
 
 pub fn in_scope(path: &str, scope: &[String]) -> bool {

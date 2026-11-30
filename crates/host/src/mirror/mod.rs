@@ -1,6 +1,15 @@
 //! A private mirror of an emulator folder reached through SAF (D63). Pull copies the folder into
 //! the mirror and never writes the folder. Apply writes the mirror back only where the folder
 //! still holds the bytes we last saw. Android spec §Folder access.
+//!
+//! `pull` and `apply` must run while the engine is idle (nothing reads or writes the mirror
+//! meanwhile). The Android host guarantees it with one mutex (Task 8). The re-reads before each
+//! write only narrow the window, they do not close it.
+//!
+//! Nothing is deleted or overwritten without a copy first: every overwrite of a differing file
+//! and every mirror deletion is backed up under `<state_dir>/mirror-backup/<ms>-<n>/` (one
+//! directory per run, only the newest 20 are kept). A per-path problem goes to `Report::failed`
+//! and never fails the run.
 
 mod baseline;
 mod fake;
@@ -10,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use lemusync_engine::fsx;
@@ -19,17 +29,41 @@ pub use fake::FakeTree;
 pub use tree::{Entry, TreeFs};
 use tree::{MAX_ENTRIES, MAX_FILE_BYTES, in_scope, is_safe, is_temp};
 
+/// Mirror deletions allowed in one pull. Over it, none happen that run.
+const MAX_DELETIONS: usize = 50;
+/// Backup run directories kept.
+const KEEP_BACKUP_RUNS: usize = 20;
+
 /// What a run did, by relative path.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Report {
     /// Folder bytes copied into the mirror.
     pub pulled: Vec<String>,
-    /// Mirror files that differ from the baseline (set by `apply`; `pending()` is the live view).
+    /// Mirror files that `apply` would write (`pending()` is the live view).
     pub pending: Vec<String>,
     /// Mirror bytes written into the folder.
     pub applied: Vec<String>,
     /// Paths where the emulator's bytes won over a changed mirror file (both are backed up).
     pub kept_emulator: Vec<String>,
+    /// `(path, kind)` for paths left untouched. Kinds: `folder_empty`, `too_many_deletions`,
+    /// `changed_during_pull`, `changed_during_apply`, `backup_failed`, `unsafe_name`, `symlink`,
+    /// `io`.
+    pub failed: Vec<(String, String)>,
+}
+
+/// A per-path failure, by kind code.
+struct Fail(&'static str);
+
+impl From<io::Error> for Fail {
+    fn from(e: io::Error) -> Self {
+        tracing::warn!("mirror: {e}");
+        Self("io")
+    }
+}
+
+fn backup_failed(path: &str, e: &io::Error) -> Fail {
+    tracing::warn!("mirror: {path}: backup failed: {e}");
+    Fail("backup_failed")
 }
 
 pub struct Mirror {
@@ -40,39 +74,116 @@ pub struct Mirror {
     max_file_bytes: u64,
 }
 
+/// What the scan keeps of a folder file: no bytes (`pull_one` re-reads and verifies the hash).
 struct Seen {
     entry: Entry,
-    bytes: Vec<u8>,
     sha: String,
 }
 
-impl Seen {
-    fn record(&self) -> Record {
-        Record {
-            size: self.bytes.len() as u64,
-            mtime_ms: self.entry.mtime_ms,
-            sha256: self.sha.clone(),
+/// The run's backup directory, created on first use.
+struct Backups {
+    root: PathBuf,
+    run: Option<PathBuf>,
+}
+
+impl Backups {
+    fn put(&mut self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let dir = if let Some(d) = &self.run {
+            d.clone()
+        } else {
+            let d = self.create()?;
+            self.run = Some(d.clone());
+            d
+        };
+        fsx::write_atomic(&dir.join(name), bytes)
+    }
+
+    fn create(&self) -> io::Result<PathBuf> {
+        refuse_symlink(&self.root)?;
+        std::fs::create_dir_all(&self.root)?;
+        let ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        let mut n = 0u32;
+        loop {
+            let d = self.root.join(format!("{ms}-{n}"));
+            match std::fs::create_dir(&d) {
+                Ok(()) => return Ok(d),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+                Err(e) => return Err(e),
+            }
         }
+    }
+
+    /// Keeps the newest `KEEP_BACKUP_RUNS` run directories.
+    fn prune(&self) {
+        if self.run.is_none() {
+            return;
+        }
+        let Ok(rd) = std::fs::read_dir(&self.root) else {
+            return;
+        };
+        let mut runs: Vec<((u128, u32), PathBuf)> = rd
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let (ms, n) = name.split_once('-')?;
+                Some(((ms.parse().ok()?, n.parse().ok()?), e.path()))
+            })
+            .collect();
+        runs.sort();
+        let excess = runs.len().saturating_sub(KEEP_BACKUP_RUNS);
+        for (_, p) in runs.into_iter().take(excess) {
+            if let Err(e) = std::fs::remove_dir_all(&p) {
+                tracing::warn!("mirror: could not prune a backup: {e}");
+            }
+        }
+    }
+}
+
+fn refuse_symlink(p: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if m.file_type().is_symlink() => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is a symlink", p.display()),
+        )),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
     }
 }
 
 impl Mirror {
     /// `scope`: the folder-relative subtrees to mirror. `state_dir` holds `baseline.json` and
     /// `mirror-backup/` (the app's `<filesDir>/data`).
-    #[must_use]
+    ///
+    /// # Errors
+    /// An unsafe, empty or slash-terminated scope entry, or a `mirror_dir`, `state_dir` or
+    /// backup directory that is a symlink.
     pub fn new(
         tree: Arc<dyn TreeFs>,
         mirror_dir: PathBuf,
         scope: Vec<String>,
         state_dir: PathBuf,
-    ) -> Self {
-        Self {
+    ) -> io::Result<Self> {
+        for s in &scope {
+            if s.is_empty() || s.ends_with('/') || !is_safe(s) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("unsafe mirror scope entry {s:?}"),
+                ));
+            }
+        }
+        refuse_symlink(&mirror_dir)?;
+        refuse_symlink(&state_dir)?;
+        refuse_symlink(&state_dir.join("mirror-backup"))?;
+        Ok(Self {
             tree,
             dir: mirror_dir,
             scope,
             state_dir,
             max_file_bytes: MAX_FILE_BYTES,
-        }
+        })
     }
 
     /// Lowers the per-file cap to the profile's `max_file_mb` when that is smaller.
@@ -84,6 +195,13 @@ impl Mirror {
 
     fn baseline_path(&self) -> PathBuf {
         self.state_dir.join("baseline.json")
+    }
+
+    fn backups(&self) -> Backups {
+        Backups {
+            root: self.state_dir.join("mirror-backup"),
+            run: None,
+        }
     }
 
     fn mirror_path(&self, rel: &str) -> io::Result<PathBuf> {
@@ -104,27 +222,40 @@ impl Mirror {
         fsx::write_atomic(&self.mirror_path(rel)?, bytes)
     }
 
-    /// Every mirror file in scope.
-    fn mirror_files(&self) -> io::Result<BTreeSet<String>> {
+    /// Every regular mirror file in scope, plus `(path, kind)` for entries skipped: symlinks,
+    /// non-UTF-8 or unsafe names. One bad entry never fails the walk.
+    fn mirror_files(&self) -> (BTreeSet<String>, Vec<(String, String)>) {
         let mut out = BTreeSet::new();
+        let mut skipped = Vec::new();
         for s in &self.scope {
-            let dir = self.mirror_path(s)?;
-            if !dir.is_dir() {
-                continue;
-            }
-            for (rel, _) in fsx::list_files(&dir)? {
-                out.insert(format!("{s}/{rel}"));
+            let dir = self.dir.join(s);
+            match std::fs::symlink_metadata(&dir) {
+                Ok(m) if m.file_type().is_symlink() => {
+                    skipped.push((s.clone(), "symlink".to_owned()));
+                }
+                Ok(m) if m.is_dir() => walk_mirror(&dir, s, &mut out, &mut skipped),
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    tracing::warn!("mirror: {s}: {e}");
+                    skipped.push((s.clone(), "io".to_owned()));
+                }
             }
         }
-        Ok(out)
+        (out, skipped)
     }
 
-    /// The folder's files in scope, validated, read and hashed. Fails on a cap, before anything
-    /// is written. Always hashes (V-AND-10: mtimes are not trusted yet).
-    fn scan_folder(&self) -> io::Result<BTreeMap<String, Seen>> {
+    /// The folder's files in scope, read and hashed one at a time (bytes dropped). Fails on a
+    /// cap, before anything is written. Always hashes (V-AND-10: mtimes are not trusted yet).
+    /// Also returns the scopes whose listing came back empty.
+    fn scan_folder(&self) -> io::Result<(BTreeMap<String, Seen>, BTreeSet<String>)> {
         let mut out = BTreeMap::new();
+        let mut empty = BTreeSet::new();
         for s in &self.scope {
             let entries = self.tree.list(s)?;
+            if entries.is_empty() {
+                empty.insert(s.clone());
+            }
             if entries.len() > MAX_ENTRIES {
                 return Err(io::Error::other(format!(
                     "{s}: more than {MAX_ENTRIES} files"
@@ -138,142 +269,230 @@ impl Mirror {
                 if is_temp(&entry.path) {
                     continue;
                 }
-                if entry.size > self.max_file_bytes {
-                    return Err(io::Error::other(format!(
-                        "{}: file over the size cap",
-                        entry.path
-                    )));
-                }
-                let bytes = self.tree.read(&entry.path)?;
-                if bytes.len() as u64 > self.max_file_bytes {
-                    return Err(io::Error::other(format!(
-                        "{}: file over the size cap",
-                        entry.path
-                    )));
-                }
+                let bytes = self.read_capped(&entry)?;
                 let sha = sha256_hex(&bytes);
-                out.insert(entry.path.clone(), Seen { entry, bytes, sha });
+                out.insert(entry.path.clone(), Seen { entry, sha });
             }
         }
-        Ok(out)
+        Ok((out, empty))
     }
 
-    fn backup_both(&self, rel: &str, emulator: &[u8], mirror: &[u8]) -> io::Result<()> {
-        let ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis());
-        let base = self.state_dir.join("mirror-backup").join(ms.to_string());
-        fsx::write_atomic(&base.join(format!("{rel}.emulator")), emulator)?;
-        fsx::write_atomic(&base.join(format!("{rel}.mirror")), mirror)
+    /// Reads a folder file, checking the cap before (reported size) and after (read length).
+    fn read_capped(&self, entry: &Entry) -> io::Result<Vec<u8>> {
+        let over = || io::Error::other(format!("{}: file over the size cap", entry.path));
+        if entry.size > self.max_file_bytes {
+            return Err(over());
+        }
+        let bytes = self.tree.read(&entry.path)?;
+        if bytes.len() as u64 > self.max_file_bytes {
+            return Err(over());
+        }
+        Ok(bytes)
     }
 
     /// Folder to mirror. Never writes the folder.
     ///
     /// # Errors
     /// A cap, an unreadable folder, or an unreadable baseline fails the run with nothing
-    /// recorded. A failing path is logged and keeps its old baseline record.
+    /// recorded. A failing path goes to `Report::failed` and keeps its old baseline record.
     pub fn pull(&self) -> io::Result<Report> {
         // Task 6: recover() goes here.
-        let folder = self.scan_folder()?;
-        let loaded = Baseline::load(&self.baseline_path())?;
+        let (folder, empty_scopes) = self.scan_folder()?;
+        // No baseline (first run, or lost): every differing mirror file is backed up first.
+        let mut base = Baseline::load(&self.baseline_path())?.unwrap_or_else(Baseline::empty);
         let mut report = Report::default();
-        let Some(mut base) = loaded else {
-            // First run, or a lost baseline: the folder wins, nothing is pushed.
-            let mut next = Baseline::empty();
-            for (path, seen) in &folder {
-                self.mirror_write(&path.clone(), &seen.bytes)?;
-                next.files.insert(path.clone(), seen.record());
-                report.pulled.push(path.clone());
-            }
-            for path in self.mirror_files()? {
-                if !folder.contains_key(&path) {
-                    tracing::info!("mirror: {path} is only in the mirror, left alone");
-                }
-            }
-            next.save(&self.baseline_path())?;
-            return Ok(report);
-        };
+        let mut backups = self.backups();
 
+        let (mirror_set, skipped) = self.mirror_files();
+        report.failed.extend(skipped);
         let mut paths: BTreeSet<String> = base.files.keys().cloned().collect();
         paths.extend(folder.keys().cloned());
-        paths.extend(self.mirror_files()?);
+        paths.extend(mirror_set);
+        paths.retain(|p| is_safe(p) && in_scope(p, &self.scope) && !is_temp(p));
+
+        let mut gone = Vec::new(); // in the baseline, not in the folder
         for path in paths {
-            if !in_scope(&path, &self.scope) || is_temp(&path) {
-                continue;
-            }
-            if let Err(e) = self.pull_one(&path, folder.get(&path), &mut base, &mut report) {
-                tracing::warn!("mirror: {path}: {e}");
+            if let Some(seen) = folder.get(&path) {
+                if let Err(Fail(kind)) =
+                    self.pull_one(&path, seen, &mut base, &mut report, &mut backups)
+                {
+                    report.failed.push((path, kind.to_owned()));
+                }
+            } else if base.files.contains_key(&path) {
+                let in_empty = self
+                    .scope
+                    .iter()
+                    .any(|s| empty_scopes.contains(s) && in_scope(&path, std::slice::from_ref(s)));
+                if in_empty {
+                    // An empty listing is more likely a broken provider than a wiped folder.
+                    report.failed.push((path, "folder_empty".to_owned()));
+                } else {
+                    gone.push(path);
+                }
+            } else {
+                tracing::info!("mirror: {path} is only in the mirror, left alone");
             }
         }
-        base.save(&self.baseline_path())?;
+        self.pull_deletions(&gone, &mut base, &mut report, &mut backups);
+        let saved = base.save(&self.baseline_path());
+        backups.prune();
+        saved?;
         Ok(report)
     }
 
     fn pull_one(
         &self,
         path: &str,
-        folder: Option<&Seen>,
+        seen: &Seen,
         base: &mut Baseline,
         report: &mut Report,
-    ) -> io::Result<()> {
+        backups: &mut Backups,
+    ) -> Result<(), Fail> {
         let recorded = base.files.get(path).cloned();
-        let mirror = self.mirror_read(path)?;
-        let mirror_sha = mirror.as_deref().map(sha256_hex);
-        if let Some(seen) = folder {
-            if recorded.as_ref().is_some_and(|r| r.sha256 == seen.sha) {
-                return Ok(()); // folder unchanged; a changed mirror is pending
-            }
-            let mirror_is_baseline = match (&mirror_sha, &recorded) {
-                (None, _) => true,
-                (Some(m), Some(r)) => *m == r.sha256,
-                (Some(_), None) => false,
-            };
-            if mirror_sha.as_deref() == Some(seen.sha.as_str()) {
-                // Both sides already agree.
-            } else if mirror_is_baseline {
-                self.mirror_write(path, &seen.bytes)?;
-                report.pulled.push(path.to_owned());
-            } else if let Some(m) = &mirror {
-                // Both changed to different bytes: the emulator's bytes win (D63).
-                self.backup_both(path, &seen.bytes, m)?;
-                self.mirror_write(path, &seen.bytes)?;
-                report.pulled.push(path.to_owned());
-                report.kept_emulator.push(path.to_owned());
-            }
-            base.files.insert(path.to_owned(), seen.record());
-        } else {
-            let Some(r) = recorded else { return Ok(()) }; // mirror-only: pending
-            if mirror_sha.as_deref() == Some(r.sha256.as_str()) {
-                std::fs::remove_file(self.mirror_path(path)?)?;
-                report.pulled.push(path.to_owned());
-            }
-            // Mirror changed (or already gone): keep it; without a record it is pending.
-            base.files.remove(path);
+        if recorded.as_ref().is_some_and(|r| r.sha256 == seen.sha) {
+            return Ok(()); // folder unchanged; a changed mirror is pending
         }
+        let decided = self.mirror_read(path)?.map(|b| sha256_hex(&b));
+        let bytes = self.read_capped(&seen.entry)?;
+        if sha256_hex(&bytes) != seen.sha {
+            return Err(Fail("changed_during_pull"));
+        }
+        let record = Record {
+            size: bytes.len() as u64,
+            mtime_ms: seen.entry.mtime_ms,
+            sha256: seen.sha.clone(),
+        };
+        if decided.as_deref() == Some(seen.sha.as_str()) {
+            base.files.insert(path.to_owned(), record); // both sides already agree
+            return Ok(());
+        }
+        // Re-read right before writing: if the mirror moved since the decision, what we see
+        // now is what must be protected (it is judged against the baseline again).
+        match self.mirror_read(path)? {
+            None => {
+                self.mirror_write(path, &bytes)?;
+                report.pulled.push(path.to_owned());
+            }
+            Some(m) => {
+                let m_sha = sha256_hex(&m);
+                if m_sha == seen.sha {
+                    // Agrees after all.
+                } else if recorded.as_ref().is_some_and(|r| r.sha256 == m_sha) {
+                    self.mirror_write(path, &bytes)?;
+                    report.pulled.push(path.to_owned());
+                } else {
+                    // Both changed to different bytes: the emulator's bytes win (D63).
+                    backups
+                        .put(&format!("{path}.emulator"), &bytes)
+                        .and_then(|()| backups.put(&format!("{path}.mirror"), &m))
+                        .map_err(|e| backup_failed(path, &e))?;
+                    self.mirror_write(path, &bytes)?;
+                    report.pulled.push(path.to_owned());
+                    report.kept_emulator.push(path.to_owned());
+                }
+            }
+        }
+        base.files.insert(path.to_owned(), record);
         Ok(())
     }
 
-    /// Mirror files that differ from the baseline, plus baselined files the mirror lost.
+    /// The mirror's bytes for `path` if they still match the baseline record.
+    fn unchanged_mirror(&self, path: &str, base: &Baseline) -> Result<Option<Vec<u8>>, Fail> {
+        let Some(b) = self.mirror_read(path)? else {
+            return Ok(None);
+        };
+        let same = base
+            .files
+            .get(path)
+            .is_some_and(|r| r.sha256 == sha256_hex(&b));
+        Ok(same.then_some(b))
+    }
+
+    /// Removes from the mirror what the folder lost and the mirror still holds unchanged. The
+    /// bytes go to the backup dir first (`<path>.deleted`). Over `MAX_DELETIONS`, none happen.
+    fn pull_deletions(
+        &self,
+        gone: &[String],
+        base: &mut Baseline,
+        report: &mut Report,
+        backups: &mut Backups,
+    ) {
+        let mut candidates = Vec::new();
+        for path in gone {
+            match self.unchanged_mirror(path, base) {
+                Ok(Some(_)) => candidates.push(path.clone()),
+                Ok(None) => {
+                    // Already gone from the mirror, or changed there (kept; pending).
+                    base.files.remove(path);
+                }
+                Err(Fail(k)) => report.failed.push((path.clone(), k.to_owned())),
+            }
+        }
+        if candidates.len() > MAX_DELETIONS {
+            for p in candidates {
+                report.failed.push((p, "too_many_deletions".to_owned()));
+            }
+            return;
+        }
+        for path in candidates {
+            match self.delete_one(&path, base, backups) {
+                Ok(true) => report.pulled.push(path),
+                Ok(false) => {}
+                Err(Fail(k)) => report.failed.push((path, k.to_owned())),
+            }
+        }
+    }
+
+    fn delete_one(
+        &self,
+        path: &str,
+        base: &mut Baseline,
+        backups: &mut Backups,
+    ) -> Result<bool, Fail> {
+        let Some(bytes) = self.unchanged_mirror(path, base)? else {
+            base.files.remove(path); // changed since the check: kept, pending
+            return Ok(false);
+        };
+        backups
+            .put(&format!("{path}.deleted"), &bytes)
+            .map_err(|e| backup_failed(path, &e))?;
+        std::fs::remove_file(self.mirror_path(path)?)?;
+        base.files.remove(path);
+        Ok(true)
+    }
+
+    /// Mirror files `apply` would write: present, and with no record or a sha that differs from
+    /// the record. Files deleted in the mirror are not pending (apply never deletes).
     ///
     /// # Errors
-    /// An unreadable mirror or baseline.
+    /// An unreadable baseline.
     pub fn pending(&self) -> io::Result<Vec<String>> {
         let base = Baseline::load(&self.baseline_path())?.unwrap_or_else(Baseline::empty);
-        let mirror = self.mirror_files()?;
+        let (mirror, _) = self.mirror_files();
         let mut out = Vec::new();
         for path in &mirror {
-            let differs = match (self.mirror_read(path)?, base.files.get(path)) {
-                (Some(b), Some(r)) => sha256_hex(&b) != r.sha256,
-                (Some(_), None) => true,
-                (None, _) => false,
+            if !is_safe(path) || is_temp(path) {
+                continue;
+            }
+            let bytes = match self.mirror_read(path) {
+                Ok(Some(b)) => b,
+                Ok(None) => continue,
+                Err(e) => {
+                    tracing::warn!("mirror: {path}: {e}");
+                    continue;
+                }
             };
-            if differs {
+            if base
+                .files
+                .get(path)
+                .is_none_or(|r| sha256_hex(&bytes) != r.sha256)
+            {
                 out.push(path.clone());
             }
         }
         for path in base.files.keys() {
             if !mirror.contains(path) && in_scope(path, &self.scope) {
-                out.push(path.clone()); // deleted in the mirror; apply never deletes
+                tracing::debug!("mirror: {path} was deleted in the mirror (not pending)");
             }
         }
         out.sort();
@@ -281,10 +500,11 @@ impl Mirror {
     }
 
     /// Mirror to folder, per pending path, only where the folder still has the baseline's bytes
-    /// (or no file and no record). Never deletes in the folder. Needs a prior `pull`.
+    /// (or no file and no record). Never deletes in the folder. Needs a prior `pull`. The
+    /// folder's current bytes are backed up before they are replaced.
     ///
     /// # Errors
-    /// An unreadable mirror or baseline. A failing path is logged and keeps its old record.
+    /// An unreadable baseline. A failing path goes to `Report::failed` and keeps its old record.
     pub fn apply(&self) -> io::Result<Report> {
         // Task 6: recover() goes here.
         let mut report = Report::default();
@@ -292,55 +512,83 @@ impl Mirror {
             tracing::info!("mirror: nothing applied, no baseline yet (pull first)");
             return Ok(report);
         };
+        let mut backups = self.backups();
         report.pending = self.pending()?;
         for path in report.pending.clone() {
-            match self.apply_one(&path, &mut base) {
+            match self.apply_one(&path, &mut base, &mut backups) {
                 Ok(true) => report.applied.push(path),
                 Ok(false) => {}
-                Err(e) => tracing::warn!("mirror: {path}: {e}"),
+                Err(Fail(kind)) => report.failed.push((path, kind.to_owned())),
             }
         }
-        base.save(&self.baseline_path())?;
+        let saved = base.save(&self.baseline_path());
+        backups.prune();
+        saved?;
         Ok(report)
     }
 
-    fn apply_one(&self, path: &str, base: &mut Baseline) -> io::Result<bool> {
+    fn read_target(&self, path: &str) -> io::Result<Option<Vec<u8>>> {
+        match self.tree.read(path) {
+            Ok(b) => Ok(Some(b)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn apply_one(
+        &self,
+        path: &str,
+        base: &mut Baseline,
+        backups: &mut Backups,
+    ) -> Result<bool, Fail> {
         let Some(bytes) = self.mirror_read(path)? else {
             tracing::info!("mirror: {path} was deleted in the mirror, not deleted in the folder");
             return Ok(false);
         };
-        let current = match self.tree.read(path) {
-            Ok(b) => Some(b),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e),
-        };
-        let unchanged = match (&current, base.files.get(path)) {
-            (Some(c), Some(r)) => sha256_hex(c) == r.sha256,
-            (None, None) => true,
-            _ => false,
-        };
-        if !unchanged {
+        let matches_baseline =
+            |current: &Option<Vec<u8>>, base: &Baseline| match (current, base.files.get(path)) {
+                (Some(c), Some(r)) => sha256_hex(c) == r.sha256,
+                (None, None) => true,
+                _ => false,
+            };
+        if !matches_baseline(&self.read_target(path)?, base) {
             tracing::info!("mirror: {path} changed in the folder, skipped (pulled next time)");
             return Ok(false);
         }
         let sha = sha256_hex(&bytes);
-        let tmp = temp_for(path, &sha);
+        let tmp = temp_for(path);
         // Task 6: journal {tmp, target, sha256} is written here, before write_new.
-        let result = self
-            .tree
-            .write_new(&tmp, &bytes)
-            .and_then(|()| self.tree.replace(&tmp, path));
-        if let Err(e) = result {
+        if let Err(e) = self.tree.write_new(&tmp, &bytes) {
             if e.kind() != io::ErrorKind::AlreadyExists {
                 let _ = self.tree.delete(&tmp);
             }
-            return Err(e);
+            return Err(e.into());
         }
+        // From here a failed `replace` leaves the tmp for Task 6's recover(); every earlier
+        // exit deletes it.
+        let current = match self.read_target(path) {
+            Ok(c) if matches_baseline(&c, base) => c,
+            Ok(_) => {
+                let _ = self.tree.delete(&tmp);
+                return Err(Fail("changed_during_apply"));
+            }
+            Err(e) => {
+                let _ = self.tree.delete(&tmp);
+                return Err(e.into());
+            }
+        };
+        if let Some(c) = &current
+            && let Err(e) = backups.put(&format!("{path}.emulator"), c)
+        {
+            let _ = self.tree.delete(&tmp);
+            return Err(backup_failed(path, &e));
+        }
+        self.tree.replace(&tmp, path)?;
         let mtime_ms = self
             .tree
-            .list(path)?
-            .into_iter()
-            .find(|e| e.path == path)
+            .list(path)
+            .ok()
+            .and_then(|l| l.into_iter().find(|e| e.path == path))
             .map_or(0, |e| e.mtime_ms);
         base.files.insert(
             path.to_owned(),
@@ -354,9 +602,60 @@ impl Mirror {
     }
 }
 
-/// `.lemusync-<sha8>.tmp` next to the target.
-fn temp_for(path: &str, sha: &str) -> String {
-    let name = format!(".lemusync-{}.tmp", &sha[..8]);
+fn walk_mirror(
+    dir: &Path,
+    prefix: &str,
+    out: &mut BTreeSet<String>,
+    skipped: &mut Vec<(String, String)>,
+) {
+    let rd = match std::fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(e) => {
+            tracing::warn!("mirror: {prefix}: {e}");
+            skipped.push((prefix.to_owned(), "io".to_owned()));
+            return;
+        }
+    };
+    for entry in rd.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            let lossy = entry.file_name().to_string_lossy().into_owned();
+            skipped.push((format!("{prefix}/{lossy}"), "unsafe_name".to_owned()));
+            continue;
+        };
+        let rel = format!("{prefix}/{name}");
+        if is_temp(&rel) {
+            continue;
+        }
+        if !is_safe(&rel) {
+            skipped.push((rel, "unsafe_name".to_owned()));
+            continue;
+        }
+        match std::fs::symlink_metadata(entry.path()) {
+            Ok(m) if m.file_type().is_symlink() => skipped.push((rel, "symlink".to_owned())),
+            Ok(m) if m.is_dir() => walk_mirror(&entry.path(), &rel, out, skipped),
+            Ok(m) if m.is_file() => {
+                out.insert(rel);
+            }
+            Ok(_) => {}
+            Err(_) => skipped.push((rel, "io".to_owned())),
+        }
+    }
+}
+
+static NONCE: AtomicU64 = AtomicU64::new(0);
+
+/// `.lemusync-<sha8 of the target's name>-<nonce>.tmp` next to the target. The nonce makes a
+/// stale temp from an earlier run never block this one.
+fn temp_for(path: &str) -> String {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let n = NONCE.fetch_add(1, Ordering::Relaxed);
+    let name = format!(
+        ".lemusync-{}-{nanos:x}{n:x}.tmp",
+        &sha256_hex(file.as_bytes())[..8]
+    );
     Path::new(path)
         .parent()
         .and_then(|p| p.to_str())
@@ -390,6 +689,7 @@ mod tests {
                 vec!["User/GC".into()],
                 self.dir.path().join("data"),
             )
+            .unwrap()
         }
         fn mfile(&self, rel: &str) -> PathBuf {
             self.dir.path().join("mirror").join(rel)
@@ -494,6 +794,7 @@ mod tests {
     fn folder_deletion_removes_an_unchanged_mirror_file() {
         let r = Rig::new();
         r.tree.put(F, b"one", 1);
+        r.tree.put("User/GC/keep", b"k", 1);
         let m = r.mirror();
         m.pull().unwrap();
         r.tree.remove(F);
@@ -506,6 +807,7 @@ mod tests {
     fn folder_deletion_keeps_a_changed_mirror_file_as_pending() {
         let r = Rig::new();
         r.tree.put(F, b"one", 1);
+        r.tree.put("User/GC/keep", b"k", 1);
         let m = r.mirror();
         m.pull().unwrap();
         r.tree.remove(F);
@@ -555,7 +857,7 @@ mod tests {
         let m = r.mirror();
         m.pull().unwrap();
         std::fs::remove_file(r.mfile(F)).unwrap();
-        assert_eq!(m.pending().unwrap(), vec![F]);
+        assert!(m.pending().unwrap().is_empty());
         assert!(m.apply().unwrap().applied.is_empty());
         assert_eq!(r.tree.get(F).unwrap(), b"one");
     }
@@ -576,12 +878,450 @@ mod tests {
         let m = r.mirror();
         m.pull().unwrap();
         r.write_mirror(F, b"engine");
-        // The provider renames on create: the temp name already exists.
-        let sha = sha256_hex(b"engine");
-        r.tree.put(&temp_for(F, &sha), b"squatter", 1);
-        assert!(m.apply().unwrap().applied.is_empty());
+        // A stale temp from an earlier run never blocks this one.
+        r.tree.put("User/GC/.lemusync-00000000-1.tmp", b"stale", 1);
+        assert_eq!(m.apply().unwrap().applied, vec![F]);
+    }
+
+    /// Wraps the fake folder to inject failures and races.
+    struct Hooked {
+        inner: Arc<FakeTree>,
+        fail_replace: bool,
+        fail_write_new: bool,
+        fail_list_after_write: bool,
+        on_read: Box<dyn Fn(&str) + Send + Sync>,
+    }
+
+    impl Hooked {
+        fn new(inner: Arc<FakeTree>) -> Self {
+            Self {
+                inner,
+                fail_replace: false,
+                fail_write_new: false,
+                fail_list_after_write: false,
+                on_read: Box::new(|_| {}),
+            }
+        }
+    }
+
+    impl TreeFs for Hooked {
+        fn list(&self, rel: &str) -> io::Result<Vec<Entry>> {
+            if self.fail_list_after_write && rel.ends_with("card.raw") {
+                return Err(io::Error::other("list"));
+            }
+            self.inner.list(rel)
+        }
+        fn read(&self, rel: &str) -> io::Result<Vec<u8>> {
+            (self.on_read)(rel);
+            self.inner.read(rel)
+        }
+        fn write_new(&self, rel: &str, bytes: &[u8]) -> io::Result<()> {
+            if self.fail_write_new {
+                return Err(io::Error::other("write"));
+            }
+            self.inner.write_new(rel, bytes)
+        }
+        fn replace(&self, tmp: &str, target: &str) -> io::Result<()> {
+            if self.fail_replace {
+                return Err(io::Error::other("replace"));
+            }
+            self.inner.replace(tmp, target)
+        }
+        fn delete(&self, rel: &str) -> io::Result<()> {
+            self.inner.delete(rel)
+        }
+    }
+
+    fn mirror_with(r: &Rig, tree: Arc<dyn TreeFs>) -> Mirror {
+        Mirror::new(
+            tree,
+            r.dir.path().join("mirror"),
+            vec!["User/GC".into()],
+            r.dir.path().join("data"),
+        )
+        .unwrap()
+    }
+
+    fn run_dirs(r: &Rig) -> Vec<PathBuf> {
+        let Ok(rd) = std::fs::read_dir(r.dir.path().join("data/mirror-backup")) else {
+            return vec![];
+        };
+        let mut v: Vec<_> = rd.map(|e| e.unwrap().path()).collect();
+        v.sort();
+        v
+    }
+
+    fn kinds(rep: &Report) -> Vec<(&str, &str)> {
+        rep.failed
+            .iter()
+            .map(|(p, k)| (p.as_str(), k.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn an_empty_listing_deletes_nothing_and_reports_every_path() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        r.tree.put("User/GC/b.gci", b"two", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        r.tree.remove(F);
+        r.tree.remove("User/GC/b.gci");
+        let rep = m.pull().unwrap();
+        assert_eq!(
+            kinds(&rep),
+            vec![("User/GC/b.gci", "folder_empty"), (F, "folder_empty")]
+        );
+        assert!(rep.pulled.is_empty());
+        assert_eq!(r.read(F).unwrap(), b"one");
+        assert_eq!(r.read("User/GC/b.gci").unwrap(), b"two");
+        // The records survive: when the folder is back, nothing is pulled or lost.
+        r.tree.put(F, b"one", 1);
+        r.tree.put("User/GC/b.gci", b"two", 1);
+        assert!(m.pull().unwrap().failed.is_empty());
+    }
+
+    #[test]
+    fn an_empty_scope_does_not_stop_other_scopes() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        r.tree.put("User/Wii/w", b"w", 1);
+        let mk = || {
+            Mirror::new(
+                r.tree.clone(),
+                r.dir.path().join("mirror"),
+                vec!["User/GC".into(), "User/Wii".into()],
+                r.dir.path().join("data"),
+            )
+            .unwrap()
+        };
+        mk().pull().unwrap();
+        r.tree.remove(F);
+        r.tree.remove("User/Wii/w");
+        r.tree.put("User/Wii/x", b"x", 1);
+        let rep = mk().pull().unwrap();
+        assert_eq!(kinds(&rep), vec![(F, "folder_empty")]);
+        assert!(r.read(F).is_some());
+        assert!(r.read("User/Wii/w").is_none());
+        assert_eq!(r.read("User/Wii/x").unwrap(), b"x");
+    }
+
+    #[test]
+    fn a_deletion_is_backed_up_first() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        r.tree.put("User/GC/keep", b"k", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        r.tree.remove(F);
+        assert_eq!(m.pull().unwrap().pulled, vec![F]);
+        let runs = run_dirs(&r);
+        assert_eq!(runs.len(), 1);
+        assert_eq!(
+            std::fs::read(runs[0].join(format!("{F}.deleted"))).unwrap(),
+            b"one"
+        );
+    }
+
+    #[test]
+    fn over_the_deletion_cap_nothing_is_deleted() {
+        let r = Rig::new();
+        for i in 0..=MAX_DELETIONS {
+            r.tree.put(&format!("User/GC/f{i:03}"), b"x", 1);
+        }
+        r.tree.put("User/GC/keep", b"k", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        for i in 0..=MAX_DELETIONS {
+            r.tree.remove(&format!("User/GC/f{i:03}"));
+        }
+        let rep = m.pull().unwrap();
+        assert_eq!(rep.failed.len(), MAX_DELETIONS + 1);
+        assert!(rep.failed.iter().all(|(_, k)| k == "too_many_deletions"));
+        assert!(rep.pulled.is_empty());
+        assert!(r.read("User/GC/f000").is_some());
+    }
+
+    #[test]
+    fn exactly_the_deletion_cap_is_allowed() {
+        let r = Rig::new();
+        for i in 0..MAX_DELETIONS {
+            r.tree.put(&format!("User/GC/f{i:03}"), b"x", 1);
+        }
+        r.tree.put("User/GC/keep", b"k", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        for i in 0..MAX_DELETIONS {
+            r.tree.remove(&format!("User/GC/f{i:03}"));
+        }
+        let rep = m.pull().unwrap();
+        assert!(rep.failed.is_empty(), "{:?}", rep.failed);
+        assert_eq!(rep.pulled.len(), MAX_DELETIONS);
+    }
+
+    #[test]
+    fn a_failed_replace_keeps_the_temp_and_the_record() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let mut h = Hooked::new(r.tree.clone());
+        h.fail_replace = true;
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        let rep = m.apply().unwrap();
+        assert_eq!(kinds(&rep), vec![(F, "io")]);
         assert_eq!(r.tree.get(F).unwrap(), b"one");
+        assert_eq!(r.tree.paths().len(), 2, "the temp is left for recover()");
+        assert!(r.tree.paths().iter().any(|p| is_temp(p)));
         assert_eq!(m.pending().unwrap(), vec![F]);
+    }
+
+    #[test]
+    fn a_failed_write_new_other_than_exists_deletes_the_temp() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let mut h = Hooked::new(r.tree.clone());
+        h.fail_write_new = true;
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        assert_eq!(kinds(&m.apply().unwrap()), vec![(F, "io")]);
+        assert_eq!(r.tree.paths(), vec![F]);
+    }
+
+    #[test]
+    fn a_folder_change_during_apply_is_detected_and_the_temp_removed() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let tree = r.tree.clone();
+        let mut h = Hooked::new(tree.clone());
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        h.on_read = Box::new(move |p| {
+            // Reads of the target: 1 pull scan, 2 pull verify, 3 first apply check, 4 re-read.
+            if p == F && calls.fetch_add(1, Ordering::SeqCst) == 3 {
+                tree.put(F, b"emu", 2);
+            }
+        });
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        // Make the 4th read happen inside apply: pull above consumed reads 0 and 1? it reads
+        // the folder file twice only when it differs; here it is new, so scan + verify.
+        let rep = m.apply().unwrap();
+        assert_eq!(kinds(&rep), vec![(F, "changed_during_apply")]);
+        assert_eq!(r.tree.get(F).unwrap(), b"emu");
+        assert_eq!(r.tree.paths(), vec![F]);
+    }
+
+    #[test]
+    fn apply_backs_up_the_folders_bytes_before_replacing() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        m.apply().unwrap();
+        let runs = run_dirs(&r);
+        assert_eq!(
+            std::fs::read(runs[0].join(format!("{F}.emulator"))).unwrap(),
+            b"one"
+        );
+    }
+
+    #[test]
+    fn first_run_backs_up_a_differing_mirror_file_before_overwriting() {
+        let r = Rig::new();
+        r.tree.put(F, b"emu", 1);
+        r.write_mirror(F, b"mine");
+        let rep = r.mirror().pull().unwrap();
+        assert_eq!(rep.kept_emulator, vec![F]);
+        assert_eq!(r.read(F).unwrap(), b"emu");
+        let runs = run_dirs(&r);
+        assert_eq!(
+            std::fs::read(runs[0].join(format!("{F}.mirror"))).unwrap(),
+            b"mine"
+        );
+        assert_eq!(
+            std::fs::read(runs[0].join(format!("{F}.emulator"))).unwrap(),
+            b"emu"
+        );
+    }
+
+    #[test]
+    fn a_folder_file_that_changes_after_the_scan_is_skipped() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let tree = r.tree.clone();
+        let mut h = Hooked::new(tree.clone());
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        h.on_read = Box::new(move |p| {
+            if p == F && calls.fetch_add(1, Ordering::SeqCst) == 1 {
+                tree.put(F, b"two", 2); // after the scan's read, before pull_one's
+            }
+        });
+        let m = mirror_with(&r, Arc::new(h));
+        let rep = m.pull().unwrap();
+        assert_eq!(kinds(&rep), vec![(F, "changed_during_pull")]);
+        assert!(r.read(F).is_none());
+    }
+
+    #[test]
+    fn a_mirror_change_during_pull_is_treated_as_both_changed() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let m0 = r.mirror();
+        m0.pull().unwrap();
+        r.tree.put(F, b"emu", 2);
+        let mirror_file = r.mfile(F);
+        let mut h = Hooked::new(r.tree.clone());
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        h.on_read = Box::new(move |p| {
+            // 0: scan, 1: pull_one's verify, which runs after the decision read.
+            if p == F && calls.fetch_add(1, Ordering::SeqCst) == 1 {
+                fsx::write_atomic(&mirror_file, b"engine").unwrap();
+            }
+        });
+        let rep = mirror_with(&r, Arc::new(h)).pull().unwrap();
+        assert_eq!(rep.kept_emulator, vec![F]);
+        assert_eq!(r.read(F).unwrap(), b"emu");
+        let runs = run_dirs(&r);
+        assert_eq!(
+            std::fs::read(runs[0].join(format!("{F}.mirror"))).unwrap(),
+            b"engine"
+        );
+    }
+
+    #[test]
+    fn pending_lists_only_what_apply_would_write() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        r.tree.put("User/GC/b", b"b", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        std::fs::remove_file(r.mfile("User/GC/b")).unwrap();
+        assert!(m.pending().unwrap().is_empty());
+        r.write_mirror("User/GC/new", b"n");
+        assert_eq!(m.pending().unwrap(), vec!["User/GC/new"]);
+    }
+
+    #[test]
+    fn a_failing_list_after_replace_records_mtime_zero() {
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let tree = r.tree.clone();
+        let mut h = Hooked::new(tree);
+        h.fail_list_after_write = false;
+        let m = mirror_with(&r, Arc::new(h));
+        m.pull().unwrap();
+        r.write_mirror(F, b"engine");
+        // Switch the failure on only for apply, via a second mirror over the same state.
+        let mut h2 = Hooked::new(r.tree.clone());
+        h2.fail_list_after_write = true;
+        let rep = mirror_with(&r, Arc::new(h2)).apply().unwrap();
+        assert_eq!(rep.applied, vec![F]);
+        assert!(rep.failed.is_empty());
+    }
+
+    #[test]
+    fn scope_entries_are_validated() {
+        let r = Rig::new();
+        for bad in ["", "User/GC/", "../x", "/abs", "a//b", "a\nb", "a\\b"] {
+            let m = Mirror::new(
+                r.tree.clone(),
+                r.dir.path().join("mirror"),
+                vec![bad.into()],
+                r.dir.path().join("data"),
+            );
+            assert!(m.is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn control_characters_and_case_variants_are_out() {
+        let r = Rig::new();
+        r.tree.put(F, b"ok", 1);
+        r.tree.put("User/GC/a\nb", b"bad", 1);
+        r.tree.put("user/gc/card.raw", b"case", 1);
+        r.tree.put("User/GC/é", b"uni", 1); // a plain unicode name inside scope is fine
+        let rep = r.mirror().pull().unwrap();
+        assert_eq!(rep.pulled, vec![F, "User/GC/é"]);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn symlinked_state_dirs_are_refused() {
+        let r = Rig::new();
+        let outside = r.dir.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        for (mirror, data) in [("mirror", "data"), ("m2", "d2")] {
+            let (mp, dp) = (r.dir.path().join(mirror), r.dir.path().join(data));
+            if mirror == "mirror" {
+                std::os::unix::fs::symlink(&outside, &mp).unwrap();
+            } else {
+                std::os::unix::fs::symlink(&outside, &dp).unwrap();
+            }
+            assert!(Mirror::new(r.tree.clone(), mp, vec!["User/GC".into()], dp).is_err());
+        }
+        let d = r.dir.path().join("d3");
+        std::fs::create_dir(&d).unwrap();
+        std::os::unix::fs::symlink(&outside, d.join("mirror-backup")).unwrap();
+        assert!(
+            Mirror::new(
+                r.tree.clone(),
+                r.dir.path().join("m3"),
+                vec!["User/GC".into()],
+                d
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_stray_symlink_or_odd_name_in_the_mirror_fails_only_that_entry() {
+        use std::os::unix::ffi::OsStrExt;
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let gc = r.dir.path().join("mirror/User/GC");
+        std::fs::create_dir_all(&gc).unwrap();
+        std::os::unix::fs::symlink("/etc/hostname", gc.join("link")).unwrap();
+        std::fs::write(gc.join(std::ffi::OsStr::from_bytes(b"bad\xff")), b"x").unwrap();
+        let rep = r.mirror().pull().unwrap();
+        assert_eq!(rep.pulled, vec![F]);
+        let ks: Vec<&str> = rep.failed.iter().map(|(_, k)| k.as_str()).collect();
+        assert!(
+            ks.contains(&"symlink") && ks.contains(&"unsafe_name"),
+            "{ks:?}"
+        );
+        assert_eq!(r.read(F).unwrap(), b"one");
+    }
+
+    #[test]
+    fn only_the_newest_twenty_backup_runs_are_kept() {
+        let r = Rig::new();
+        r.tree.put(F, b"0", 1);
+        let m = r.mirror();
+        m.pull().unwrap();
+        for i in 0..25 {
+            r.tree.put(F, format!("emu{i}").as_bytes(), 2);
+            r.write_mirror(F, format!("eng{i}").as_bytes());
+            assert_eq!(m.pull().unwrap().kept_emulator, vec![F]);
+        }
+        let runs = run_dirs(&r);
+        assert_eq!(runs.len(), KEEP_BACKUP_RUNS);
+        let newest = runs.last().unwrap();
+        assert_eq!(
+            std::fs::read(newest.join(format!("{F}.mirror"))).unwrap(),
+            b"eng24"
+        );
+    }
+
+    #[test]
+    fn temp_names_are_unique_and_still_temp() {
+        let a = temp_for(F);
+        let b = temp_for(F);
+        assert_ne!(a, b);
+        assert!(is_temp(&a) && a.starts_with("User/GC/"));
     }
 
     #[test]
@@ -633,7 +1373,9 @@ mod tests {
         std::fs::create_dir(&outside).unwrap();
         std::fs::create_dir_all(r.dir.path().join("mirror/User")).unwrap();
         std::os::unix::fs::symlink(&outside, r.dir.path().join("mirror/User/GC")).unwrap();
-        assert!(r.mirror().pull().is_err());
+        let rep = r.mirror().pull().unwrap();
+        assert!(rep.pulled.is_empty());
+        assert!(!rep.failed.is_empty());
         assert!(std::fs::read_dir(&outside).unwrap().next().is_none());
     }
 }
