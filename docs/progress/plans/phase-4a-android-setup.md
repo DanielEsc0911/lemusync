@@ -98,9 +98,9 @@ mirror = ["GC"]
 
 No `config_roots` on Android: Dolphin's game folders there are content URIs, so game discovery is skipped (D64).
 
-- [ ] **Step 1: failing tests:** `mirror` rejects `../x`, `/x`, `a//b`, `a\b`, `""`; `{tree}` expands for `dolphin` when `files/trees/dolphin` exists and the root is skipped when it doesn't; the Android Dolphin table finds the install and a stream for `GC/USA/Card A/01-GZ2E-gczelda2.gci`; `Locations::android` puts nothing outside `files_dir`; every existing profile test passes unchanged.
-- [ ] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-core -p lemusync-engine`, `just check`.
-- [ ] **Step 5:** docs; tick. **Commit** `feat(engine): resolve emulator folders on Android`.
+- [x] **Step 1: failing tests:** `mirror` rejects `../x`, `/x`, `a//b`, `a\b`, `""`; `{tree}` expands for `dolphin` when `files/trees/dolphin` exists and the root is skipped when it doesn't; the Android Dolphin table finds the install and a stream for `GC/USA/Card A/01-GZ2E-gczelda2.gci`; `Locations::android` puts nothing outside `files_dir`; every existing profile test passes unchanged.
+- [x] **Step 2–4:** FAIL, implement, `cargo test -p lemusync-core -p lemusync-engine`, `just check`.
+- [x] **Step 5:** docs; tick. **Commit** `feat(engine): resolve emulator folders on Android`.
 
 ### Task 4: a service with no background work
 

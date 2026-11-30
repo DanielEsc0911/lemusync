@@ -14,6 +14,8 @@ pub struct Locations {
     /// Absolute paths where the `flatpak` program is looked for, first existing wins (D56).
     /// Never a `PATH` lookup.
     pub flatpak: Vec<PathBuf>,
+    /// Android: the app-private mirrors of emulator folders, `<files>/trees` (D63). `None` elsewhere.
+    pub trees_dir: Option<PathBuf>,
 }
 
 /// Where `flatpak` lives on a Linux system (D56).
@@ -41,6 +43,7 @@ impl Locations {
             xdg_data: base.data_dir().to_path_buf(),
             xdg_config: base.config_dir().to_path_buf(),
             flatpak: FLATPAK_PATHS.iter().map(PathBuf::from).collect(),
+            trees_dir: None,
         })
     }
 
@@ -55,7 +58,46 @@ impl Locations {
             xdg_data: home.join(".local/share"),
             xdg_config: home.join(".config"),
             flatpak: vec![root.join("bin/flatpak")],
+            trees_dir: None,
             home,
         }
+    }
+
+    /// The app's private files folder on Android; every path stays under `files_dir` (D62).
+    #[must_use]
+    pub fn android(files_dir: &Path) -> Self {
+        let home = files_dir.join("home");
+        Self {
+            config_dir: files_dir.join("config/lemusync"),
+            data_dir: files_dir.join("data/lemusync"),
+            xdg_data: home.join(".local/share"),
+            xdg_config: home.join(".config"),
+            flatpak: Vec::new(),
+            trees_dir: Some(files_dir.join("trees")),
+            home,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn android_locations_stay_under_files_dir() {
+        let files = Path::new("/data/app/files");
+        let l = Locations::android(files);
+        for p in [
+            &l.config_dir,
+            &l.data_dir,
+            &l.home,
+            &l.xdg_data,
+            &l.xdg_config,
+        ] {
+            assert!(p.starts_with(files), "{p:?}");
+        }
+        assert_eq!(l.trees_dir.as_deref(), Some(files.join("trees").as_path()));
+        assert_eq!(l.flatpak, Vec::<PathBuf>::new());
+        assert!(Locations::under(files).trees_dir.is_none());
     }
 }

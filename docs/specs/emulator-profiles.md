@@ -36,6 +36,7 @@ The engine derives the tier. Profiles don't declare it ([D9](../decisions.md#d9-
 | `platforms.<os>.roots` | [template] | Candidate base folders, in priority order (`os`: windows, macos, linux, android, ios) |
 | `platforms.<os>.config_roots` | [string] | Config folder for each entry of `roots`, same order (Cemu keeps `settings.xml` outside its data folder). Optional; defaults to the matching root |
 | `platforms.<os>.process` | [string] | Process names for detection (desktop) |
+| `platforms.android.mirror` | [string] | Android only (D63): subtrees of the emulator's folder copied into the app-private mirror, each relative, `/`-separated, with no `..`, empty or `.` component, `\` or NUL. Empty elsewhere. `process` is optional (Android has none yet) |
 | `platforms.android.package` | string | Package name for launching and detection |
 | `config_keys` | [{file, format, key, var, default?}] | Read a user-customised path from the emulator's config (`format`: xml, ini, json) into variable `var`; optional `default` is the value used when the key is missing |
 | `saves.root` | template | Save root under the base folder |
@@ -58,9 +59,18 @@ The engine derives the tier. Profiles don't declare it ([D9](../decisions.md#d9-
 | `launch.args` | [string] | Arguments to start a game. Each one is a literal or exactly `{game_path}` or `{account}`, the only variables here; each is passed as one argument, never split or joined. `{account}` is the chosen player's account on this device (`play --as`). At least one must be `{game_path}`. `[launch]` has no other field: the executable is always chosen by the user (`[emulators.<id>] exe` in [config](config-and-cli.md#config-file)) and started with argv, never a shell. Without `exe`, a Flatpak install starts as `flatpak run <app id>` ([D56](../decisions.md#d56-without-exe-a-flatpak-install-launches-with-flatpak-run-id-2026-11-29)). Cemu: `["-g", "{game_path}", "-a", "{account}"]` (`-a` takes the hex persistent id for that session only, [LaunchSettings.cpp][cemu-launch]; Verify V-PLAY-1). Dolphin: `["-b", "-e", "{game_path}"]` ([Dolphin](#dolphin-2609b-gamecube)) |
 
 ### Templates
-Allowed variables: `{base}` `{home}` `{xdg_data}` `{xdg_config}` `{appdata}` `{localappdata}` `{documents}` `{mac_app_support}` `{flatpak:<app-id>}` `{android_storage}` `{exe_dir}`, plus `config_keys` variables and pattern captures. Anything else is a validation error.
+Allowed variables: `{base}` `{home}` `{xdg_data}` `{xdg_config}` `{appdata}` `{localappdata}` `{documents}` `{mac_app_support}` `{flatpak:<app-id>}` `{android_storage}` `{exe_dir}` `{tree}`, plus `config_keys` variables and pattern captures. Anything else is a validation error.
 
 The M1a parser (`crates/core/src/profile.rs`) supports `{home}` `{xdg_data}` `{xdg_config}` `{exe_dir}` `{flatpak:<app-id>}` plus `{base}` `{mlc}` and captures; the other variables arrive with the platforms that need them.
+
+`{tree}` is `<files>/trees/<profile id>`, the app-private mirror of the emulator's folder on Android ([D63](../decisions.md)). It has a value only when that folder exists; otherwise a root using it is skipped, like a missing `{exe_dir}`.
+
+### Platform tables
+The engine reads one table per build: `android` on Android, `linux` everywhere else (`PLATFORM` in `crates/core/src/profile.rs`; macOS and Windows still read `linux` until their SP7 pass).
+
+| Emulator | `[platforms.android]` | Verify |
+|---|---|---|
+| Dolphin | `roots = ["{tree}"]`, `mirror = ["GC"]`; no `config_roots`, so game discovery is skipped (its folders are content URIs) | V-AND-7, V-AND-8 |
 
 ### Example (Cemu; Linux part verified in SP7, Windows is still Verify SP7)
 ```toml

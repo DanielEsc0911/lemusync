@@ -7,7 +7,7 @@ use std::ffi::{OsStr, OsString};
 use serde::Deserialize;
 
 const CAPTURES: [&str; 3] = ["title_id", "account", "game"];
-pub const ALLOWED_VARS: [&str; 8] = [
+pub const ALLOWED_VARS: [&str; 9] = [
     "base",
     "mlc",
     "title_id",
@@ -16,7 +16,15 @@ pub const ALLOWED_VARS: [&str; 8] = [
     "xdg_data",
     "xdg_config",
     "exe_dir",
+    "tree",
 ];
+/// The key of this build's table in a profile's `[platforms.*]`. macOS and Windows still read
+/// the `linux` table, as they do today (their tables come with their SP7 pass).
+pub const PLATFORM: &str = if cfg!(target_os = "android") {
+    "android"
+} else {
+    "linux"
+};
 const DEFAULT_MAX_FILE_MB: u32 = 64;
 /// The variables `launch.args` may use; each is a whole argument, never part of one.
 pub const GAME_PATH_VAR: &str = "{game_path}";
@@ -293,7 +301,12 @@ pub struct Launch {
 pub struct Platform {
     pub roots: Vec<String>,
     pub config_roots: Option<Vec<String>>,
+    #[serde(default)]
     pub process: Vec<String>,
+    /// Subtrees of the emulator's folder the Android host mirrors (D63): relative,
+    /// `/`-separated. Empty on desktop.
+    #[serde(default)]
+    pub mirror: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -449,6 +462,9 @@ impl Profile {
             {
                 return Err(ProfileError::Field("process"));
             }
+            if !platform.mirror.iter().all(|m| valid_mirror(m)) {
+                return Err(ProfileError::Field("mirror"));
+            }
         }
         for key in &self.config_keys {
             check_template(&key.default)?;
@@ -535,6 +551,10 @@ fn check_launch(args: &[String]) -> Result<(), ProfileError> {
         return Err(ProfileError::Field("launch.args"));
     }
     Ok(())
+}
+
+fn valid_mirror(m: &str) -> bool {
+    !m.contains(['\\', '\0']) && m.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
 }
 
 fn is_allowed(name: &str) -> bool {
@@ -630,6 +650,29 @@ pub fn parse_pattern(pattern: &str) -> Result<Vec<PatternPart>, ProfileError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mirror_entries_must_be_clean_relative_paths() {
+        let with = |m: &str| {
+            let t = include_str!("../../../profiles/dolphin.toml")
+                .replace("mirror = [\"GC\"]", &format!("mirror = [{m}]"));
+            Profile::from_toml(&t)
+        };
+        assert!(with("\"GC\", \"a/b\"").is_ok());
+        for bad in [
+            "../x",
+            "/x",
+            "a//b",
+            "a\\\\b",
+            "",
+            ".",
+            "a/./b",
+            "a/../b",
+            "a\\u0000b",
+        ] {
+            assert!(with(&format!("\"{bad}\"")).is_err(), "{bad:?}");
+        }
+    }
+
     use super::*;
 
     const CEMU: &str = include_str!("../../../profiles/cemu.toml");

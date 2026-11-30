@@ -23,6 +23,12 @@ roots = ["{exe_dir}/user", "{home}/.dolphin-emu", "{flatpak:org.DolphinEmu.dolph
 config_roots = ["{exe_dir}/user/Config", "{home}/.dolphin-emu/Config", "{flatpak:org.DolphinEmu.dolphin-emu}/config/dolphin-emu", "{xdg_config}/dolphin-emu"]
 process = ["dolphin-emu"]
 
+[platforms.android]
+# Dolphin for Android's user folder, reached through its documents provider (V-AND-7, V-AND-8).
+roots = ["{tree}"]
+# Only the memory card folders are mirrored; Dolphin.ini is never written back (D63).
+mirror = ["GC"]
+
 [saves]
 root = "{base}/GC"
 # GC/<USA|EUR|JAP>/Card A/<maker>-<game id>-<file name>.gci. The region folder is a `*`:
