@@ -142,8 +142,10 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Interfaces:** `init(passphrase) → Result<InitDto { device, recovery_key }, ConnectionState>`, `join_passphrase(p)`, `join_recovery(k)`, `backend_add_fs(path)`, `backend_add_s3(endpoint, bucket, region, access_key_id, secret)`, `grant_add(path)`, `scan() → ScanDto`, `players_add(name)`, `accounts_map(player, emu, id, choice)`, `confirm_first_sync()`. Secret parameters become `Secret` at the FRB function's first line; `InitDto.recovery_key` is the only secret sent to Dart. Timeouts: 120 s for `init`, `join` and `backend_add_s3` (they probe the storage).
 
-- [ ] **Step 1: failing tests:** each request shape; a secret never appears in `Debug` of any DTO or error; `Failed.message` from a server that echoes the request does not contain the secret (redaction test); scan maps installs, needed grants and accounts.
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(bridge): add the setup calls`.
+- [x] **Step 1: failing tests:** each request shape; a secret never appears in `Debug` of any DTO or error; `Failed.message` from a server that echoes the request does not contain the secret (redaction test); scan maps installs, needed grants and accounts.
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(bridge): add the setup calls`.
+
+**As built (Task 9, 2026-11-29):** `link/setup.rs` and `link/setup_model.rs` (not `link/calls/setup.rs` and `model.rs`; they follow `flows.rs`). Tests and code were written together. `players_add` and `accounts_map` return `()` and `MapOutcomeDto`; `grant_add` returns the stored path. Secret redaction covers `Failed` and `Refused` messages. Timeouts: 120 s for the probing calls plus `scan`, `accounts_map` and `confirm_first_sync` (they can wait behind a sync), 30 s for the rest.
 
 ### Task 10: setup components
 

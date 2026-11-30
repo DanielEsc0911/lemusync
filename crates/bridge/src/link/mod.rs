@@ -18,6 +18,8 @@ pub(crate) mod flows;
 pub(crate) mod fake;
 pub(crate) mod model;
 pub(crate) mod play;
+pub(crate) mod setup;
+pub(crate) mod setup_model;
 pub(crate) mod watch;
 
 /// The client name the daemon sees in its logs.

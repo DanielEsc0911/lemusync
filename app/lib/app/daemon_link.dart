@@ -5,6 +5,7 @@ import '../bridge/link/calls.dart';
 import '../bridge/link/flow_model.dart';
 import '../bridge/link/model.dart';
 import '../bridge/link/play.dart';
+import '../bridge/link/setup_model.dart';
 import 'call_result.dart';
 
 /// The app's one door to the daemon (app-shell spec, Data flow). The screens and
@@ -55,6 +56,48 @@ abstract interface class DaemonLink {
 
   /// Releases this device's leases on a game; how many it released.
   Future<CallResult<int>> leaseRelease(String game);
+
+  /// Creates the repo with a new passphrase. The recovery key in the result
+  /// is shown once and never stored.
+  Future<CallResult<InitDto>> init(String passphrase);
+
+  /// Unlocks an existing repo with its passphrase; the device name.
+  Future<CallResult<String>> joinPassphrase(String passphrase);
+
+  /// Unlocks an existing repo with its recovery key; the device name.
+  Future<CallResult<String>> joinRecovery(String recoveryKey);
+
+  /// Uses a local folder as the storage.
+  Future<CallResult<void>> backendAddFs(String path);
+
+  /// Uses an S3-compatible bucket as the storage; the daemon probes it.
+  Future<CallResult<void>> backendAddS3({
+    required String endpoint,
+    required String bucket,
+    required String region,
+    required String accessKeyId,
+    required String secretAccessKey,
+  });
+
+  /// Grants a folder the user picked; the path the daemon stored.
+  Future<CallResult<String>> grantAdd(String path);
+
+  /// Emulator installs, accounts and saves found on this device.
+  Future<CallResult<ScanDto>> scan();
+
+  /// Adds a player.
+  Future<CallResult<void>> playersAdd(String name);
+
+  /// Maps an emulator account to a player.
+  Future<CallResult<MapOutcomeDto>> accountsMap({
+    required String player,
+    required String emulator,
+    required String account,
+    required MapChoiceDto choice,
+  });
+
+  /// Tells the daemon the user confirmed the first sync on this device.
+  Future<CallResult<void>> confirmFirstSync();
 
   /// A play session. It starts when [PlaySession.updates] is listened to.
   PlaySession play({
@@ -163,6 +206,68 @@ final class FrbDaemonLink implements DaemonLink {
   @override
   Future<CallResult<int>> leaseRelease(String game) =>
       guard(() => frb.leaseRelease(game: game));
+
+  @override
+  Future<CallResult<InitDto>> init(String passphrase) =>
+      guard(() => frb.init(passphrase: passphrase));
+
+  @override
+  Future<CallResult<String>> joinPassphrase(String passphrase) =>
+      guard(() => frb.joinPassphrase(passphrase: passphrase));
+
+  @override
+  Future<CallResult<String>> joinRecovery(String recoveryKey) =>
+      guard(() => frb.joinRecovery(recoveryKey: recoveryKey));
+
+  @override
+  Future<CallResult<void>> backendAddFs(String path) =>
+      guard(() => frb.backendAddFs(path: path));
+
+  @override
+  Future<CallResult<void>> backendAddS3({
+    required String endpoint,
+    required String bucket,
+    required String region,
+    required String accessKeyId,
+    required String secretAccessKey,
+  }) => guard(
+    () => frb.backendAddS3(
+      endpoint: endpoint,
+      bucket: bucket,
+      region: region,
+      accessKeyId: accessKeyId,
+      secretAccessKey: secretAccessKey,
+    ),
+  );
+
+  @override
+  Future<CallResult<String>> grantAdd(String path) =>
+      guard(() => frb.grantAdd(path: path));
+
+  @override
+  Future<CallResult<ScanDto>> scan() => guard(frb.scan);
+
+  @override
+  Future<CallResult<void>> playersAdd(String name) =>
+      guard(() => frb.playersAdd(name: name));
+
+  @override
+  Future<CallResult<MapOutcomeDto>> accountsMap({
+    required String player,
+    required String emulator,
+    required String account,
+    required MapChoiceDto choice,
+  }) => guard(
+    () => frb.accountsMap(
+      player: player,
+      emulator: emulator,
+      account: account,
+      choice: choice,
+    ),
+  );
+
+  @override
+  Future<CallResult<void>> confirmFirstSync() => guard(frb.confirmFirstSync);
 
   @override
   PlaySession play({

@@ -6,6 +6,7 @@ import 'package:lemusync/bridge/link/calls.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/bridge/link/play.dart';
+import 'package:lemusync/bridge/link/setup_model.dart';
 
 const _notRunning = CallFailed<Never>(dto.ConnectionState.notRunning());
 
@@ -71,6 +72,17 @@ class FakeDaemonLink implements DaemonLink {
   CallResult<MovedDto> nextResolve = _notRunning;
   CallResult<int> nextLeaseRelease = _notRunning;
 
+  // Setup calls (3c Task 9). Secrets are never written to [calls]: the line
+  // says only that one was sent.
+  CallResult<InitDto> nextInit = _notRunning;
+  CallResult<String> nextJoin = _notRunning;
+  CallResult<void> nextBackendAdd = _notRunning;
+  CallResult<String> nextGrantAdd = _notRunning;
+  CallResult<ScanDto> nextScan = _notRunning;
+  CallResult<void> nextPlayersAdd = _notRunning;
+  CallResult<MapOutcomeDto> nextAccountsMap = _notRunning;
+  CallResult<void> nextConfirmFirstSync = _notRunning;
+
   /// The play sessions started, newest last.
   final List<FakePlaySession> plays = [];
 
@@ -122,6 +134,77 @@ class FakeDaemonLink implements DaemonLink {
   Future<CallResult<int>> leaseRelease(String game) async {
     calls.add('lease_release $game');
     return nextLeaseRelease;
+  }
+
+  @override
+  Future<CallResult<InitDto>> init(String passphrase) async {
+    calls.add('init');
+    return nextInit;
+  }
+
+  @override
+  Future<CallResult<String>> joinPassphrase(String passphrase) async {
+    calls.add('join_passphrase');
+    return nextJoin;
+  }
+
+  @override
+  Future<CallResult<String>> joinRecovery(String recoveryKey) async {
+    calls.add('join_recovery');
+    return nextJoin;
+  }
+
+  @override
+  Future<CallResult<void>> backendAddFs(String path) async {
+    calls.add('backend_add_fs $path');
+    return nextBackendAdd;
+  }
+
+  @override
+  Future<CallResult<void>> backendAddS3({
+    required String endpoint,
+    required String bucket,
+    required String region,
+    required String accessKeyId,
+    required String secretAccessKey,
+  }) async {
+    calls.add('backend_add_s3 $endpoint $bucket $region $accessKeyId');
+    return nextBackendAdd;
+  }
+
+  @override
+  Future<CallResult<String>> grantAdd(String path) async {
+    calls.add('grant_add $path');
+    return nextGrantAdd;
+  }
+
+  @override
+  Future<CallResult<ScanDto>> scan() async {
+    calls.add('scan');
+    return nextScan;
+  }
+
+  @override
+  Future<CallResult<void>> playersAdd(String name) async {
+    calls.add('players_add $name');
+    return nextPlayersAdd;
+  }
+
+  @override
+  Future<CallResult<MapOutcomeDto>> accountsMap({
+    required String player,
+    required String emulator,
+    required String account,
+    required MapChoiceDto choice,
+  }) async {
+    calls.add('accounts_map $player $emulator $account ${choice.name}');
+    return nextAccountsMap;
+  }
+
+  @override
+  Future<CallResult<void>> confirmFirstSync() async {
+    calls.add('confirm_first_sync');
+    return nextConfirmFirstSync;
   }
 
   @override

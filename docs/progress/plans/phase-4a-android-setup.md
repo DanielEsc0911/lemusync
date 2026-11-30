@@ -214,6 +214,8 @@ No `cfg(target_os = "android")` on this logic, so it runs in Linux tests. `host_
 
 As [3c Task 9](phase-3c-flows.md#task-9-bridge-setup-calls), including FRB codegen and the committed generated Dart; tick its boxes in 3c too. **Commit** `feat(bridge): add the setup calls`.
 
+- [x] Done as 3c Task 9 (2026-11-29).
+
 ### Task 11: folders in Dart: pick and Apply
 
 **Files:** `app/lib/app/folder_picker.dart` (`abstract class FolderPicker { Future<bool> pickEmulatorFolder(String emulator); Future<String?> pickDirectory(); bool get supportsLocalFolder; bool get needsApply; }`; `PlatformFolderPicker`: the `lemusync/folders` channel on Android, `file_selector` + `grant_add` on desktop; `FakeFolderPicker`), `app/lib/app/folders.dart` (controller over `folders_pending`/`folders_apply`, Android only), a Home `LsBanner` "N saves are ready for Dolphin. Close Dolphin, then tap Apply." with Apply → confirmation (Cancel focused) → `folders_apply` → result text (applied, skipped, "kept Dolphin's save" count). Pending is fetched on app start, on resume and when `last_sync_ms` changes (no polling). ARB keys (en + es): `foldersPendingBanner`, `foldersApply`, `foldersApplyConfirmTitle`, `foldersApplyConfirmBody` ("Close Dolphin first…"), `foldersApplied`, `foldersKeptEmulator`, `hostErrorEngineLocked`, `hostErrorBindFailed`, `hostErrorConfig`, `hostErrorSecrets`, `hostErrorTree`, `setupChooseEmulatorFolder`.

@@ -266,6 +266,15 @@ fn cmd(r: &Request) -> &'static str {
         Request::Restore { .. } => "restore",
         Request::Resolve { .. } => "resolve",
         Request::LeaseRelease { .. } => "lease_release",
+        Request::Init { .. } => "init",
+        Request::Join { .. } => "join",
+        Request::BackendAddFs { .. } => "backend_add_fs",
+        Request::BackendAddS3 { .. } => "backend_add_s3",
+        Request::GrantAdd { .. } => "grant_add",
+        Request::Scan => "scan",
+        Request::PlayersAdd { .. } => "players_add",
+        Request::AccountsMap { .. } => "accounts_map",
+        Request::ConfirmFirstSync => "confirm_first_sync",
         _ => "other",
     }
 }

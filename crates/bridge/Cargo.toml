@@ -28,6 +28,7 @@ lemusync-api = { path = "../api" }
 lemusync-engine = { path = "../engine" }
 lemusync-ipc = { path = "../ipc" }
 futures-util = { workspace = true }
+zeroize = { workspace = true }
 # `rt-multi-thread` and `net` beyond the plan's list: `link` owns a 1-worker runtime for the
 # event stream (V-SHELL-1) and the IPC client uses Unix sockets.
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros"] }

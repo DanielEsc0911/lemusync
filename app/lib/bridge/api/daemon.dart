@@ -8,10 +8,11 @@ import '../link/calls.dart';
 import '../link/flow_model.dart';
 import '../link/model.dart';
 import '../link/play.dart';
+import '../link/setup_model.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `games_at`, `play_at`, `snapshot_at`, `sync_now_at`, `watch_at`
+// These functions are ignored because they are not marked as `pub`: `games_at`, `play_at`, `secret`, `snapshot_at`, `sync_now_at`, `watch_at`
 
 /// The daemon's state right now. Never fails: "not running" is a value.
 Future<Snapshot> snapshot() => RustLib.instance.api.crateApiDaemonSnapshot();
@@ -87,6 +88,96 @@ Future<MovedDto> resolve({
 /// As [`history`].
 Future<int> leaseRelease({required String game}) =>
     RustLib.instance.api.crateApiDaemonLeaseRelease(game: game);
+
+/// Creates the repo with a new passphrase (setup). The recovery key in the result is shown
+/// once and never stored by the app.
+///
+/// # Errors
+/// As [`history`].
+Future<InitDto> init({required String passphrase}) =>
+    RustLib.instance.api.crateApiDaemonInit(passphrase: passphrase);
+
+/// Unlocks an existing repo with its passphrase; returns this device's name.
+///
+/// # Errors
+/// As [`history`].
+Future<String> joinPassphrase({required String passphrase}) =>
+    RustLib.instance.api.crateApiDaemonJoinPassphrase(passphrase: passphrase);
+
+/// Unlocks an existing repo with its recovery key; returns this device's name.
+///
+/// # Errors
+/// As [`history`].
+Future<String> joinRecovery({required String recoveryKey}) =>
+    RustLib.instance.api.crateApiDaemonJoinRecovery(recoveryKey: recoveryKey);
+
+/// Uses a local folder as the storage.
+///
+/// # Errors
+/// As [`history`].
+Future<void> backendAddFs({required String path}) =>
+    RustLib.instance.api.crateApiDaemonBackendAddFs(path: path);
+
+/// Uses an S3-compatible bucket as the storage; the daemon probes it.
+///
+/// # Errors
+/// As [`history`].
+Future<void> backendAddS3({
+  required String endpoint,
+  required String bucket,
+  required String region,
+  required String accessKeyId,
+  required String secretAccessKey,
+}) => RustLib.instance.api.crateApiDaemonBackendAddS3(
+  endpoint: endpoint,
+  bucket: bucket,
+  region: region,
+  accessKeyId: accessKeyId,
+  secretAccessKey: secretAccessKey,
+);
+
+/// Grants a folder the user picked; returns the path the daemon stored.
+///
+/// # Errors
+/// As [`history`].
+Future<String> grantAdd({required String path}) =>
+    RustLib.instance.api.crateApiDaemonGrantAdd(path: path);
+
+/// Looks for emulator installs, accounts and saves.
+///
+/// # Errors
+/// As [`history`].
+Future<ScanDto> scan() => RustLib.instance.api.crateApiDaemonScan();
+
+/// Adds a player.
+///
+/// # Errors
+/// As [`history`].
+Future<void> playersAdd({required String name}) =>
+    RustLib.instance.api.crateApiDaemonPlayersAdd(name: name);
+
+/// Maps an emulator account to a player.
+///
+/// # Errors
+/// As [`history`].
+Future<MapOutcomeDto> accountsMap({
+  required String player,
+  required String emulator,
+  required String account,
+  required MapChoiceDto choice,
+}) => RustLib.instance.api.crateApiDaemonAccountsMap(
+  player: player,
+  emulator: emulator,
+  account: account,
+  choice: choice,
+);
+
+/// Tells the daemon the user confirmed the first sync on this device.
+///
+/// # Errors
+/// As [`history`].
+Future<void> confirmFirstSync() =>
+    RustLib.instance.api.crateApiDaemonConfirmFirstSync();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PlayHandle>>
 abstract class PlayHandle implements RustOpaqueInterface {
