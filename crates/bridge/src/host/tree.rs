@@ -15,11 +15,12 @@ impl TreeAdapter {
     }
 }
 
-fn io_err(e: ForeignError) -> io::Error {
+fn io_err(e: &ForeignError) -> io::Error {
     match e {
         ForeignError::AlreadyExists => io::ErrorKind::AlreadyExists.into(),
         ForeignError::NotFound => io::ErrorKind::NotFound.into(),
-        ForeignError::Failed { message } => io::Error::other(message),
+        ForeignError::Failed { .. } => io::Error::other("failed"),
+        ForeignError::Unexpected => io::Error::other("unexpected"),
     }
 }
 
@@ -36,30 +37,30 @@ impl TreeFs for TreeAdapter {
                 .collect()),
             // The contract: a missing `rel` is an empty list.
             Err(ForeignError::NotFound) => Ok(Vec::new()),
-            Err(e) => Err(io_err(e)),
+            Err(e) => Err(io_err(&e)),
         }
     }
 
     fn read(&self, rel: &str) -> io::Result<Vec<u8>> {
-        self.0.read(rel.to_owned()).map_err(io_err)
+        self.0.read(rel.to_owned()).map_err(|e| io_err(&e))
     }
 
     fn write_new(&self, rel: &str, bytes: &[u8]) -> io::Result<()> {
         self.0
             .write_new(rel.to_owned(), bytes.to_vec())
-            .map_err(io_err)
+            .map_err(|e| io_err(&e))
     }
 
     fn replace(&self, tmp: &str, target: &str) -> io::Result<()> {
         self.0
             .replace(tmp.to_owned(), target.to_owned())
-            .map_err(io_err)
+            .map_err(|e| io_err(&e))
     }
 
     fn delete(&self, rel: &str) -> io::Result<()> {
         match self.0.delete(rel.to_owned()) {
             Err(ForeignError::NotFound) => Ok(()),
-            r => r.map_err(io_err),
+            r => r.map_err(|e| io_err(&e)),
         }
     }
 }
@@ -115,11 +116,14 @@ mod tests {
             io::ErrorKind::NotFound
         );
         let t = adapter(ForeignError::Failed {
-            message: "boom".into(),
+            detail: "boom".into(),
         });
         let e = t.read("x").unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::Other);
-        assert!(e.to_string().contains("boom"));
+        assert!(!e.to_string().contains("boom"));
+        let e = adapter(ForeignError::Unexpected).read("x").unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::Other);
+        assert_eq!(e.to_string(), "unexpected");
     }
 
     #[test]
@@ -129,9 +133,7 @@ mod tests {
         assert!(t.write_new("a", &[9]).is_ok());
         assert_eq!(t.list("gone").unwrap(), Vec::<Entry>::new());
         assert!(t.delete("gone").is_ok());
-        let t = adapter(ForeignError::Failed {
-            message: "x".into(),
-        });
+        let t = adapter(ForeignError::Failed { detail: "x".into() });
         assert!(t.list("a").is_err());
         assert!(t.delete("a").is_err());
     }

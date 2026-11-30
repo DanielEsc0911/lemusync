@@ -23,8 +23,15 @@ impl fmt::Debug for SecretsAdapter {
     }
 }
 
+/// Fixed codes by variant only; Kotlin text is never forwarded.
 fn failed(e: &ForeignError) -> EngineError {
-    EngineError::Secrets(e.to_string())
+    let code = match e {
+        ForeignError::NotFound => "not_found",
+        ForeignError::AlreadyExists => "exists",
+        ForeignError::Failed { .. } => "keystore",
+        ForeignError::Unexpected => "keystore_unexpected",
+    };
+    EngineError::Secrets(code.to_owned())
 }
 
 impl SecretStore for SecretsAdapter {
@@ -63,7 +70,7 @@ mod tests {
         fn get(&self, name: String) -> Result<Option<String>, ForeignError> {
             if self.fail {
                 return Err(ForeignError::Failed {
-                    message: "decrypt".into(),
+                    detail: "hunter2".into(),
                 });
             }
             Ok(self.map.lock().unwrap().get(&name).cloned())
@@ -112,5 +119,20 @@ mod tests {
         .get("k")
         .unwrap_err();
         assert!(!format!("{err:?}").contains("hunter2"));
+        assert!(!err.to_string().contains("hunter2"));
+        let f = ForeignError::Failed {
+            detail: "hunter2".into(),
+        };
+        assert!(!f.to_string().contains("hunter2"));
+        assert!(!format!("{f:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn codes_are_fixed_by_variant() {
+        let code = |e: ForeignError| failed(&e).to_string();
+        assert!(code(ForeignError::NotFound).contains("not_found"));
+        assert!(code(ForeignError::AlreadyExists).contains("exists"));
+        assert!(code(ForeignError::Failed { detail: "x".into() }).contains("keystore"));
+        assert!(code(ForeignError::Unexpected).contains("keystore_unexpected"));
     }
 }
