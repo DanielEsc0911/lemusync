@@ -20,14 +20,19 @@ class SetupFlow extends StatefulWidget {
 
   /// Pushes the flow from Home, resuming at the step the daemon's state
   /// allows (V-FLOW-2).
-  static Future<void> open(BuildContext context) {
+  static Future<void> open(BuildContext context, {bool resumeDolphin = false}) {
     final scope = AppScope.of(context);
     final picker =
         AppScope.pickerOf(context) ??
         PlatformFolderPicker(grantAdd: scope.link.grantAdd);
-    final start = SetupController.resumeStep(scope.state);
-    final setup = SetupController(scope.link, picker, start: start)
-      ..useDevice(scope.state.device);
+    final setup = SetupController(
+      scope.link,
+      picker,
+      start: resumeDolphin
+          ? SetupStep.emulators
+          : SetupController.resumeStep(scope.state),
+      joining: resumeDolphin,
+    )..useDevice(scope.state.device);
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
@@ -77,7 +82,10 @@ class _SetupFlowState extends State<SetupFlow> {
       builder: (context, _) => PopScope(
         // The first step and You can be left (setup resumes from Home); the
         // recovery key cannot; the rest go back one step.
-        canPop: s.step == SetupStep.welcome || s.step == SetupStep.you,
+        canPop:
+            s.step == SetupStep.welcome ||
+            s.step == SetupStep.you ||
+            s.canLeaveAtStart,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) s.goBack();
         },

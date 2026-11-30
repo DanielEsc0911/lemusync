@@ -29,7 +29,12 @@ enum StorageKind { s3, local }
 /// and the passphrase) go straight into their call and are never stored. The
 /// recovery key is held only until the user confirms they saved it.
 class SetupController extends ChangeNotifier {
-  SetupController(this._link, this._picker, {this.start = SetupStep.welcome});
+  SetupController(
+    this._link,
+    this._picker, {
+    this.start = SetupStep.welcome,
+    this._joining = false,
+  });
 
   final DaemonLink _link;
   final FolderPicker _picker;
@@ -54,7 +59,7 @@ class SetupController extends ChangeNotifier {
   late SetupStep _step = start;
   SetupStep get step => _step;
 
-  bool _joining = false;
+  bool _joining;
   bool get joining => _joining;
 
   List<SetupStep> get _steps => joining
@@ -158,7 +163,11 @@ class SetupController extends ChangeNotifier {
   Map<SetupStep, SetupStep> get _back => joining ? _joinBack : _createBack;
 
   /// Back is absent where the repo or the recovery key already exist.
-  bool get canGoBack => _back.containsKey(_step) && !_busy && !_syncStarted;
+  bool get canLeaveAtStart =>
+      joining && start == SetupStep.emulators && step == start && !busy;
+
+  bool get canGoBack =>
+      !canLeaveAtStart && _back.containsKey(_step) && !_busy && !_syncStarted;
 
   void goBack() {
     final to = _back[_step];

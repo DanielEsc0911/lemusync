@@ -185,13 +185,11 @@ class _EmulatorsStepState extends State<EmulatorsStep> {
       }
     }
     if (s.needsApply) {
-      final has = s.installs.any(
-        (i) => i.emulator.toLowerCase() == androidEmulatorName.toLowerCase(),
-      );
+      final has = s.installs.any((i) => i.emulator == androidEmulatorId);
       if (!has) {
         out.add(
           OutlinedButton(
-            onPressed: busy ? null : () => s.chooseFolder(androidEmulatorName),
+            onPressed: busy ? null : () => s.chooseFolder(androidEmulatorId),
             child: Text(l.setupChooseEmulatorFolder(androidEmulatorName)),
           ),
         );
@@ -232,7 +230,12 @@ class _EmulatorsStepState extends State<EmulatorsStep> {
             ),
         ],
       ),
-      secondary: _back(l, s),
+      secondary: s.canLeaveAtStart
+          ? WizardAction(
+              label: l.setupBack,
+              onPressed: () => Navigator.of(context).maybePop(),
+            )
+          : _back(l, s),
       primary: WizardAction(
         label: l.setupNext,
         onPressed: s.busy ? null : s.next,

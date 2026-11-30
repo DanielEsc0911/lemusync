@@ -252,11 +252,26 @@ void main() {
     expect(find.text("Choose Dolphin's folder"), findsOneWidget);
     expect(find.text('Add a folder'), findsNothing);
     expect(find.text('lemusync scan'), findsNothing);
+    link.nextScan = const CallOk(
+      ScanDto(
+        installs: [
+          InstallDto(
+            emulator: 'dolphin',
+            base: '/mirror',
+            granted: true,
+            needsGrant: [],
+            accounts: [AccountDto(id: 'main')],
+            saves: [],
+          ),
+        ],
+      ),
+    );
     await t.tap(find.text("Choose Dolphin's folder"));
     await t.pump();
     await t.pump();
-    expect(picker.picked, ['Dolphin']);
+    expect(picker.picked, ['dolphin']);
     expect(link.calls, ['scan', 'scan']);
+    expect(find.text("Choose Dolphin's folder"), findsNothing);
   });
 
   testWidgets('Games found lists the saves read-only', (t) async {
@@ -431,5 +446,30 @@ void main() {
     await t.tap(find.text('Finish setting up'));
     await t.pumpAndSettle();
     expect(find.text('Who plays here?'), findsOneWidget);
+  });
+  testWidgets('a joined Android device can retry a missing Dolphin grant', (
+    t,
+  ) async {
+    picker = FakeFolderPicker(supportsLocalFolder: false, needsApply: true);
+    link.next = dto.Snapshot(
+      connection: online,
+      status: status(dto.StateDto.synced),
+      players: const ['Daniel'],
+    );
+    link.nextScan = const CallOk(ScanDto(installs: []));
+    await t.pumpWidget(
+      harness(app, const HomeScreen(), picker: picker, height: 900),
+    );
+    link.emit(dto.LinkEvent.snapshot(link.next));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Finish setting up'));
+    await t.pumpAndSettle();
+    expect(find.text("Choose Dolphin's folder"), findsOneWidget);
+    expect(link.calls, ['scan']);
+    expect(find.text('Join an existing repo'), findsNothing);
+
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Finish setting up'), findsOneWidget);
   });
 }

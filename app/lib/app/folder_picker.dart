@@ -17,6 +17,9 @@ abstract class FolderPicker {
   /// false when cancelled or refused.
   Future<bool> pickEmulatorFolder(String emulator);
 
+  /// Whether Android still holds the persisted read and write grant.
+  Future<bool> hasEmulatorFolder(String emulator);
+
   /// A directory for local-folder storage (desktop). Null when cancelled or
   /// not supported.
   Future<String?> pickDirectory();
@@ -72,6 +75,20 @@ class PlatformFolderPicker implements FolderPicker {
   }
 
   @override
+  Future<bool> hasEmulatorFolder(String emulator) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasTree', {
+            'emulator': emulator,
+          }) ??
+          false;
+    } on Object catch (e) {
+      debugPrint('folder grant check failed: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  @override
   Future<String?> pickDirectory() async {
     if (_android) return null;
     try {
@@ -97,14 +114,19 @@ class FakeFolderPicker implements FolderPicker {
   @override
   final bool needsApply;
   bool pick;
+  bool hasGrant = false;
   String? directory;
   final List<String> picked = [];
 
   @override
   Future<bool> pickEmulatorFolder(String emulator) async {
     picked.add(emulator);
+    if (pick) hasGrant = true;
     return pick;
   }
+
+  @override
+  Future<bool> hasEmulatorFolder(String emulator) async => hasGrant;
 
   @override
   Future<String?> pickDirectory() async => directory;

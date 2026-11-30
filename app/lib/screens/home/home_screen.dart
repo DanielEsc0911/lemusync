@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
+import '../../app/folder_picker.dart';
+import '../../app/folders.dart' show androidEmulatorId;
 import '../../design/components/empty_state.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/components/status_hero.dart';
@@ -34,6 +36,29 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _syncPending = false;
+  FolderPicker? _picker;
+  Future<bool>? _hasDolphin;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final picker = AppScope.pickerOf(context);
+    if (_picker == picker) return;
+    _picker = picker;
+    _checkDolphinGrant();
+  }
+
+  void _checkDolphinGrant() {
+    final picker = _picker;
+    _hasDolphin = picker?.needsApply == true
+        ? picker!.hasEmulatorFolder(androidEmulatorId)
+        : null;
+  }
+
+  Future<void> _openSetup({bool resumeDolphin = false}) async {
+    await SetupFlow.open(context, resumeDolphin: resumeDolphin);
+    if (mounted) setState(_checkDolphinGrant);
+  }
 
   Future<void> _syncNow() async {
     if (_syncPending) return;
@@ -94,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final cli = AppScope.pickerOf(context)?.needsApply != true;
     return [
       EmptyState(title: l.homeNotSetUpTitle, body: l.homeNotSetUpBody),
-      _SetupButton(label: l.homeSetUpButton),
+      _SetupButton(label: l.homeSetUpButton, onPressed: _openSetup),
       if (cli) ...[
         _Lead(l.setupCliLead),
         const _Commands(['lemusync init', 'lemusync join']),
@@ -125,9 +150,22 @@ class _HomeScreenState extends State<HomeScreen> {
     return [
       if (state.players.isEmpty && state.loaded) ...[
         _Lead(l.homeFinishSetUpBody),
-        _SetupButton(label: l.homeFinishSetUpButton),
+        _SetupButton(label: l.homeFinishSetUpButton, onPressed: _openSetup),
         const SizedBox(height: LsSpace.md),
-      ],
+      ] else if (state.online &&
+          state.players.isNotEmpty &&
+          _hasDolphin != null)
+        FutureBuilder<bool>(
+          future: _hasDolphin,
+          builder: (context, grant) =>
+              grant.connectionState == ConnectionState.done &&
+                  grant.data == false
+              ? _SetupButton(
+                  label: l.homeFinishSetUpButton,
+                  onPressed: () => _openSetup(resumeDolphin: true),
+                )
+              : const SizedBox.shrink(),
+        ),
       RepaintBoundary(
         child: ListenableBuilder(
           listenable: folders ?? _noChange,
@@ -179,19 +217,17 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _SetupButton extends StatelessWidget {
-  const _SetupButton({required this.label});
+  const _SetupButton({required this.label, required this.onPressed});
 
   final String label;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: LsSpace.sm),
     child: Align(
       alignment: Alignment.centerLeft,
-      child: FilledButton(
-        onPressed: () => SetupFlow.open(context),
-        child: Text(label),
-      ),
+      child: FilledButton(onPressed: onPressed, child: Text(label)),
     ),
   );
 }

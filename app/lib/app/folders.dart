@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../bridge/api/host.dart' as host;
 import '../bridge/host/error.dart';
 
+/// The profile ID sent to the Android host when registering a folder.
+const androidEmulatorId = 'dolphin';
+
 /// The emulator whose folder the first Android build applies saves to. The
 /// first Android build supports Dolphin only (D64).
 const androidEmulatorName = 'Dolphin';
