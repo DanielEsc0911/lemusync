@@ -300,15 +300,15 @@
   "@secretHide": {
     "description": "Tooltip and screen-reader label of the button that hides a revealed secret field again."
   },
-  "secretStrengthShort": "Too short. Use at least 12 characters.",
+  "secretStrengthShort": "Too short. Use at least 8 characters.",
   "@secretStrengthShort": {
     "description": "Hint under a new passphrase shorter than 8 characters. Length is the only thing checked."
   },
-  "secretStrengthFair": "Okay. A longer passphrase is safer.",
+  "secretStrengthFair": "Okay. 12 or more is stronger.",
   "@secretStrengthFair": {
     "description": "Hint under a new passphrase of 8 to 11 characters."
   },
-  "secretStrengthGood": "Good length.",
+  "secretStrengthGood": "Good.",
   "@secretStrengthGood": {
     "description": "Hint under a new passphrase of 12 or more characters."
   }

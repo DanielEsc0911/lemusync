@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +27,8 @@ Widget _app(Widget child, {double scale = 1, String locale = 'en'}) =>
       home: MediaQuery(
         data: MediaQueryData(textScaler: TextScaler.linear(scale)),
         child: Scaffold(
-          body: SingleChildScrollView(
+          body: Align(
+            alignment: Alignment.topLeft,
             child: SizedBox(width: 320, child: child),
           ),
         ),
@@ -211,7 +215,7 @@ void main() {
       expect(find.textContaining('Okay'), findsOneWidget);
       await t.enterText(find.byType(TextField), 'abcdefghijkl');
       await t.pump();
-      expect(find.textContaining('Good length'), findsOneWidget);
+      expect(find.textContaining('Good.'), findsOneWidget);
     });
 
     testWidgets('clears a given controller when it leaves the tree', (t) async {
@@ -222,6 +226,103 @@ void main() {
       await t.pumpWidget(const SizedBox());
       expect(c.text, isEmpty);
       c.dispose();
+    });
+
+    testWidgets('swapping the controller clears the old one', (t) async {
+      final a = TextEditingController();
+      final b = TextEditingController();
+      await t.pumpWidget(_app(SecretField(label: 'P', controller: a)));
+      await t.enterText(find.byType(TextField), 'secret');
+      await t.pumpWidget(_app(SecretField(label: 'P', controller: b)));
+      expect(a.text, isEmpty);
+      await t.enterText(find.byType(TextField), 'other');
+      expect(b.text, 'other');
+      await t.pumpWidget(_app(const SecretField(label: 'P')));
+      expect(b.text, isEmpty);
+      a.dispose();
+      b.dispose();
+    });
+
+    testWidgets('a controller disposed by the caller first is fine', (t) async {
+      final c = TextEditingController();
+      await t.pumpWidget(_app(SecretField(label: 'P', controller: c)));
+      c.dispose();
+      await t.pumpWidget(const SizedBox());
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('no semantics value leaks the secret while obscured', (
+      t,
+    ) async {
+      final h = t.ensureSemantics();
+      await t.pumpWidget(_app(const SecretField(label: 'Passphrase')));
+      await t.enterText(find.byType(TextField), 'secret123');
+      await t.pump();
+      void walk(SemanticsNode n) {
+        expect(n.value, isNot(contains('secret123')));
+        n.visitChildren((SemanticsNode c) {
+          walk(c);
+          return true;
+        });
+      }
+
+      walk(
+        t.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+      );
+      h.dispose();
+    });
+
+    testWidgets('the toggle exposes its toggled state', (t) async {
+      final h = t.ensureSemantics();
+      await t.pumpWidget(_app(const SecretField(label: 'Passphrase')));
+      final f = find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.toggled != null,
+      );
+      expect(t.getSemantics(f).flagsCollection.isToggled, ui.Tristate.isFalse);
+      await t.tap(find.byType(IconButton));
+      await t.pump();
+      expect(t.getSemantics(f).flagsCollection.isToggled, ui.Tristate.isTrue);
+      h.dispose();
+    });
+
+    testWidgets('input hardening flags are set', (t) async {
+      await t.pumpWidget(_app(const SecretField(label: 'P')));
+      final f = t.widget<TextField>(find.byType(TextField));
+      expect(f.smartDashesType, SmartDashesType.disabled);
+      expect(f.smartQuotesType, SmartQuotesType.disabled);
+      expect(f.autofillHints, isEmpty);
+      expect(f.autocorrect, isFalse);
+    });
+
+    testWidgets('the hint and step caption are in Spanish', (t) async {
+      await t.pumpWidget(
+        _app(
+          WizardStep(
+            title: 'T',
+            body: const SecretField(label: 'P', newSecret: true),
+            step: 3,
+            of: 5,
+            primary: WizardAction(label: 'X', onPressed: () {}),
+          ),
+          locale: 'es',
+        ),
+      );
+      expect(find.text('Paso 3 de 5'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'abc');
+      await t.pump();
+      expect(
+        find.text('Muy corta. Usa al menos 8 caracteres.'),
+        findsOneWidget,
+      );
+      await t.enterText(find.byType(TextField), 'abcdefgh');
+      await t.pump();
+      expect(
+        find.text('Aceptable. Con 12 o más es más segura.'),
+        findsOneWidget,
+      );
+      await t.enterText(find.byType(TextField), 'abcdefghijkl');
+      await t.pump();
+      expect(find.text('Buena.'), findsOneWidget);
     });
 
     testWidgets('its own controller goes away cleanly', (t) async {

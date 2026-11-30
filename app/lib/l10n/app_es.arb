@@ -56,7 +56,7 @@
   "wizardStepOf": "Paso {step} de {of}",
   "secretShow": "Mostrar",
   "secretHide": "Ocultar",
-  "secretStrengthShort": "Muy corta. Usa al menos 12 caracteres.",
-  "secretStrengthFair": "Aceptable. Una frase más larga es más segura.",
-  "secretStrengthGood": "Buena longitud."
+  "secretStrengthShort": "Muy corta. Usa al menos 8 caracteres.",
+  "secretStrengthFair": "Aceptable. Con 12 o más es más segura.",
+  "secretStrengthGood": "Buena."
 }

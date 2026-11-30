@@ -29,7 +29,7 @@ class WizardStep extends StatelessWidget {
     this.secondary,
     required this.step,
     required this.of,
-  });
+  }) : assert(step >= 1 && step <= of, 'step must be within 1..of');
 
   final String title;
   final Widget body;
@@ -46,43 +46,45 @@ class WizardStep extends StatelessWidget {
     final back = secondary;
     return Padding(
       padding: const EdgeInsets.all(LsSpace.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: LsSpace.md,
-        children: [
-          Text(
-            AppLocalizations.of(context).wizardStepOf(step, of),
-            style: LsType.caption.copyWith(color: c.onSurfaceMuted),
-          ),
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: LsType.headline.copyWith(color: c.onSurface),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: LsSpace.md,
+          children: [
+            Text(
+              AppLocalizations.of(context).wizardStepOf(step, of),
+              style: LsType.caption.copyWith(color: c.onSurfaceMuted),
             ),
-          ),
-          body,
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: LsSpace.sm,
-              runSpacing: LsSpace.sm,
-              children: [
-                if (back != null)
-                  TextButton(
-                    onPressed: back.onPressed,
-                    child: Text(back.label),
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: LsType.headline.copyWith(color: c.onSurface),
+              ),
+            ),
+            body,
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: LsSpace.sm,
+                runSpacing: LsSpace.sm,
+                children: [
+                  if (back != null)
+                    TextButton(
+                      onPressed: back.onPressed,
+                      child: Text(back.label),
+                    ),
+                  FilledButton(
+                    onPressed: primary.onPressed,
+                    child: Text(primary.label),
                   ),
-                FilledButton(
-                  onPressed: primary.onPressed,
-                  child: Text(primary.label),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

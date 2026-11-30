@@ -228,7 +228,7 @@ As [3c Task 9](phase-3c-flows.md#task-9-bridge-setup-calls), including FRB codeg
 
 As [3c Task 10](phase-3c-flows.md#task-10-setup-components); tick 3c too. **Commit** `feat(design): add the wizard step and secret field`.
 
-- [x] Done: tests, goldens, gallery and design-system §Components; 3c Task 10 ticked.
+- [x] **Step 1:** tests, goldens, gallery and design-system §Components; 3c Task 10 ticked in the same commit.
 
 ### Task 13: First run (3c Task 11) with the Android deltas
 
