@@ -15,9 +15,10 @@ workspace = true
 lemusync-api = { path = "../api" }
 lemusync-engine = { path = "../engine" }
 lemusync-ipc = { path = "../ipc" }
-tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+zeroize = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

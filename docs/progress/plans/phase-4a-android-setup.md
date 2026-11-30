@@ -68,7 +68,7 @@ pub trait Hooks: Send + Sync {
     fn after<'a>(&'a self, req: &'a Request) -> HookFuture<'a>;
 }
 pub struct NoHooks; // the daemon's
-/// `sync`, `restore`, `resolve`, `scan`, `accounts_map`, `confirm_first_sync`, `join`, `grant_add`: true. Everything else false (status, pause, resume, subscribe, shutdown, games, history, play, …).
+/// `sync`, `restore`, `resolve`, `scan`, `accounts_map`, `accounts_recover`, `accounts_create`, `confirm_first_sync`, `join`, `grant_add`: true. Everything else false (status, pause, resume, subscribe, shutdown, games, history, play, …).
 pub fn touches_saves(req: &Request) -> bool;
 pub async fn serve(server: Server, handle: ServiceHandle, hooks: Arc<dyn Hooks>, quit: mpsc::Sender<()>);
 ```
@@ -77,7 +77,7 @@ Check the real `Request` variant names in `crates/api/src/wire.rs` and list them
 
 - [x] **Step 1: failing tests** in `crates/host`: a counting `Hooks` sees `before` then `after` once for a `sync` request and none for `status`, `games` or `subscribe`; the moved daemon tests pass with only their imports changed.
 - [x] **Step 2–4:** FAIL, move and implement, `cargo test -p lemusync-host -p lemusync-daemon`, `cargo xtask layers`, `just check`.
-- [ ] **Step 5:** docs; tick. **Commit** `refactor(host): move the daemon's serve loop into lemusync-host`.
+- [x] **Step 5:** docs; tick. **Commit** `refactor(host): move the daemon's serve loop into lemusync-host`.
 
 ### Task 3: Android locations and profile platform
 
