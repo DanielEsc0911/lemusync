@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/app_scope.dart';
 import '../../app/folders.dart';
 import '../../bridge/host/error.dart';
+import '../../design/components/confirm_dialog.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/status.dart';
 import '../../design/tokens/colors.g.dart';
@@ -51,11 +52,14 @@ class _ApplyBannerState extends State<ApplyBanner> {
   }
 
   Future<void> _apply(FoldersController folders) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => const _ConfirmDialog(),
+    final l = AppLocalizations.of(context);
+    final ok = await ConfirmDialog.show(
+      context,
+      title: l.foldersApplyConfirmTitle,
+      body: l.foldersApplyConfirmBody(androidEmulatorName),
+      confirmLabel: l.foldersApply,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     final outcome = await folders.apply();
     if (!mounted) return;
     final busy = outcome is ApplyFailed && outcome.busy;
@@ -159,28 +163,4 @@ String hostErrorText(AppLocalizations l, HostError error, [bool busy = false]) {
     HostError.secrets => l.hostErrorSecrets,
     HostError.tree => l.hostErrorTree,
   };
-}
-
-class _ConfirmDialog extends StatelessWidget {
-  const _ConfirmDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return AlertDialog(
-      title: Text(l.foldersApplyConfirmTitle),
-      content: Text(l.foldersApplyConfirmBody(androidEmulatorName)),
-      actions: [
-        TextButton(
-          autofocus: true,
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l.foldersApplyCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l.foldersApply),
-        ),
-      ],
-    );
-  }
 }

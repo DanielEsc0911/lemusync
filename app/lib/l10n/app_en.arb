@@ -357,10 +357,6 @@
       }
     }
   },
-  "foldersApplyCancel": "Cancel",
-  "@foldersApplyCancel": {
-    "description": "Cancel button of the Apply confirmation (focused by default)."
-  },
   "foldersApplied": "{count, plural, =1{1 save applied.} other{{count} saves applied.}}",
   "@foldersApplied": {
     "description": "Result of Apply: files written.",
@@ -790,5 +786,192 @@
   "setupSyncTimeout": "The sync did not answer in time. Check its status before trying again.",
   "@setupSyncTimeout": {
     "description": "The sync did not answer in time. Check its status before trying again."
+  },
+  "leaseInUse": "In use on {device} · {age}",
+  "@leaseInUse": {
+    "description": "Lease badge: another device is playing this game. {device} is its name, {age} a preformatted time such as \"2 min\".",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "leaseStale": "Was in use on {device} · {age} (not responding)",
+  "@leaseStale": {
+    "description": "Lease badge for a lease that stopped renewing; the device may be off. {age} is how long ago it last renewed.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "timelineCurrent": "Current",
+  "@timelineCurrent": {
+    "description": "Marker on the version of a save that this device has now."
+  },
+  "timelineRestore": "Restore",
+  "@timelineRestore": {
+    "description": "Button on a history row that brings that version back."
+  },
+  "timelineRestoreFor": "Restore the version from {device}, {when}",
+  "@timelineRestoreFor": {
+    "description": "Screen-reader label of the restore button of one history row.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "compareChoose": "Keep this one",
+  "@compareChoose": {
+    "description": "Button under one side of a conflict; keeps that version."
+  },
+  "compareChooseFor": "Keep the save from {device}",
+  "@compareChooseFor": {
+    "description": "Screen-reader label of the keep button of one conflict side.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "compareFiles": "{count, plural, =1{1 file} other{{count} files}}",
+  "@compareFiles": {
+    "description": "Number of files in a saved version.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "confirmCancel": "Cancel",
+  "@confirmCancel": {
+    "description": "Cancel button of every confirmation dialog (focused by default)."
+  },
+  "detailPlayerHeading": "Save of {player}",
+  "@detailPlayerHeading": {
+    "description": "Heading of one player's stream on the game detail.",
+    "placeholders": {
+      "player": {
+        "type": "String"
+      }
+    }
+  },
+  "detailHistoryTitle": "History",
+  "@detailHistoryTitle": {
+    "description": "Heading of the list of saved versions on the game detail."
+  },
+  "detailLoading": "Loading history…",
+  "@detailLoading": {
+    "description": "Shown while a stream's history loads."
+  },
+  "detailEmpty": "No versions yet.",
+  "@detailEmpty": {
+    "description": "A stream has no saved version."
+  },
+  "detailClose": "Close details",
+  "@detailClose": {
+    "description": "Tooltip of the button that closes the game detail side pane."
+  },
+  "restoreConfirmTitle": "Restore this version?",
+  "@restoreConfirmTitle": {
+    "description": "Title of the restore confirmation."
+  },
+  "restoreConfirmBody": "The version from {device}, {when}, will replace your current save. Your current save will be backed up first.",
+  "@restoreConfirmBody": {
+    "description": "Body of the restore confirmation. {device} wrote the version, {when} is a relative time.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "restoreBusy": "Restoring…",
+  "@restoreBusy": {
+    "description": "Shown while a restore runs."
+  },
+  "restoreDone": "Restored. Your previous save was backed up first.",
+  "@restoreDone": {
+    "description": "A restore finished (desktop)."
+  },
+  "flowAfterApply": "Done. The save goes into the emulator's folder after you tap Apply on Home.",
+  "@flowAfterApply": {
+    "description": "A restore or resolve finished on Android: the save is in LemuSync's mirror and waits for Apply."
+  },
+  "resolveAction": "Resolve",
+  "@resolveAction": {
+    "description": "Button on a conflicted stream of the game detail that opens the resolve flow."
+  },
+  "homeConflictsReview": "Review",
+  "@homeConflictsReview": {
+    "description": "Action on Home's conflict banner that opens the resolve flow."
+  },
+  "resolveTitle": "Resolve a conflict",
+  "@resolveTitle": {
+    "description": "Title of the resolve flow screen."
+  },
+  "resolveListTitle": "Conflicts",
+  "@resolveListTitle": {
+    "description": "Title of the list of conflicted saves, shown when there are several."
+  },
+  "resolveIntro": "The save of {player} in {game} changed on more than one device. Choose the version to keep.",
+  "@resolveIntro": {
+    "description": "Lead of the resolve flow. {player} owns the save, {game} is the game name.",
+    "placeholders": {
+      "player": {
+        "type": "String"
+      },
+      "game": {
+        "type": "String"
+      }
+    }
+  },
+  "resolveConfirmTitle": "Keep this version?",
+  "@resolveConfirmTitle": {
+    "description": "Title of the resolve confirmation."
+  },
+  "resolveConfirmBody": "The version from {device}, {when}, becomes your save. The other versions stay in history, so you can restore them later.",
+  "@resolveConfirmBody": {
+    "description": "Body of the resolve confirmation. {device} wrote the version, {when} is a relative time.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "resolveConfirmKeep": "Keep this version",
+  "@resolveConfirmKeep": {
+    "description": "Confirm button of the resolve confirmation."
+  },
+  "resolveBusy": "Resolving…",
+  "@resolveBusy": {
+    "description": "Shown while a conflict is being resolved."
+  },
+  "resolveDone": "Resolved. The other versions stay in history.",
+  "@resolveDone": {
+    "description": "A conflict was resolved (desktop)."
+  },
+  "resolveNone": "No conflicts left.",
+  "@resolveNone": {
+    "description": "Shown when the list of conflicts is empty."
+  },
+  "flowDone": "Done",
+  "@flowDone": {
+    "description": "Button that closes a finished flow."
   }
 }

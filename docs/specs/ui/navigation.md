@@ -27,6 +27,8 @@ Destinations appear only once they work end to end (F2); until Phase 3d the desk
 
 The flow steps are identical in every container. Only the presentation changes.
 
+**As built (3c Task 6).** Resizing across 1200 dp keeps the user on the same game's detail: shrinking with the pane open pushes the detail route and clears the pane; growing with the route open removes it and shows the game in the pane. The grid keeps its scroll and focus when the pane opens or closes. The pane's Close returns focus to the card that opened it, as Back does. The open game's card is marked (`GameCard.selected`: accent edge, a check beside the status, `selected` in semantics).
+
 ## Flows
 ### First run (create)
 Welcome (language auto-detected, changeable) → Create or Join → **Storage** (pick provider → details → probe) → **Passphrase** → **Recovery key** (show, confirm saved) → **You** (player name) → **This device** (name, read-only) → **Find emulators** (scan → grant folders) → **Games found** (read-only list) → Initial sync → Home.
@@ -46,11 +48,15 @@ Games → game → **Play** (as default player; "Play as…" to choose) → pull
 ### Resolve conflict
 Notification or Home attention item → **Compare** (heads side by side) → Choose → confirmation → done. The other versions stay in history.
 
+**As built (3c Task 7).** Home's conflict banner gets a **Review** action (always shown while the status has conflicts; with no list yet it reads **Try again** after a failed fetch, shows the localized error, and a tap fetches again and opens the flow once it worked): one conflict opens the compare screen, several open a list first (game, emulator, player; a tap opens its compare). Game detail owns the stream action slot: **Resolve** on a conflicted stream, then the caller's actions, in a `Wrap` (no overflow at 390 dp in Spanish). The compare screen (`ResolvePage`) shows `ConflictCompare` (side by side for two heads from 600 dp) → **Keep this one** → confirmation ("The version from {device}, {when}, becomes your save. The other versions stay in history, so you can restore them later."; Cancel has the focus) → busy → done banner with Done. Cancel sends nothing. Errors: localized text by code plus `lemusync conflicts` where there is a terminal. On Android there is no CLI line and the done message points to **Apply** on Home (the folders controller refreshes). The head's `version` is the `keep` argument.
+
 ### Lease warning
 Notification → game detail with lease info → Wait / Play anyway / Take over (stale only, with confirmation).
 
 ### Restore a version
 Games → game → History → version → **Restore** (shows "your current save will be backed up") → confirm → done.
+
+**As built (3c Task 6).** Games → card (tap or Enter) → detail (pushed below 1200 dp, side pane from it) → a section per player, each with its history (newest first, the current version marked) → **Restore** → confirmation ("The version from {device}, {when}, will replace your current save. Your current save will be backed up first.") → busy → done banner and refreshed history. Cancel does nothing. Back (or Close in the pane) returns focus to the card. Errors: localized text by code, plus `lemusync history <game> --emu <emulator> --as <player>` where there is a terminal. On Android the done message points to **Apply** on Home and no CLI line is shown. Details: [app-shell](app-shell.md#destinations-as-built-3b).
 
 ### Add emulator or custom path (power)
 Settings → Emulators → emulator → Advanced → path override / extra roots / custom profile → validate (shows resolved paths and grants) → save.

@@ -41,7 +41,10 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         for (var i = 0; i < 4; i++) {
-          await t.drag(find.byType(CustomScrollView), const Offset(0, -600));
+          await t.drag(
+            find.byType(CustomScrollView).first,
+            const Offset(0, -600),
+          );
           await t.pump();
         }
         expect(t.takeException(), isNull);

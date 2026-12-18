@@ -13,8 +13,10 @@ import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../call_error.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import '../flows/resolve.dart';
 import '../setup/setup_flow.dart';
 import 'apply_banner.dart';
 import 'recent_games.dart';
@@ -53,6 +55,15 @@ class _HomeScreenState extends State<HomeScreen> {
     _hasDolphin = picker?.needsApply == true
         ? picker!.hasEmulatorFolder(androidEmulatorId)
         : null;
+  }
+
+  /// Review: with no list yet (a failed or pending fetch) fetch it first,
+  /// then open the flow; a failure stays on screen with Retry.
+  Future<void> _review() async {
+    final app = AppScope.of(context);
+    if (app.state.conflicts.isEmpty) await app.refreshConflicts();
+    if (!mounted) return;
+    await openResolve(context, clock: widget.clock);
   }
 
   Future<void> _openSetup({bool resumeDolphin = false}) async {
@@ -199,9 +210,20 @@ class _HomeScreenState extends State<HomeScreen> {
         LsBanner(
           tone: LsStatus.attention,
           message: l.homeConflicts(status.conflicts),
+          actionLabel: state.conflicts.isEmpty && state.conflictsError != null
+              ? l.actionRetry
+              : l.homeConflictsReview,
+          onAction: _review,
         ),
-        _Lead(l.homeConflictsCli),
-        const _Commands(['lemusync conflicts']),
+        if (state.conflicts.isEmpty && state.conflictsError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: LsSpace.sm),
+            child: SetupError(state: state.conflictsError!),
+          ),
+        if (AppScope.pickerOf(context)?.needsApply != true) ...[
+          _Lead(l.homeConflictsCli),
+          const _Commands(['lemusync conflicts']),
+        ],
       ],
       if (status.foreignLeases > 0) ...[
         const SizedBox(height: LsSpace.md),

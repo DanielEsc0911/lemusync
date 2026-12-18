@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../bridge/link/calls.dart';
+import '../bridge/link/flow_model.dart' show ConflictDto;
 import '../bridge/link/model.dart' as dto;
 import 'app_state.dart';
+import 'call_result.dart';
 import 'daemon_link.dart';
 
 /// Holds the live [AppState], fed by the daemon link (app-shell spec, App
@@ -19,6 +21,7 @@ class AppController extends ChangeNotifier {
   AppState _state = AppState.initial();
   StreamSubscription<dto.LinkEvent>? _sub;
   bool _disposed = false;
+  int _conflictsGeneration = 0;
 
   AppState get state => _state;
 
@@ -58,7 +61,48 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Fetches the conflicts again (after a resolve). Without conflicts in the
+  /// status there is nothing to fetch. A failed fetch keeps the last list and sets
+  /// `conflictsError`, never throwing; a stale answer (a newer fetch started) is dropped.
+  Future<void> refreshConflicts() async {
+    final gen = ++_conflictsGeneration;
+    if ((_state.status?.conflicts ?? 0) == 0) {
+      _set(_state.copyWith(conflicts: const [], clearConflictsError: true));
+      return;
+    }
+    CallResult<List<ConflictDto>> r;
+    try {
+      r = await _link.conflicts();
+    } on Object {
+      r = const CallFailed(
+        dto.ConnectionState.failed(code: 'bridge', message: ''),
+      );
+    }
+    if (_disposed || gen != _conflictsGeneration) return;
+    switch (r) {
+      case CallOk(:final value):
+        _set(_state.copyWith(conflicts: value, clearConflictsError: true));
+      case CallFailed(:final state):
+        _set(_state.copyWith(conflictsError: state));
+    }
+  }
+
   void _apply(dto.LinkEvent event) {
+    final before = _state.status;
+    _applyEvent(event);
+    final now = _state.status;
+    final fresh = event is dto.LinkEvent_Snapshot;
+    // Refetch on a snapshot, a changed count, or a finished sync while
+    // conflicts exist (one may be resolved elsewhere and another new).
+    if (now != null &&
+        (fresh ||
+            now.conflicts != before?.conflicts ||
+            (now.conflicts > 0 && now.lastSyncMs != before?.lastSyncMs))) {
+      unawaited(refreshConflicts());
+    }
+  }
+
+  void _applyEvent(dto.LinkEvent event) {
     final s = _state;
     _set(switch (event) {
       dto.LinkEvent_Snapshot(:final field0) => s.copyWith(
