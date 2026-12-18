@@ -1091,6 +1091,7 @@ mod tests {
         fail_list_after_write: bool,
         /// After a replace, make this dir read-only so the baseline save (and the journal drop)
         /// fail, like a crash at step 4.
+        #[cfg_attr(not(unix), allow(dead_code))]
         fail_baseline_save: Option<PathBuf>,
         on_read: Box<dyn Fn(&str) + Send + Sync>,
     }
@@ -1134,6 +1135,7 @@ mod tests {
                 return Err(io::Error::other("replace"));
             }
             self.inner.replace(tmp, target)?;
+            #[cfg(unix)]
             if let Some(dir) = &self.fail_baseline_save {
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555))?;

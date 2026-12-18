@@ -152,7 +152,7 @@ impl Host {
         self.gate.apply().await
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn socket(&self) -> &Path {
         &self.socket
     }
@@ -203,5 +203,5 @@ pub(crate) fn add_tree_global(emulator: &str, tree: Arc<dyn ForeignTree>) -> Res
     rt.block_on(host.add_tree(emulator, Arc::new(TreeAdapter::new(tree))))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
