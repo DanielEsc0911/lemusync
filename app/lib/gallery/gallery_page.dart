@@ -96,6 +96,7 @@ class GalleryPage extends StatelessWidget {
       ('Game card', (_) => const CardsSection()),
       ('Empty and error states', (_) => const StatesSection()),
       ('Wizard step and secret field', (_) => const SetupSection()),
+      ('Timeline, lease, compare and confirm', (_) => const FlowSection()),
     ];
     return Scaffold(
       body: CustomScrollView(

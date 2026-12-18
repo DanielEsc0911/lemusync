@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../bridge/link/setup_model.dart';
+import '../../design/components/confirm_dialog.dart';
 import '../../design/components/wizard_step.dart';
 import '../../design/tokens/space.g.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../call_error.dart';
 import 'setup_controller.dart';
 import 'setup_widgets.dart';
 
@@ -138,25 +140,13 @@ class _AccountMappingState extends State<_AccountMapping> {
     );
     if (!mounted || choice == null) return;
     if (choice == MapChoiceDto.replace) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(l.setupMapReplace),
-          content: Text(l.setupMapReplaceBody),
-          actions: [
-            TextButton(
-              autofocus: true,
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(l.setupMapReplace),
-            ),
-          ],
-        ),
+      final confirmed = await ConfirmDialog.show(
+        context,
+        title: l.setupMapReplace,
+        body: l.setupMapReplaceBody,
+        confirmLabel: l.setupMapReplace,
       );
-      if (!mounted || confirmed != true) return;
+      if (!mounted || !confirmed) return;
     }
     await s.mapAccount(widget.emulator, widget.account, player, choice);
   }

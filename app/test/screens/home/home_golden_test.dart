@@ -7,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
+import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/app/folders.dart';
 import 'package:lemusync/bridge/host/error.dart';
+import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/screens/home/home_screen.dart';
@@ -35,8 +37,10 @@ void main() {
     List<dto.RecentDto> recent = const [],
     FoldersController? folders,
     Map<String, LsColors>? themes,
+    List<ConflictDto>? conflicts,
   }) async {
     final link = FakeDaemonLink();
+    if (conflicts != null) link.nextConflicts = CallOk(conflicts);
     final c = AppController(link)..start();
     addTearDown(c.dispose);
     await feed(
@@ -163,6 +167,19 @@ void main() {
       locales: const [Locale('en')],
       st: status(dto.StateDto.attention, conflicts: 2, leases: 1),
       recent: recent,
+      conflicts: [_conflict('botw'), _conflict('mk8')],
+    );
+  }, skip: !Platform.isLinux);
+
+  testWidgets('home attention conflicts failed', (t) async {
+    await shoot(
+      t,
+      'home_attention_conflicts_failed',
+      sizes: _narrow,
+      locales: const [Locale('en')],
+      themes: const {'light': LsColors.light},
+      st: status(dto.StateDto.attention, conflicts: 2, leases: 1),
+      recent: recent,
     );
   }, skip: !Platform.isLinux);
 
@@ -200,3 +217,21 @@ class _Api implements FoldersApi {
     failedTrees: 0,
   );
 }
+
+ConflictDto _conflict(String game) => ConflictDto(
+  player: 'p0',
+  emulator: 'ryujinx',
+  game: game,
+  name: game,
+  heads: [
+    for (final d in ['deck', 'phone'])
+      HeadDto(
+        version: d,
+        device: d,
+        createdMs: ago(const Duration(hours: 2)),
+        files: 2,
+        bytes: BigInt.from(1500000),
+        changedFiles: 1,
+      ),
+  ],
+);
