@@ -105,6 +105,7 @@ Widget harness(
   folders: folders,
   picker: picker,
   child: MaterialApp(
+    debugShowCheckedModeBanner: false,
     theme: lsTheme(colors),
     locale: Locale(locale),
     localizationsDelegates: const [

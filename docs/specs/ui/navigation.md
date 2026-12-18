@@ -27,6 +27,8 @@ Destinations appear only once they work end to end (F2); until Phase 3d the desk
 
 The flow steps are identical in every container. Only the presentation changes.
 
+**As built (3c Task 6).** Resizing across 1200 dp keeps the user on the same game's detail: shrinking with the pane open pushes the detail route and clears the pane; growing with the route open removes it and shows the game in the pane. The grid keeps its scroll and focus when the pane opens or closes. The pane's Close returns focus to the card that opened it, as Back does. The open game's card is marked (`GameCard.selected`: accent edge, a check beside the status, `selected` in semantics).
+
 ## Flows
 ### First run (create)
 Welcome (language auto-detected, changeable) → Create or Join → **Storage** (pick provider → details → probe) → **Passphrase** → **Recovery key** (show, confirm saved) → **You** (player name) → **This device** (name, read-only) → **Find emulators** (scan → grant folders) → **Games found** (read-only list) → Initial sync → Home.
@@ -52,7 +54,7 @@ Notification → game detail with lease info → Wait / Play anyway / Take over 
 ### Restore a version
 Games → game → History → version → **Restore** (shows "your current save will be backed up") → confirm → done.
 
-**As built (3c Task 6).** Games → card (tap or Enter) → detail (pushed below 1200 dp, side pane from it) → a section per player, each with its history (newest first, the current version marked) → **Restore** → confirmation ("The version from {device}, {when}, will replace your current save. Your current save will be backed up first.") → busy → done banner and refreshed history. Cancel does nothing. Back returns focus to the card. Errors: localized text by code, plus `lemusync history <game> --emu <emulator> --as <player>` where there is a terminal. On Android the done message points to **Apply** on Home and no CLI line is shown. Details: [app-shell](app-shell.md#destinations-as-built-3b).
+**As built (3c Task 6).** Games → card (tap or Enter) → detail (pushed below 1200 dp, side pane from it) → a section per player, each with its history (newest first, the current version marked) → **Restore** → confirmation ("The version from {device}, {when}, will replace your current save. Your current save will be backed up first.") → busy → done banner and refreshed history. Cancel does nothing. Back (or Close in the pane) returns focus to the card. Errors: localized text by code, plus `lemusync history <game> --emu <emulator> --as <player>` where there is a terminal. On Android the done message points to **Apply** on Home and no CLI line is shown. Details: [app-shell](app-shell.md#destinations-as-built-3b).
 
 ### Add emulator or custom path (power)
 Settings → Emulators → emulator → Advanced → path override / extra roots / custom profile → validate (shows resolved paths and grants) → save.

@@ -24,6 +24,7 @@ class GameCard extends StatelessWidget {
     this.lease,
     this.note,
     this.reserveNote = false,
+    this.selected = false,
     this.onPlay,
     this.onTap,
   });
@@ -45,6 +46,10 @@ class GameCard extends StatelessWidget {
   /// Reserve the [note] line even when there is none, so cards of one grid
   /// stay the same height when some of them have a note.
   final bool reserveNote;
+
+  /// The game whose detail is open beside the grid: an accent edge and a check
+  /// beside the status, and `selected` in semantics (not colour alone).
+  final bool selected;
   final VoidCallback? onPlay;
   final VoidCallback? onTap;
 
@@ -54,7 +59,9 @@ class GameCard extends StatelessWidget {
     final l = AppLocalizations.of(context);
     // Edge line (outline) outside, then the bevel gradient, then the fill.
     const edge = LsSize.bevel * 2;
-    final outer = CartridgeBorder(side: BorderSide(color: c.outline));
+    final outer = CartridgeBorder(
+      side: BorderSide(color: selected ? c.accent : c.outline),
+    );
     const inner = CartridgeBorder(
       radius: LsShape.radiusLg - edge,
       topRadius: LsShape.radiusSm - edge,
@@ -181,6 +188,7 @@ class GameCard extends StatelessWidget {
                     container: true,
                     label: label,
                     button: onTap != null,
+                    selected: selected,
                     child: InkWell(
                       onTap: onTap,
                       child: Padding(
@@ -213,6 +221,16 @@ class GameCard extends StatelessWidget {
                                         compact: true,
                                       ),
                                     ),
+                                    if (selected) ...[
+                                      const SizedBox(width: LsSpace.sm),
+                                      ExcludeSemantics(
+                                        child: Icon(
+                                          Icons.check_circle,
+                                          size: LsSize.iconSm,
+                                          color: c.accent,
+                                        ),
+                                      ),
+                                    ],
                                     if (onPlay != null) ...[
                                       const Spacer(),
                                       IconButton.outlined(

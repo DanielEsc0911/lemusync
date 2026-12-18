@@ -5,6 +5,7 @@ import '../../design/components/confirm_dialog.dart';
 import '../../design/components/wizard_step.dart';
 import '../../design/tokens/space.g.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../call_error.dart';
 import 'setup_controller.dart';
 import 'setup_widgets.dart';
 

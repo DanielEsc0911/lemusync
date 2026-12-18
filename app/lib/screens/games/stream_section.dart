@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/call_result.dart';
+import '../../app/format.dart';
 import '../../bridge/link/flow_model.dart';
 import '../../design/components/lease_badge.dart';
 import '../../design/components/version_timeline.dart';
@@ -8,20 +9,8 @@ import '../../design/tokens/colors.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../call_error.dart';
 import '../home/status_mapper.dart';
-import '../setup/setup_widgets.dart';
-
-/// "1.4 MB" from a byte count.
-String formatBytes(BigInt bytes) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  var v = bytes.toDouble();
-  var u = 0;
-  while (v >= 1000 && u < units.length - 1) {
-    v /= 1000;
-    u++;
-  }
-  return u == 0 ? '$bytes B' : '${v.toStringAsFixed(1)} ${units[u]}';
-}
 
 /// One player's stream on the game detail: its heading with a trailing action
 /// slot (Resolve, Play and lease actions live there, Tasks 7 and 8), the lease

@@ -150,6 +150,94 @@ void main() {
     expect(find.byType(GameDetail), findsNothing);
   });
 
+  Future<void> resize(WidgetTester t, double width) async {
+    t.view.physicalSize = Size(width, 900);
+    await t.pumpWidget(
+      harness(c, GamesScreen(clock: () => now), width: width, height: 900),
+    );
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('shrinking below 1200 dp keeps the detail as a pushed route', (
+    t,
+  ) async {
+    await pump(t, width: 1400);
+    await open(t);
+    expect(find.byType(AppBar), findsNothing);
+    await resize(t, 900);
+    expect(find.byType(GameDetail), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.text('Save of p0'), findsOneWidget);
+    Navigator.of(t.element(find.byType(GameDetail))).pop();
+    await t.pumpAndSettle();
+    expect(find.byType(GameDetail), findsNothing);
+    expect(find.byType(GameCard), findsWidgets);
+  });
+
+  testWidgets('growing past 1200 dp moves the pushed detail to the pane', (
+    t,
+  ) async {
+    await pump(t, width: 900);
+    await open(t);
+    expect(find.byType(AppBar), findsOneWidget);
+    await resize(t, 1400);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(GameDetail), findsOneWidget);
+    expect(find.byType(GameCard), findsWidgets);
+    expect(find.text('Save of p0'), findsOneWidget);
+  });
+
+  testWidgets('Close in the pane returns focus to the card', (t) async {
+    await pump(t, width: 1400);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Close details'));
+    await t.pumpAndSettle();
+    expect(find.byType(GameDetail), findsNothing);
+    final focused = FocusManager.instance.primaryFocus!;
+    expect(
+      focused.context!.findAncestorWidgetOfExactType<GameCard>(),
+      isNotNull,
+    );
+  });
+
+  testWidgets('the open game is the selected card in the pane', (t) async {
+    await pump(t, width: 1400);
+    expect(
+      t.widgetList<GameCard>(find.byType(GameCard)).any((g) => g.selected),
+      isFalse,
+    );
+    await open(t);
+    final cards = t.widgetList<GameCard>(find.byType(GameCard)).toList();
+    expect(cards.where((g) => g.selected).map((g) => g.title), ['Zelda']);
+    expect(
+      t.getSemantics(find.bySemanticsLabel(RegExp('^Zelda, ryujinx'))),
+      isSemantics(isSelected: true, hasSelectedState: true),
+    );
+  });
+
+  testWidgets('history reloads when the game gets its players late', (t) async {
+    await pump(t, streams: const []);
+    await open(t);
+    int n() => link.calls.where((x) => x.startsWith('history')).length;
+    expect(n(), 0);
+    link.emit(
+      dto.LinkEvent.games(
+        dto.GamesDto(
+          games: [
+            entry('botw', name: 'Zelda', streams: const [0]),
+          ],
+          recent: const [],
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(n(), 1);
+    expect(find.text('Save of p0'), findsOneWidget);
+  });
+
   testWidgets('below 1200 dp it is a pushed route', (t) async {
     await pump(t, width: 1199);
     await open(t);

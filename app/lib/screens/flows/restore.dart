@@ -16,10 +16,14 @@ class RestoreController extends ChangeNotifier {
   final String game;
 
   bool _busy = false;
+  String? _player;
   bool _disposed = false;
   CallResult<MovedDto>? _result;
 
   bool get busy => _busy;
+
+  /// The player whose stream the last run touched.
+  String? get player => _player;
 
   /// The last run's result; null before the first run or after [clear].
   CallResult<MovedDto>? get result => _result;
@@ -37,6 +41,7 @@ class RestoreController extends ChangeNotifier {
   Future<bool> restore(String player, String what) async {
     if (_busy) return false;
     _busy = true;
+    _player = player;
     _result = null;
     notifyListeners();
     final r = await _link.restore(

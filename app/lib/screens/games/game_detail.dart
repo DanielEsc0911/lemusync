@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -14,10 +15,10 @@ import '../../design/tokens/colors.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../call_error.dart';
 import '../flows/restore.dart';
 import '../home/home_screen.dart' show Clock;
 import '../home/status_mapper.dart';
-import '../setup/setup_widgets.dart';
 import 'stream_section.dart';
 
 /// Builds the trailing actions of one player's stream (Resolve, Play and lease
@@ -98,7 +99,7 @@ class _GameDetailState extends State<GameDetail> {
   BigInt? _stamp;
   bool _first = true;
   int _generation = 0;
-  String? _restoringPlayer;
+  List<String> _loadedPlayers = const [];
 
   @override
   void didChangeDependencies() {
@@ -110,9 +111,11 @@ class _GameDetailState extends State<GameDetail> {
       game: widget.gameKey,
     )..addListener(() => setState(() {}));
     final stamp = c.state.status?.lastSyncMs;
-    if (_first || stamp != _stamp) {
+    final players = _players();
+    if (_first || stamp != _stamp || !listEquals(players, _loadedPlayers)) {
       _first = false;
       _stamp = stamp;
+      _loadedPlayers = players;
       _load();
     }
   }
@@ -181,7 +184,6 @@ class _GameDetailState extends State<GameDetail> {
       confirmLabel: l.timelineRestore,
     );
     if (!yes || !mounted) return;
-    _restoringPlayer = player;
     final ok = await _restore!.restore(player, v.id);
     if (!mounted) return;
     if (ok) {
@@ -281,7 +283,7 @@ class _GameDetailState extends State<GameDetail> {
                     padding: const EdgeInsets.only(top: LsSpace.md),
                     child: SetupError(
                       state: restoreError,
-                      cli: _cli(_restoringPlayer ?? ''),
+                      cli: _cli(restore.player ?? ''),
                     ),
                   ),
                 ),

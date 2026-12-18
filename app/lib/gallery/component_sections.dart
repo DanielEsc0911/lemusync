@@ -110,10 +110,11 @@ class BannersSection extends StatelessWidget {
 class CardsSection extends StatelessWidget {
   const CardsSection({super.key});
 
-  GameCard _game(LsStatus s) => GameCard(
+  GameCard _game(LsStatus s, {bool selected = false}) => GameCard(
     title: 'Mario Kart 8 Deluxe',
     emulator: 'Ryujinx',
     status: s,
+    selected: selected,
     lastSynced: '2 min ago',
     lease: s == LsStatus.attention ? 'In use on Desktop' : null,
     onPlay: () {},
@@ -126,6 +127,7 @@ class CardsSection extends StatelessWidget {
     runSpacing: LsSpace.md,
     children: [
       for (final s in LsStatus.values) SizedBox(width: _card, child: _game(s)),
+      SizedBox(width: _card, child: _game(LsStatus.synced, selected: true)),
     ],
   );
 }
