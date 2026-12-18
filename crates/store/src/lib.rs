@@ -57,6 +57,36 @@ pub struct Store {
     faults: faults::Faults,
 }
 
+/// Crash leftovers in `lemusync/.tmp` older than this are deleted when a local store opens.
+const STALE_TEMP: std::time::Duration = std::time::Duration::from_hours(24);
+
+/// Best effort: removes regular files directly in `dir` whose mtime is older than [`STALE_TEMP`].
+/// Symlinks, folders and everything outside `dir` are left alone; all errors are ignored.
+fn remove_stale_temp_files(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        // `DirEntry::file_type` and `metadata` do not follow symlinks.
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if !kind.is_file() {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok())
+            .is_some_and(|age| age > STALE_TEMP);
+        if old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 #[derive(Clone)]
 enum Inner {
     Plain(Operator),
@@ -64,7 +94,8 @@ enum Inner {
 }
 
 impl Store {
-    /// A local folder. Test-grade in Phase 1: V-STORE-5 (crash-safe atomic create) is still open.
+    /// A local folder. Content writes are atomic (temp file + rename); `CreateOnly` is not
+    /// (stat, then write): V-STORE-5, D66. Temp files older than 24 h are removed on open.
     ///
     /// # Errors
     /// `Permanent` if the folder can't be created or opened.
@@ -74,9 +105,15 @@ impl Store {
         let root = root
             .to_str()
             .ok_or_else(|| StoreError::new(ErrorClass::Permanent, "store path is not UTF-8"))?;
-        let op = Operator::new(Fs::default().root(root))?;
-        let native = op.info().capability().write_with_if_not_exists;
-        Ok(Self::with(Inner::Plain(op), native))
+        // Write to a temp file in the same folder, then rename: a reader never sees a half-written
+        // object, e.g. a lease its owner is renewing (D66).
+        let tmp = format!("{root}/lemusync/.tmp");
+        remove_stale_temp_files(Path::new(&tmp));
+        let op = Operator::new(Fs::default().root(root).atomic_write_dir(&tmp))?;
+        // With `atomic_write_dir` OpenDAL still advertises `if_not_exists`, but it is a check and
+        // then a rename that overwrites, so both racers win. Use our own stat-then-write create
+        // (safe here: D5 unique names, repo.json read-back, leases by overwrite; D66).
+        Ok(Self::with(Inner::Plain(op), false))
     }
 
     fn with(inner: Inner, native_create_only: bool) -> Self {
@@ -365,6 +402,85 @@ mod tests {
             cap: Duration::from_millis(4),
         };
         store
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_overwrite_is_never_seen_half_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = fast_store(dir.path());
+        let (one, two) = (vec![1u8; 300], vec![2u8; 300]);
+        store
+            .put("a/b", one.clone(), PutMode::Overwrite)
+            .await
+            .unwrap();
+        let writer = {
+            let (store, one, two) = (store.clone(), one.clone(), two.clone());
+            tokio::spawn(async move {
+                for i in 0..3000 {
+                    let next = if i % 2 == 0 { &two } else { &one };
+                    store
+                        .put("a/b", next.clone(), PutMode::Overwrite)
+                        .await
+                        .unwrap();
+                }
+            })
+        };
+        while !writer.is_finished() {
+            let got = store.get("a/b").await.unwrap();
+            assert!(got == one || got == two, "torn read of {} bytes", got.len());
+        }
+        writer.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn fs_create_only_on_an_existing_name_is_already_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::fs(dir.path()).unwrap();
+        assert!(!store.capabilities().native_create_only);
+        store
+            .put("a/b", b"one".to_vec(), PutMode::CreateOnly)
+            .await
+            .unwrap();
+        let e = store
+            .put("a/b", b"two".to_vec(), PutMode::CreateOnly)
+            .await
+            .unwrap_err();
+        assert_eq!(e.class(), ErrorClass::AlreadyExists);
+        assert_eq!(store.get("a/b").await.unwrap(), b"one");
+    }
+
+    #[test]
+    fn opening_an_fs_store_removes_only_old_temp_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("lemusync/.tmp");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let old = tmp.join("old");
+        let fresh = tmp.join("fresh");
+        std::fs::write(&old, b"x").unwrap();
+        std::fs::write(&fresh, b"x").unwrap();
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(48);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        let outside = dir.path().join("outside");
+        std::fs::write(&outside, b"keep").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&outside)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, tmp.join("link")).unwrap();
+        Store::fs(dir.path()).unwrap();
+        assert!(!old.exists());
+        assert!(fresh.exists());
+        assert!(outside.exists());
+        #[cfg(unix)]
+        assert!(tmp.join("link").symlink_metadata().is_ok());
     }
 
     #[tokio::test]

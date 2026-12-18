@@ -97,7 +97,19 @@ const S3_AUTH_CODES: [&str; 4] = [
     "SignatureDoesNotMatch",
 ];
 
+/// Windows `ERROR_SHARING_VIOLATION` (raw os error 32), as printed in the error text. Only this
+/// one: `PermissionDenied` (os error 5) stays `Auth`.
+#[cfg(windows)]
+fn is_sharing_violation(text: &str) -> bool {
+    text.contains("(os error 32)")
+}
+
 pub(crate) fn classify(kind: ErrorKind, temporary: bool, text: &str) -> ErrorClass {
+    // Windows: an overwrite rename fails while antivirus or a sync client holds the target.
+    #[cfg(windows)]
+    if is_sharing_violation(text) {
+        return ErrorClass::Transient;
+    }
     match kind {
         ErrorKind::NotFound => ErrorClass::NotFound,
         ErrorKind::ConditionNotMatch | ErrorKind::AlreadyExists => ErrorClass::AlreadyExists,
@@ -124,6 +136,24 @@ pub(crate) fn classify(kind: ErrorKind, temporary: bool, text: &str) -> ErrorCla
 mod tests {
     use super::*;
     use opendal::ErrorKind;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_sharing_violation_is_transient_but_access_denied_is_not() {
+        let busy = "The process cannot access the file because it is being used by another process. (os error 32)";
+        assert_eq!(
+            classify(ErrorKind::Unexpected, false, busy),
+            ErrorClass::Transient
+        );
+        assert_eq!(
+            classify(
+                ErrorKind::PermissionDenied,
+                false,
+                "Access is denied. (os error 5)"
+            ),
+            ErrorClass::Auth
+        );
+    }
 
     #[test]
     fn classifies_by_kind_then_by_http_status() {
