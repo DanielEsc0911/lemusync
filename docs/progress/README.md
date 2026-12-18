@@ -19,7 +19,7 @@
 | [phase-2-daemon](plans/phase-2-daemon.md) | 2 | In progress (Tasks 1–7, 9, 10, 14, 15 and 16 (budgets) done; Task 8 Step 3 and Task 15 Step 3 are the maintainer's; Task 11 deferred until the UI (D40); Task 12 decided: document portal (D41), spike SP11; Task 13 Linux soak closed 2026-11-29 (D50: 48.8 h longest run with sleep/resume, about 90 h total; Windows and macOS after Task 11); Linux first, D36) | 2026-11-29 |
 | [phase-3a-brand](plans/phase-3a-brand.md) | 3 | In progress (Tasks 1–12 done, Task 9 awaiting maintainer review; V-BRAND-2 pending) | 2026-11-01 |
 | [phase-3b-shell](plans/phase-3b-shell.md) | 3 | In progress (Tasks 1–11 done, Task 11 awaiting maintainer review) | 2026-11-25 |
-| [phase-3c-flows](plans/phase-3c-flows.md) | 3 | In progress (Tasks 1–4 done; Tasks 9–12 done in Phase 4a (D61); Android deltas for Tasks 5–8 and 13 added; Task 5 done; next Task 6, game detail and Restore) | 2026-12-18 |
+| [phase-3c-flows](plans/phase-3c-flows.md) | 3 | In progress (Tasks 1–4 done; Tasks 9–12 done in Phase 4a (D61); Android deltas for Tasks 5–8 and 13 added; Tasks 5–6 done; next Task 7, Resolve conflict) | 2026-12-18 |
 | [phase-4a-android-setup](plans/phase-4a-android-setup.md) | 4 | In progress (Tasks 1–14 and Task 15 Step 1 done; Task 15 Steps 2–3 (Dolphin on the AVD, the phone gate) are the maintainer's) | 2026-12-18 |
 
 Status values: Not started · In progress · Blocked (reason) · Done (awaiting cleanup).
