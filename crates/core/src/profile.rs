@@ -7,7 +7,7 @@ use std::ffi::{OsStr, OsString};
 use serde::Deserialize;
 
 const CAPTURES: [&str; 3] = ["title_id", "account", "game"];
-pub const ALLOWED_VARS: [&str; 8] = [
+pub const ALLOWED_VARS: [&str; 9] = [
     "base",
     "mlc",
     "title_id",
@@ -16,7 +16,15 @@ pub const ALLOWED_VARS: [&str; 8] = [
     "xdg_data",
     "xdg_config",
     "exe_dir",
+    "tree",
 ];
+/// The key of this build's table in a profile's `[platforms.*]`. macOS and Windows still read
+/// the `linux` table, as they do today (their tables come with their SP7 pass).
+pub const PLATFORM: &str = if cfg!(target_os = "android") {
+    "android"
+} else {
+    "linux"
+};
 const DEFAULT_MAX_FILE_MB: u32 = 64;
 /// The variables `launch.args` may use; each is a whole argument, never part of one.
 pub const GAME_PATH_VAR: &str = "{game_path}";
@@ -293,7 +301,12 @@ pub struct Launch {
 pub struct Platform {
     pub roots: Vec<String>,
     pub config_roots: Option<Vec<String>>,
+    #[serde(default)]
     pub process: Vec<String>,
+    /// Subtrees of the emulator's folder the Android host mirrors (D63): relative,
+    /// `/`-separated. Empty on desktop.
+    #[serde(default)]
+    pub mirror: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -427,7 +440,7 @@ impl Profile {
         {
             return Err(ProfileError::Field("saves.max_file_mb"));
         }
-        for platform in self.platforms.values() {
+        for (key, platform) in &self.platforms {
             for t in platform
                 .roots
                 .iter()
@@ -448,6 +461,16 @@ impl Profile {
                 .any(|p| p.is_empty() || p.contains(['/', '\\']))
             {
                 return Err(ProfileError::Field("process"));
+            }
+            let android = key == "android";
+            if platform.process.is_empty() && !android {
+                return Err(ProfileError::Field("process"));
+            }
+            if (!android && !platform.mirror.is_empty())
+                || !platform.mirror.iter().all(|m| valid_mirror(m))
+                || mirror_overlaps(&platform.mirror)
+            {
+                return Err(ProfileError::Field("mirror"));
             }
         }
         for key in &self.config_keys {
@@ -535,6 +558,23 @@ fn check_launch(args: &[String]) -> Result<(), ProfileError> {
         return Err(ProfileError::Field("launch.args"));
     }
     Ok(())
+}
+
+fn valid_mirror(m: &str) -> bool {
+    !m.contains(['\\', '\0']) && m.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
+}
+
+/// True when two entries are equal or one contains the other (`GC` and `GC/USA`).
+fn mirror_overlaps(mirror: &[String]) -> bool {
+    mirror.iter().enumerate().any(|(i, a)| {
+        mirror.iter().skip(i + 1).any(|b| {
+            a == b
+                || b.strip_prefix(a.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+                || a.strip_prefix(b.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+        })
+    })
 }
 
 fn is_allowed(name: &str) -> bool {
@@ -631,6 +671,61 @@ pub fn parse_pattern(pattern: &str) -> Result<Vec<PatternPart>, ProfileError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mirror_entries_must_be_clean_relative_paths() {
+        let with = |m: &str| {
+            let base = include_str!("../../../profiles/dolphin.toml");
+            let t = base.replace("mirror = [\"GC\"]", &format!("mirror = [{m}]"));
+            assert_ne!(t, base);
+            Profile::from_toml(&t)
+        };
+        assert!(with("\"GC\", \"a/b\"").is_ok());
+        for bad in [
+            "../x",
+            "/x",
+            "a//b",
+            "a\\\\b",
+            "",
+            ".",
+            "a/./b",
+            "a/../b",
+            "a\\u0000b",
+        ] {
+            assert!(with(&format!("\"{bad}\"")).is_err(), "{bad:?}");
+        }
+        assert!(with("\"GC\", \"GC\"").is_err());
+        assert!(with("\"GC\", \"GC/USA\"").is_err());
+        assert!(with("\"GC/USA\", \"GC\"").is_err());
+        assert!(with("\"GC\", \"GCX\"").is_ok());
+    }
+
+    #[test]
+    fn process_is_required_except_on_android_and_mirror_only_on_android() {
+        let base = include_str!("../../../profiles/dolphin.toml");
+        let no_process = base.replace("process = [\"dolphin-emu\"]\n", "");
+        assert_ne!(no_process, base);
+        assert!(matches!(
+            Profile::from_toml(&no_process),
+            Err(ProfileError::Field("process"))
+        ));
+        assert!(Profile::from_toml(base).is_ok());
+        let linux_mirror = base.replace(
+            "process = [\"dolphin-emu\"]",
+            "process = [\"dolphin-emu\"]\nmirror = [\"GC\"]",
+        );
+        assert_ne!(linux_mirror, base);
+        assert!(matches!(
+            Profile::from_toml(&linux_mirror),
+            Err(ProfileError::Field("mirror"))
+        ));
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn the_host_platform_key_is_linux_off_android() {
+        assert_eq!(PLATFORM, "linux");
+    }
 
     const CEMU: &str = include_str!("../../../profiles/cemu.toml");
     const LAUNCH: &str = "[launch]\nargs = [\"-g\", \"{game_path}\", \"-a\", \"{account}\"]\n";

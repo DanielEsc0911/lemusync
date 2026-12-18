@@ -33,7 +33,7 @@ Answered 2026-11-26: 1 → [D46](../../decisions.md#d46-secrets-typed-in-the-des
 
 ## Order
 
-Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (games flows) after 3b's review. Tasks 9–12 (setup flows) follow the games flows. Task 13 is the gate: stop and wait for the maintainer.
+Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (games flows) after 3b's review. Tasks 9–12 (setup flows) follow the games flows. Task 13 is the gate: stop and wait for the maintainer. Tasks 9–12 run in the [Phase 4a plan](phase-4a-android-setup.md) instead ([D61](../../decisions.md#d61-android-setup-comes-before-the-rest-of-3c-and-m3-2026-11-29)).
 
 ## File map
 
@@ -142,8 +142,10 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Interfaces:** `init(passphrase) → Result<InitDto { device, recovery_key }, ConnectionState>`, `join_passphrase(p)`, `join_recovery(k)`, `backend_add_fs(path)`, `backend_add_s3(endpoint, bucket, region, access_key_id, secret)`, `grant_add(path)`, `scan() → ScanDto`, `players_add(name)`, `accounts_map(player, emu, id, choice)`, `confirm_first_sync()`. Secret parameters become `Secret` at the FRB function's first line; `InitDto.recovery_key` is the only secret sent to Dart. Timeouts: 120 s for `init`, `join` and `backend_add_s3` (they probe the storage).
 
-- [ ] **Step 1: failing tests:** each request shape; a secret never appears in `Debug` of any DTO or error; `Failed.message` from a server that echoes the request does not contain the secret (redaction test); scan maps installs, needed grants and accounts.
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(bridge): add the setup calls`.
+- [x] **Step 1: failing tests:** each request shape; a secret never appears in `Debug` of any DTO or error; `Failed.message` from a server that echoes the request does not contain the secret (redaction test); scan maps installs, needed grants and accounts.
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(bridge): add the setup calls`.
+
+**As built (Task 9, 2026-11-29):** `link/setup.rs` and `link/setup_model.rs` (not `link/calls/setup.rs` and `model.rs`; they follow `flows.rs`). Tests and code were written together. `players_add` and `accounts_map` return `()` and `MapOutcomeDto`; `grant_add` returns the stored path. Secret redaction covers `Failed` and `Refused` messages. Timeouts: 120 s for the probing calls plus `scan`, `accounts_map` and `confirm_first_sync` (they can wait behind a sync), 30 s for the rest.
 
 ### Task 10: setup components
 
@@ -151,8 +153,8 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 `WizardStep(title, body, primary, secondary, step, of)`: same steps in every container; Back keeps entered values except secrets. `SecretField`: obscured, show/hide toggle, no autofill, no suggestions, clears on dispose; strength hint for a new passphrase (length only, no external list).
 
-- [ ] **Step 1: failing tests** (semantics, 200 %, focus, the field clears its controller on dispose). Goldens: a wizard step at 390 and 900, light and dark, en (4 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(design): add the wizard step and secret field`.
+- [x] **Step 1: failing tests** (semantics, 200 %, focus, the field clears its controller on dispose). Goldens: a wizard step at 390 and 900, light and dark, en (4 PNGs).
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(design): add the wizard step and secret field`.
 
 ### Task 11: First run (create)
 
@@ -160,17 +162,17 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Flow (as decided in Task 1):** Welcome (language) → Create → Storage (S3/R2 or Local folder → details → probe) → Passphrase (twice) → Recovery key (shown once, "I saved it" checkbox before Next; copy button; never stored by the app) → You (player name) → This device (read-only name) → Find emulators (scan → confirm suggested grants) → found games (read-only list) → Initial sync (`confirm_first_sync`, then live progress) → Home.
 
-- [ ] **Step 1: failing tests:** every step and its Back; a failed probe stays on Storage with the code text; secrets are cleared after the call and absent from the controller state; the recovery key screen cannot be skipped; an interrupted setup (app closed after `init`) resumes at the right step from the daemon's state (`status` says set up but no player, etc.; V-FLOW-2). Goldens: Storage and Recovery key at 390, light, en and es (4 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(app): set up LemuSync from the app`.
+- [x] **Step 1: failing tests:** every step and its Back; a failed probe stays on Storage with the code text; secrets are cleared after the call and absent from the controller state; the recovery key screen cannot be skipped; an interrupted setup (app closed after `init`) resumes at the right step from the daemon's state (`status` says set up but no player, etc.; V-FLOW-2). Goldens: Storage and Recovery key at 390, light, en and es (4 PNGs).
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(app): set up LemuSync from the app`.
 
 ### Task 12: Join existing
 
 **Files:** `app/lib/screens/setup/{join,map_accounts}.dart`, tests, docs (navigation §Join as built).
 
-**Flow:** Welcome → Join → Storage → Passphrase or recovery key → This device → Map accounts (scan's accounts, proposed by name, confirm; keep/replace when both sides have files, `accounts_map` `NeedsChoice`) → Find emulators → Initial sync (pull) → Home.
+**Flow:** Welcome → Join → Storage → Passphrase or recovery key → This device → Find emulators → Map accounts (scan's accounts, proposed by name, confirm; keep/replace when both sides have files, `accounts_map` `NeedsChoice`; [D65](../../decisions.md#d65-join-finds-emulators-before-it-maps-accounts-on-every-platform-2026-11-29)) → Initial sync (pull) → Home.
 
-- [ ] **Step 1: failing tests:** both secret kinds; map proposal by name; `NeedsChoice` asks keep or replace with a confirmation on Replace; pull progress. Goldens: Map accounts at 390 and 900, light, en (2 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(app): join an existing repo from the app`.
+- [x] **Step 1: failing tests:** both secret kinds; map proposal by name; `NeedsChoice` asks keep or replace with a confirmation on Replace; pull progress. Goldens: Map accounts at 390 and 900, light, en (2 PNGs).
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(app): join an existing repo from the app`.
 
 ### Task 13: golden, accessibility and performance pass, then maintainer review (gate)
 
@@ -182,7 +184,8 @@ As 3b Task 11 for every 3c screen: 200 % text and 320 px in all four themes, sem
 ## Verify
 
 - `V-FLOW-1` (Tasks 2, 13): how long `restore` and `resolve` take on the maintainer's real saves through the daemon's one-at-a-time queue; 120 s is a starting timeout.
-- `V-FLOW-2` (Task 11): the daemon's `status` tells every partial setup state apart (repo created but no player, no grants, first sync not confirmed), so the wizard can resume. If not, the wizard restarts at the first missing step that `status` can see, and the gap is reported.
+- `V-FLOW-2` (Task 11, **answered by what the app can see, 2026-11-30**: `status` and the snapshot tell "no repo" (`notSetUp`) from "repo", and the snapshot lists the players; they do not tell grants or a confirmed first sync apart, so a repo without a player resumes at You and a repo with one is treated as finished. A recovery key lost by closing the app after `init` cannot be shown again; confirm on a real daemon): the daemon's `status` tells every partial setup state apart (repo created but no player, no grants, first sync not confirmed), so the wizard can resume. If not, the wizard restarts at the first missing step that `status` can see, and the gap is reported.
+- `V-FLOW-5` (4a Task 13): Welcome follows the operating-system language. The planned language selector remains open.
 - `V-FLOW-3` (Task 3): a play session survives the app closing (the daemon finishes the upload and releases the lease) when started from the app, as it does from the CLI.
 - `V-FLOW-4` (Task 9, decision 3): `file_selector`'s Linux folder dialog works under KDE Wayland on the maintainer's PC and inside a future Flatpak (SP11).
 

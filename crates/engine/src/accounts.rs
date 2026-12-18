@@ -142,9 +142,7 @@ impl Engine {
             .iter()
             .find(|s| s.account == account && s.orphaned)
             .ok_or_else(|| EngineError::Usage(format!("not_orphaned:{account}")))?;
-        let names = profile
-            .platforms
-            .get("linux")
+        let names = crate::profiles::platform_for(profile, lemusync_core::profile::PLATFORM)
             .map(|p| p.process.clone())
             .unwrap_or_default();
         if self.env.processes.running(&names) {
@@ -232,9 +230,7 @@ impl Engine {
         let grant = grants::require(&self.config.grants, &root)?;
         fsx::ensure_no_symlinks(&grant, &root)
             .map_err(|_| EngineError::NotGranted(root.display().to_string()))?;
-        let names = profile
-            .platforms
-            .get("linux")
+        let names = crate::profiles::platform_for(profile, lemusync_core::profile::PLATFORM)
             .map(|p| p.process.clone())
             .unwrap_or_default();
         if self.env.processes.running(&names) {

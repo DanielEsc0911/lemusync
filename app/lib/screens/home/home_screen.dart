@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
+import '../../app/folder_picker.dart';
+import '../../app/folders.dart' show androidEmulatorId;
 import '../../design/components/empty_state.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/components/status_hero.dart';
@@ -13,6 +15,8 @@ import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import '../setup/setup_flow.dart';
+import 'apply_banner.dart';
 import 'recent_games.dart';
 import 'status_mapper.dart';
 
@@ -32,6 +36,29 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _syncPending = false;
+  FolderPicker? _picker;
+  Future<bool>? _hasDolphin;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final picker = AppScope.pickerOf(context);
+    if (_picker == picker) return;
+    _picker = picker;
+    _checkDolphinGrant();
+  }
+
+  void _checkDolphinGrant() {
+    final picker = _picker;
+    _hasDolphin = picker?.needsApply == true
+        ? picker!.hasEmulatorFolder(androidEmulatorId)
+        : null;
+  }
+
+  Future<void> _openSetup({bool resumeDolphin = false}) async {
+    await SetupFlow.open(context, resumeDolphin: resumeDolphin);
+    if (mounted) setState(_checkDolphinGrant);
+  }
 
   Future<void> _syncNow() async {
     if (_syncPending) return;
@@ -87,10 +114,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  List<Widget> _notSetUp(AppLocalizations l) => [
-    EmptyState(title: l.homeNotSetUpTitle, body: l.homeNotSetUpBody),
-    const _Commands(['lemusync init', 'lemusync join']),
-  ];
+  List<Widget> _notSetUp(AppLocalizations l) {
+    // Mobile has no terminal: the CLI lines show only where there is one.
+    final cli = AppScope.pickerOf(context)?.needsApply != true;
+    return [
+      EmptyState(title: l.homeNotSetUpTitle, body: l.homeNotSetUpBody),
+      _SetupButton(label: l.homeSetUpButton, onPressed: _openSetup),
+      if (cli) ...[
+        _Lead(l.setupCliLead),
+        const _Commands(['lemusync init', 'lemusync join']),
+      ],
+    ];
+  }
 
   List<Widget> _live(
     AppState state,
@@ -99,24 +134,53 @@ class _HomeScreenState extends State<HomeScreen> {
     DateTime now,
   ) {
     final status = state.status!;
-    final hero = heroFor(state, l);
-    final lsStatus = hero.status;
+    final folders = AppScope.foldersOf(context);
+    final lsStatus = heroFor(state, l).status;
     final canSync = state.online && lsStatus != LsStatus.error;
     final lastSync = status.lastSyncMs;
     final session = state.session;
     // Attention shows each fact as its own banner below, so the hero does not
     // repeat them.
-    final detail = lsStatus == LsStatus.attention ? null : hero.detail;
+    HeroModel heroNow() => heroFor(
+      state,
+      l,
+      pendingForEmulator: folders?.enabled == true ? folders!.pending : 0,
+    );
 
     return [
+      if (state.players.isEmpty && state.loaded) ...[
+        _Lead(l.homeFinishSetUpBody),
+        _SetupButton(label: l.homeFinishSetUpButton, onPressed: _openSetup),
+        const SizedBox(height: LsSpace.md),
+      ] else if (state.online &&
+          state.players.isNotEmpty &&
+          _hasDolphin != null)
+        FutureBuilder<bool>(
+          future: _hasDolphin,
+          builder: (context, grant) =>
+              grant.connectionState == ConnectionState.done
+              ? _SetupButton(
+                  label: grant.data == false
+                      ? l.homeFinishSetUpButton
+                      : l.homeDolphinSetupButton,
+                  onPressed: () => _openSetup(resumeDolphin: true),
+                )
+              : const SizedBox.shrink(),
+        ),
       RepaintBoundary(
-        child: StatusHero(
-          status: lsStatus,
-          detail: detail,
-          uploads: hero.uploads,
-          downloads: hero.downloads,
-          onSync: canSync ? _syncNow : null,
-          syncPending: _syncPending,
+        child: ListenableBuilder(
+          listenable: folders ?? _noChange,
+          builder: (context, _) {
+            final hero = heroNow();
+            return StatusHero(
+              status: lsStatus,
+              detail: lsStatus == LsStatus.attention ? null : hero.detail,
+              uploads: hero.uploads,
+              downloads: hero.downloads,
+              onSync: canSync ? _syncNow : null,
+              syncPending: _syncPending,
+            );
+          },
         ),
       ),
       if (lsStatus == LsStatus.synced && lastSync != null)
@@ -148,8 +212,25 @@ class _HomeScreenState extends State<HomeScreen> {
         _Lead(l.homeLeasesCli),
         const _Commands(['lemusync lease status']),
       ],
+      const ApplyBanner(),
     ];
   }
+}
+
+class _SetupButton extends StatelessWidget {
+  const _SetupButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: LsSpace.sm),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton(onPressed: onPressed, child: Text(label)),
+    ),
+  );
 }
 
 class _Caption extends StatelessWidget {
@@ -197,3 +278,6 @@ class _Commands extends StatelessWidget {
     children: [for (final c in commands) CommandLine(command: c)],
   );
 }
+
+/// A listenable that never fires, for when there is no folders controller.
+final _noChange = ValueNotifier<int>(0);

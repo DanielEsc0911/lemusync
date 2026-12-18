@@ -6,6 +6,8 @@ import 'app/app_shell.dart';
 import 'app/daemon_link.dart';
 import 'app/deep_link.dart';
 import 'app/destination.dart';
+import 'app/folder_picker.dart';
+import 'app/folders.dart';
 import 'bridge/frb_generated.dart';
 import 'design/licenses.dart';
 import 'design/theme.dart';
@@ -31,7 +33,15 @@ class LemuSyncApp extends StatefulWidget {
     required this.link,
     this.locale,
     this.initial = Destination.home,
+    this.picker,
+    this.folders,
   });
+
+  /// Folder picking; null builds the platform one.
+  final FolderPicker? picker;
+
+  /// Pending saves and Apply; null builds the platform one.
+  final FoldersController? folders;
 
   final DaemonLink link;
 
@@ -47,6 +57,11 @@ class LemuSyncApp extends StatefulWidget {
 
 class _LemuSyncAppState extends State<LemuSyncApp> {
   late final AppController _controller = AppController(widget.link)..start();
+  late final FolderPicker _picker =
+      widget.picker ?? PlatformFolderPicker(grantAdd: widget.link.grantAdd);
+  late final FoldersController _folders =
+      widget.folders ??
+      FoldersController(HostFoldersApi(), enabled: _picker.needsApply);
   late final ValueNotifier<Destination> _destination = ValueNotifier(
     widget.initial,
   );
@@ -62,6 +77,7 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
     stopLinks();
     _destination.dispose();
     _controller.dispose();
+    if (widget.folders == null) _folders.dispose();
     super.dispose();
   }
 
@@ -69,6 +85,8 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
   Widget build(BuildContext context) {
     return AppScope(
       controller: _controller,
+      folders: _folders,
+      picker: _picker,
       child: MaterialApp(
         onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
         locale: widget.locale,

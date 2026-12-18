@@ -262,9 +262,7 @@ impl Engine {
             .find(|(p, _, _)| p.id == emulator)
             .ok_or_else(|| EngineError::Usage(format!("no_install:{emulator}")))?;
         let folder = save_folder(&profile, &install, &game.to_lowercase(), &account)?;
-        let names = profile
-            .platforms
-            .get("linux")
+        let names = crate::profiles::platform_for(&profile, lemusync_core::profile::PLATFORM)
             .map(|p| p.process.clone())
             .unwrap_or_default();
         Ok(Target {
@@ -337,9 +335,7 @@ impl Engine {
                 detail: install.base.display().to_string(),
                 code: None,
             });
-            let names = profile
-                .platforms
-                .get("linux")
+            let names = crate::profiles::platform_for(&profile, lemusync_core::profile::PLATFORM)
                 .map(|p| p.process.clone())
                 .unwrap_or_default();
             let running = self.env.processes.running(&names);

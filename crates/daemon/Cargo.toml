@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 lemusync-api = { path = "../api" }
 lemusync-engine = { path = "../engine" }
+lemusync-host = { path = "../host" }
 lemusync-ipc = { path = "../ipc" }
 fluent-bundle = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "signal"] }

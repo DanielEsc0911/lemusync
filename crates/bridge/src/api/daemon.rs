@@ -9,12 +9,15 @@ use tokio::sync::Notify;
 
 use crate::frb_generated::StreamSink;
 use crate::link::play::Answerer;
-use crate::link::{Link, calls, flows, play, watch};
+use crate::link::{Link, calls, flows, play, setup, watch};
+use lemusync_api::Secret;
+use zeroize::Zeroizing;
 
 pub use crate::link::calls::SyncNow;
 pub use crate::link::flow_model::*;
 pub use crate::link::model::*;
 pub use crate::link::play::PlayUpdate;
+pub use crate::link::setup_model::*;
 
 /// One watch of the daemon. Dart makes it, starts the event stream with [`WatchHandle::watch`]
 /// and calls [`WatchHandle::stop`] when it stops listening. (A fn that takes a `StreamSink`
@@ -223,6 +226,121 @@ pub async fn resolve(
 /// As [`history`].
 pub async fn lease_release(game: String) -> Result<u32, ConnectionState> {
     flows::lease_release(&Link::default_socket(), &game).await
+}
+
+fn secret(text: String) -> Secret {
+    Secret::new(Zeroizing::new(text))
+}
+
+/// Creates the repo with a new passphrase (setup). The recovery key in the result is shown
+/// once and never stored by the app.
+///
+/// # Errors
+/// As [`history`].
+pub async fn init(passphrase: String) -> Result<InitDto, ConnectionState> {
+    let passphrase = secret(passphrase);
+    setup::init(&Link::default_socket(), passphrase).await
+}
+
+/// Unlocks an existing repo with its passphrase; returns this device's name.
+///
+/// # Errors
+/// As [`history`].
+pub async fn join_passphrase(passphrase: String) -> Result<String, ConnectionState> {
+    let passphrase = secret(passphrase);
+    setup::join_passphrase(&Link::default_socket(), passphrase).await
+}
+
+/// Unlocks an existing repo with its recovery key; returns this device's name.
+///
+/// # Errors
+/// As [`history`].
+pub async fn join_recovery(recovery_key: String) -> Result<String, ConnectionState> {
+    let recovery_key = secret(recovery_key);
+    setup::join_recovery(&Link::default_socket(), recovery_key).await
+}
+
+/// Uses a local folder as the storage.
+///
+/// # Errors
+/// As [`history`].
+pub async fn backend_add_fs(path: String) -> Result<(), ConnectionState> {
+    setup::backend_add_fs(&Link::default_socket(), &path).await
+}
+
+/// Uses an S3-compatible bucket as the storage; the daemon probes it.
+///
+/// # Errors
+/// As [`history`].
+pub async fn backend_add_s3(
+    endpoint: String,
+    bucket: String,
+    region: String,
+    access_key_id: String,
+    secret_access_key: String,
+) -> Result<(), ConnectionState> {
+    let secret_access_key = secret(secret_access_key);
+    setup::backend_add_s3(
+        &Link::default_socket(),
+        &endpoint,
+        &bucket,
+        &region,
+        &access_key_id,
+        secret_access_key,
+    )
+    .await
+}
+
+/// Grants a folder the user picked; returns the path the daemon stored.
+///
+/// # Errors
+/// As [`history`].
+pub async fn grant_add(path: String) -> Result<String, ConnectionState> {
+    setup::grant_add(&Link::default_socket(), &path).await
+}
+
+/// Looks for emulator installs, accounts and saves.
+///
+/// # Errors
+/// As [`history`].
+pub async fn scan() -> Result<ScanDto, ConnectionState> {
+    setup::scan(&Link::default_socket()).await
+}
+
+/// Adds a player.
+///
+/// # Errors
+/// As [`history`].
+pub async fn players_add(name: String) -> Result<(), ConnectionState> {
+    setup::players_add(&Link::default_socket(), &name).await
+}
+
+/// Maps an emulator account to a player.
+///
+/// # Errors
+/// As [`history`].
+pub async fn accounts_map(
+    player: String,
+    emulator: String,
+    account: String,
+    choice: MapChoiceDto,
+) -> Result<MapOutcomeDto, ConnectionState> {
+    setup::accounts_map(
+        &Link::default_socket(),
+        &player,
+        &emulator,
+        &account,
+        choice,
+    )
+    .await
+}
+
+/// Tells the daemon the user confirmed the first sync on this device.
+///
+/// # Errors
+/// As [`history`].
+pub async fn confirm_first_sync() -> Result<(), ConnectionState> {
+    setup::confirm_first_sync(&Link::default_socket()).await
 }
 
 fn watch_at(

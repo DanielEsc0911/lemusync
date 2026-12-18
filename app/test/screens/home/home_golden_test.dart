@@ -7,7 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
+import 'package:lemusync/app/folders.dart';
+import 'package:lemusync/bridge/host/error.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
+import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/screens/home/home_screen.dart';
 
 import '../../support/fake_link.dart';
@@ -30,6 +33,8 @@ void main() {
     dto.StatusDto? st,
     dto.SessionDto? sess,
     List<dto.RecentDto> recent = const [],
+    FoldersController? folders,
+    Map<String, LsColors>? themes,
   }) async {
     final link = FakeDaemonLink();
     final c = AppController(link)..start();
@@ -48,6 +53,7 @@ void main() {
       () => Builder(
         builder: (context) => AppScope(
           controller: c,
+          folders: folders,
           child: SizedBox.fromSize(
             size: MediaQuery.sizeOf(context),
             child: HomeScreen(clock: () => now),
@@ -57,6 +63,7 @@ void main() {
       sizes: sizes,
       locales: locales,
       precache: const [AssetImage('assets/brand/mark.png')],
+      themes: themes,
     );
   }
 
@@ -106,6 +113,24 @@ void main() {
       recent: recent,
     );
   }, skip: !Platform.isLinux);
+
+  for (final loc in ['en', 'es']) {
+    testWidgets('home apply banner $loc', (t) async {
+      final f = FoldersController(_Api(3), enabled: true);
+      addTearDown(f.dispose);
+      await f.refresh();
+      await shoot(
+        t,
+        'home_apply',
+        sizes: _narrow,
+        locales: [Locale(loc)],
+        themes: const {'light': LsColors.light},
+        st: synced,
+        recent: recent,
+        folders: f,
+      );
+    }, skip: !Platform.isLinux);
+  }
 
   testWidgets('home syncing', (t) async {
     await shoot(
@@ -160,4 +185,18 @@ void main() {
       st: status(dto.StateDto.error, error: dto.ErrorKindDto.notSetUp),
     );
   }, skip: !Platform.isLinux);
+}
+
+class _Api implements FoldersApi {
+  _Api(this.n);
+  final int n;
+  @override
+  Future<int> pending() async => n;
+  @override
+  Future<FoldersReport> apply() async => const FoldersReport(
+    applied: 0,
+    skipped: 0,
+    keptEmulator: 0,
+    failedTrees: 0,
+  );
 }

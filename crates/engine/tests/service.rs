@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Pc, SAVE, map};
-use lemusync_api::{Event, Request, Response, StatusState, StreamAction};
+use lemusync_api::{ErrorKind, Event, Request, Response, Secret, StatusState, StreamAction};
 use lemusync_core::schedule::ScheduleConfig;
 use lemusync_engine::{Engine, Locations, MapChoice, Service, ServiceConfig, ServiceHandle};
 use lemusync_store::Faults;
@@ -31,6 +31,7 @@ fn cfg() -> ServiceConfig {
         renew: Duration::from_millis(500),
         finish: Duration::from_millis(500),
         release: Duration::from_millis(500),
+        background: true,
     }
 }
 
@@ -732,4 +733,151 @@ async fn a_manual_sync_from_error_shows_syncing_before_any_request() {
     assert!(matches!(r, Response::Sync(_)), "{r:?}");
     assert_eq!(svc.handle.status().state, StatusState::Synced);
     svc.stop().await;
+}
+
+fn manual() -> ServiceConfig {
+    ServiceConfig {
+        background: false,
+        schedule: ScheduleConfig {
+            rescan_ms: 50,
+            backoff_min_ms: 50,
+            backoff_max_ms: 200,
+        },
+        quiet: Duration::from_millis(200),
+        ..cfg()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn manual_host_reports_setup_state_before_any_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = Pc::new(&root.path().join("a"), true, b"first");
+    a.engine
+        .backend_add_fs(&root.path().join("remote"))
+        .unwrap();
+    let svc = start(a.engine, manual());
+    let Response::Status(before) = svc.handle.call(Request::Status).await else {
+        panic!("expected status");
+    };
+    assert_eq!(
+        before.daemon.unwrap().status.error,
+        Some(ErrorKind::NotSetUp)
+    );
+
+    let passphrase = Secret::new(zeroize::Zeroizing::new("pass phrase".into()));
+    assert!(matches!(
+        svc.handle.call(Request::Init { passphrase }).await,
+        Response::Init { .. }
+    ));
+    let Response::Status(after) = svc.handle.call(Request::Status).await else {
+        panic!("expected status after init");
+    };
+    assert!(after.repo.is_some());
+    let status = after.daemon.unwrap().status;
+    assert_eq!(status.error, None);
+    assert_eq!(status.last_sync_ms, None);
+    svc.stop().await;
+}
+
+/// Positive control (the loop is past startup), then a 3 s spread in which nothing may sync.
+async fn nothing_syncs_by_itself(svc: &Running, rx: &mut Receiver<Event>) {
+    assert!(matches!(
+        svc.handle.call(Request::Status).await,
+        Response::Status(_)
+    ));
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(svc.handle.status().last_sync_ms, None);
+    }
+    while let Ok(e) = rx.try_recv() {
+        assert!(
+            !matches!(&e, Event::StatusChanged(s) if s.state == StatusState::Syncing),
+            "{e:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_a_suspend_resume_runs_no_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let a = pc(root.path()).await;
+    std::fs::write(save_file(&a), b"changed").unwrap();
+    let (svc, mut rx) = start_subscribed(a.engine, manual());
+    svc.handle.suspend().await;
+    svc.handle.resumed().await;
+    nothing_syncs_by_itself(&svc, &mut rx).await;
+    svc.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_a_pause_resume_runs_no_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let a = pc(root.path()).await;
+    std::fs::write(save_file(&a), b"changed").unwrap();
+    let (svc, mut rx) = start_subscribed(a.engine, manual());
+    assert_eq!(
+        svc.handle.call(Request::Pause { until_ms: None }).await,
+        Response::Paused
+    );
+    assert_eq!(svc.handle.call(Request::Resume).await, Response::Resumed);
+    nothing_syncs_by_itself(&svc, &mut rx).await;
+    svc.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_a_failed_request_is_not_retried() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = pc(root.path()).await;
+    std::fs::write(save_file(&a), b"changed").unwrap();
+    let faults = Faults::default();
+    faults.cut_from(0);
+    a.engine.set_store_faults(Some(faults.clone()));
+    let (svc, mut rx) = start_subscribed(a.engine, manual());
+    let r = svc.handle.call(Request::Sync { dry_run: false }).await;
+    assert!(matches!(r, Response::Error(_)), "{r:?}");
+    // The failed attempt's own events and its status refresh settle first.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    while rx.try_recv().is_ok() {}
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    while let Ok(e) = rx.try_recv() {
+        assert!(
+            !matches!(&e, Event::StatusChanged(s) if s.state == StatusState::Syncing),
+            "a retry ran by itself: {e:?}"
+        );
+    }
+    svc.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_background_work_only_a_request_syncs() {
+    let root = tempfile::tempdir().unwrap();
+    let a = pc(root.path()).await;
+    let file = save_file(&a);
+    let quiet = Duration::from_millis(200);
+    let (svc, mut rx) = start_subscribed(
+        a.engine,
+        ServiceConfig {
+            background: false,
+            schedule: ScheduleConfig {
+                rescan_ms: 50,
+                backoff_min_ms: 50,
+                backoff_max_ms: 200,
+            },
+            quiet,
+            ..cfg()
+        },
+    );
+    std::fs::write(&file, b"changed").unwrap();
+    nothing_syncs_by_itself(&svc, &mut rx).await;
+    let Response::Sync(r) = svc.handle.call(Request::Sync { dry_run: false }).await else {
+        panic!("sync")
+    };
+    assert!(
+        r.streams.iter().any(|s| s.action == StreamAction::Upload),
+        "{r:?}"
+    );
+    let mut engine = svc.stop().await;
+    assert_eq!(versions(&mut engine).await, 2);
 }

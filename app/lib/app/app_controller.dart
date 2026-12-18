@@ -13,6 +13,9 @@ class AppController extends ChangeNotifier {
   AppController(this._link);
 
   final DaemonLink _link;
+
+  /// The link, for flows that make their own calls (setup).
+  DaemonLink get link => _link;
   AppState _state = AppState.initial();
   StreamSubscription<dto.LinkEvent>? _sub;
   bool _disposed = false;

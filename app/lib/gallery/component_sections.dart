@@ -127,6 +127,34 @@ class CardsSection extends StatelessWidget {
   );
 }
 
+class SetupSection extends StatelessWidget {
+  const SetupSection({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: LsSpace.lg,
+    runSpacing: LsSpace.lg,
+    children: [
+      _card1(
+        WizardStep(
+          title: 'Choose a passphrase',
+          body: const SecretField(label: 'Passphrase', newSecret: true),
+          step: 3, // brand-literal-ok: sample step numbers, not a design value
+          of: 5, // brand-literal-ok: sample step numbers, not a design value
+          primary: WizardAction(label: 'Next', onPressed: () {}),
+          secondary: WizardAction(label: 'Back', onPressed: () {}),
+        ),
+      ),
+      const SizedBox(
+        width: _card,
+        child: SecretField(label: 'Passphrase'),
+      ),
+    ],
+  );
+
+  static Widget _card1(Widget child) => SizedBox(width: _card, child: child);
+}
+
 class StatesSection extends StatelessWidget {
   const StatesSection({super.key});
 

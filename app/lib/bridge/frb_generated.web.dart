@@ -7,16 +7,19 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/daemon.dart';
+import 'api/host.dart';
 import 'api/probe.dart';
 
 import 'dart:async';
 import 'dart:convert';
 
 import 'frb_generated.dart';
+import 'host/error.dart';
 import 'link/calls.dart';
 import 'link/flow_model.dart';
 import 'link/model.dart';
 import 'link/play.dart';
+import 'link/setup_model.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
@@ -85,6 +88,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AccountDto dco_decode_account_dto(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -133,6 +139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ErrorKindDto dco_decode_error_kind_dto(dynamic raw);
 
   @protected
+  FoldersReport dco_decode_folders_report(dynamic raw);
+
+  @protected
   GameEntry dco_decode_game_entry(dynamic raw);
 
   @protected
@@ -145,10 +154,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HistoryDto dco_decode_history_dto(dynamic raw);
 
   @protected
+  HostError dco_decode_host_error(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  InitDto dco_decode_init_dto(dynamic raw);
+
+  @protected
+  InstallDto dco_decode_install_dto(dynamic raw);
 
   @protected
   LeaseDto dco_decode_lease_dto(dynamic raw);
@@ -160,6 +178,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<AccountDto> dco_decode_list_account_dto(dynamic raw);
+
+  @protected
   List<ConflictDto> dco_decode_list_conflict_dto(dynamic raw);
 
   @protected
@@ -167,6 +188,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeadDto> dco_decode_list_head_dto(dynamic raw);
+
+  @protected
+  List<InstallDto> dco_decode_list_install_dto(dynamic raw);
 
   @protected
   List<LeaseDto> dco_decode_list_lease_dto(dynamic raw);
@@ -181,7 +205,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecentDto> dco_decode_list_recent_dto(dynamic raw);
 
   @protected
+  List<SaveDto> dco_decode_list_save_dto(dynamic raw);
+
+  @protected
   List<VersionDto> dco_decode_list_version_dto(dynamic raw);
+
+  @protected
+  MapChoiceDto dco_decode_map_choice_dto(dynamic raw);
+
+  @protected
+  MapOutcomeDto dco_decode_map_outcome_dto(dynamic raw);
 
   @protected
   MovedDto dco_decode_moved_dto(dynamic raw);
@@ -233,6 +266,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecentDto dco_decode_recent_dto(dynamic raw);
+
+  @protected
+  SaveDto dco_decode_save_dto(dynamic raw);
+
+  @protected
+  ScanDto dco_decode_scan_dto(dynamic raw);
 
   @protected
   SessionDto dco_decode_session_dto(dynamic raw);
@@ -320,6 +359,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AccountDto sse_decode_account_dto(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -378,6 +420,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ErrorKindDto sse_decode_error_kind_dto(SseDeserializer deserializer);
 
   @protected
+  FoldersReport sse_decode_folders_report(SseDeserializer deserializer);
+
+  @protected
   GameEntry sse_decode_game_entry(SseDeserializer deserializer);
 
   @protected
@@ -390,10 +435,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HistoryDto sse_decode_history_dto(SseDeserializer deserializer);
 
   @protected
+  HostError sse_decode_host_error(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  InitDto sse_decode_init_dto(SseDeserializer deserializer);
+
+  @protected
+  InstallDto sse_decode_install_dto(SseDeserializer deserializer);
 
   @protected
   LeaseDto sse_decode_lease_dto(SseDeserializer deserializer);
@@ -405,6 +459,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<AccountDto> sse_decode_list_account_dto(SseDeserializer deserializer);
+
+  @protected
   List<ConflictDto> sse_decode_list_conflict_dto(SseDeserializer deserializer);
 
   @protected
@@ -412,6 +469,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeadDto> sse_decode_list_head_dto(SseDeserializer deserializer);
+
+  @protected
+  List<InstallDto> sse_decode_list_install_dto(SseDeserializer deserializer);
 
   @protected
   List<LeaseDto> sse_decode_list_lease_dto(SseDeserializer deserializer);
@@ -428,7 +488,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecentDto> sse_decode_list_recent_dto(SseDeserializer deserializer);
 
   @protected
+  List<SaveDto> sse_decode_list_save_dto(SseDeserializer deserializer);
+
+  @protected
   List<VersionDto> sse_decode_list_version_dto(SseDeserializer deserializer);
+
+  @protected
+  MapChoiceDto sse_decode_map_choice_dto(SseDeserializer deserializer);
+
+  @protected
+  MapOutcomeDto sse_decode_map_outcome_dto(SseDeserializer deserializer);
 
   @protected
   MovedDto sse_decode_moved_dto(SseDeserializer deserializer);
@@ -486,6 +555,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecentDto sse_decode_recent_dto(SseDeserializer deserializer);
+
+  @protected
+  SaveDto sse_decode_save_dto(SseDeserializer deserializer);
+
+  @protected
+  ScanDto sse_decode_scan_dto(SseDeserializer deserializer);
 
   @protected
   SessionDto sse_decode_session_dto(SseDeserializer deserializer);
@@ -584,6 +659,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_account_dto(AccountDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -665,6 +743,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_error_kind_dto(ErrorKindDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_folders_report(FoldersReport self, SseSerializer serializer);
+
+  @protected
   void sse_encode_game_entry(GameEntry self, SseSerializer serializer);
 
   @protected
@@ -677,10 +758,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_history_dto(HistoryDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_host_error(HostError self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_init_dto(InitDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_install_dto(InstallDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_lease_dto(LeaseDto self, SseSerializer serializer);
@@ -690,6 +780,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_account_dto(
+    List<AccountDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_conflict_dto(
@@ -705,6 +801,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_head_dto(List<HeadDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_install_dto(
+    List<InstallDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_lease_dto(List<LeaseDto> self, SseSerializer serializer);
@@ -728,10 +830,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_save_dto(List<SaveDto> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_version_dto(
     List<VersionDto> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_map_choice_dto(MapChoiceDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_map_outcome_dto(MapOutcomeDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_moved_dto(MovedDto self, SseSerializer serializer);
@@ -801,6 +912,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_recent_dto(RecentDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_save_dto(SaveDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_scan_dto(ScanDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_session_dto(SessionDto self, SseSerializer serializer);

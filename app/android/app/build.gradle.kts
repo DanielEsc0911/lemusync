@@ -77,4 +77,5 @@ dependencies {
     implementation("org.rustls:rustls-platform-verifier:0.2.0")
     // UniFFI's Kotlin bindings call the library through JNA.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    testImplementation("junit:junit:4.13.2")
 }

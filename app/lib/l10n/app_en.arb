@@ -171,9 +171,9 @@
   "@homeNotSetUpTitle": {
     "description": "Title when this device has no repo."
   },
-  "homeNotSetUpBody": "This device has no repo yet. Create one, or join one you already have, with:",
+  "homeNotSetUpBody": "This device has no repo yet. Create one, or join one you already have.",
   "@homeNotSetUpBody": {
-    "description": "Body when this device has no repo; command lines follow."
+    "description": "Body when this device has no repo; the Set up button follows."
   },
   "homeOfflineDaemonTitle": "LemuSync isn't running",
   "@homeOfflineDaemonTitle": {
@@ -279,5 +279,516 @@
         "type": "int"
       }
     }
+  },
+  "wizardStepOf": "Step {step} of {of}",
+  "@wizardStepOf": {
+    "description": "Caption above a setup or join step: which step this is and how many there are.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "of": {
+        "type": "int"
+      }
+    }
+  },
+  "secretShow": "Show",
+  "@secretShow": {
+    "description": "Tooltip and screen-reader label of the button that reveals a hidden secret field."
+  },
+  "secretHide": "Hide",
+  "@secretHide": {
+    "description": "Tooltip and screen-reader label of the button that hides a revealed secret field again."
+  },
+  "secretStrengthShort": "Too short. Use at least 8 characters.",
+  "@secretStrengthShort": {
+    "description": "Hint under a new passphrase shorter than 8 characters. Length is the only thing checked."
+  },
+  "secretStrengthFair": "Okay. 12 or more is stronger.",
+  "@secretStrengthFair": {
+    "description": "Hint under a new passphrase of 8 to 11 characters."
+  },
+  "secretStrengthGood": "Good.",
+  "@secretStrengthGood": {
+    "description": "Hint under a new passphrase of 12 or more characters."
+  },
+  "foldersPendingBanner": "{count, plural, =1{1 save is ready for {emulator}. Close {emulator}, then tap Apply.} other{{count} saves are ready for {emulator}. Close {emulator}, then tap Apply.}}",
+  "@foldersPendingBanner": {
+    "description": "Home banner (Android): saves pulled from storage wait to be written into the emulator's folder.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "heroPendingForEmulator": "{count, plural, =1{1 save is synced to storage but waiting for {emulator}.} other{{count} saves are synced to storage but waiting for {emulator}.}}",
+  "@heroPendingForEmulator": {
+    "description": "Home hero detail (Android): synced, but saves still wait to be applied to the emulator.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "foldersDismiss": "Dismiss",
+  "@foldersDismiss": {
+    "description": "Button that hides the result of an Apply."
+  },
+  "foldersApply": "Apply",
+  "@foldersApply": {
+    "description": "Button that writes pending saves into the emulator's folder."
+  },
+  "foldersApplyConfirmTitle": "Apply saves?",
+  "@foldersApplyConfirmTitle": {
+    "description": "Title of the Apply confirmation dialog."
+  },
+  "foldersApplyConfirmBody": "Close {emulator} first. Applying while it is open can overwrite its own saves. Your current files are backed up.",
+  "@foldersApplyConfirmBody": {
+    "description": "Body of the Apply confirmation dialog.",
+    "placeholders": {
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "foldersApplyCancel": "Cancel",
+  "@foldersApplyCancel": {
+    "description": "Cancel button of the Apply confirmation (focused by default)."
+  },
+  "foldersApplied": "{count, plural, =1{1 save applied.} other{{count} saves applied.}}",
+  "@foldersApplied": {
+    "description": "Result of Apply: files written.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "foldersSkipped": "{count, plural, =1{1 save could not be written yet and stays pending.} other{{count} saves could not be written yet and stay pending.}}",
+  "@foldersSkipped": {
+    "description": "Result of Apply: files skipped.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "foldersKeptEmulator": "{count, plural, =1{1 save was changed by {emulator} meanwhile, so its version was kept. Both are backed up.} other{{count} saves were changed by {emulator} meanwhile, so its versions were kept. Both are backed up.}}",
+  "@foldersKeptEmulator": {
+    "description": "Result of Apply: the emulator changed files, its bytes were kept.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "foldersFailedTrees": "{count, plural, =1{1 folder could not be written. Choose it again.} other{{count} folders could not be written. Choose them again.}}",
+  "@foldersFailedTrees": {
+    "description": "Result of Apply: folders that failed.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hostErrorEngineLocked": "LemuSync is already running in another window or process.",
+  "@hostErrorEngineLocked": {
+    "description": "Host error: another engine holds the app state."
+  },
+  "hostErrorBindFailed": "LemuSync could not start its service. Restart the app.",
+  "@hostErrorBindFailed": {
+    "description": "Host error: the socket could not be bound."
+  },
+  "hostErrorConfig": "LemuSync's settings or folders have a problem. Try again.",
+  "@hostErrorConfig": {
+    "description": "Host error: config, path or profile problem."
+  },
+  "hostErrorSecrets": "The device's secure storage failed. Try again.",
+  "@hostErrorSecrets": {
+    "description": "Host error: the keystore failed."
+  },
+  "hostErrorTree": "The emulator's folder could not be read or written. Choose it again.",
+  "@hostErrorTree": {
+    "description": "Host error: an emulator folder failed."
+  },
+  "hostErrorBusy": "Another action is still running. Wait a moment.",
+  "@hostErrorBusy": {
+    "description": "Host error: an Apply is already running."
+  },
+  "setupChooseEmulatorFolder": "Choose {emulator}'s folder",
+  "@setupChooseEmulatorFolder": {
+    "description": "Setup button: pick the emulator's save folder.",
+    "placeholders": {
+      "emulator": {
+        "type": "String"
+      }
+    }
+  },
+  "setupWelcomeTitle": "Welcome to LemuSync",
+  "@setupWelcomeTitle": {
+    "description": "Title of the first setup step."
+  },
+  "setupWelcomeBody": "LemuSync keeps your emulator saves in sync on every device, in storage you own. First, let's create your repo.",
+  "@setupWelcomeBody": {
+    "description": "Body of the Welcome step."
+  },
+  "setupCreate": "Create a new repo",
+  "@setupCreate": {
+    "description": "Primary button of Welcome: start creating a repo."
+  },
+  "setupBack": "Back",
+  "@setupBack": {
+    "description": "Back button of a setup step."
+  },
+  "setupNext": "Next",
+  "@setupNext": {
+    "description": "Next button of a setup step."
+  },
+  "setupStorageTitle": "Where do saves go?",
+  "@setupStorageTitle": {
+    "description": "Title of the Storage step."
+  },
+  "setupStorageBody": "Pick storage you own. Everything is encrypted before it leaves this device.",
+  "@setupStorageBody": {
+    "description": "Body of the Storage step."
+  },
+  "setupStorageS3": "S3-compatible (R2, MinIO…)",
+  "@setupStorageS3": {
+    "description": "Storage option label."
+  },
+  "setupStorageLocal": "Local folder",
+  "@setupStorageLocal": {
+    "description": "Storage option label."
+  },
+  "setupEndpoint": "Endpoint",
+  "@setupEndpoint": {
+    "description": "Field label: the S3 endpoint URL."
+  },
+  "setupBucket": "Bucket",
+  "@setupBucket": {
+    "description": "Field label: the S3 bucket name."
+  },
+  "setupRegion": "Region",
+  "@setupRegion": {
+    "description": "Field label: the S3 region."
+  },
+  "setupAccessKeyId": "Access key ID",
+  "@setupAccessKeyId": {
+    "description": "Field label: the S3 access key id."
+  },
+  "setupSecretKey": "Secret access key",
+  "@setupSecretKey": {
+    "description": "Field label: the S3 secret access key."
+  },
+  "setupFolderChoose": "Choose a folder",
+  "@setupFolderChoose": {
+    "description": "Button: pick the local storage folder."
+  },
+  "setupFolderNone": "No folder chosen yet.",
+  "@setupFolderNone": {
+    "description": "Shown when no storage folder was picked."
+  },
+  "setupProbe": "Test and continue",
+  "@setupProbe": {
+    "description": "Primary button of Storage: probe the storage, then go on."
+  },
+  "setupChecking": "Checking…",
+  "@setupChecking": {
+    "description": "Shown while a setup call runs."
+  },
+  "setupCliLead": "The same from a terminal:",
+  "@setupCliLead": {
+    "description": "Lead-in before a command line on a setup step."
+  },
+  "setupErrorOffline": "Can't reach the storage. Check the connection and try again. Your saves on this device are safe.",
+  "@setupErrorOffline": {
+    "description": "Setup error: backend_offline."
+  },
+  "setupErrorAuth": "The storage rejected the login. Check the access key and secret.",
+  "@setupErrorAuth": {
+    "description": "Setup error: backend_auth."
+  },
+  "setupErrorQuota": "The storage is full. Free up space and try again.",
+  "@setupErrorQuota": {
+    "description": "Setup error: backend_quota."
+  },
+  "setupErrorBackend": "The storage returned an error. Try again.",
+  "@setupErrorBackend": {
+    "description": "Setup error: backend."
+  },
+  "setupErrorService": "LemuSync's background service isn't answering. Try again in a moment.",
+  "@setupErrorService": {
+    "description": "Setup error: the service could not be reached."
+  },
+  "setupErrorOther": "Something went wrong (code: {code}).",
+  "@setupErrorOther": {
+    "description": "Setup error with the daemon's error code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPassphraseTitle": "Choose a passphrase",
+  "@setupPassphraseTitle": {
+    "description": "Title of the Passphrase step."
+  },
+  "setupPassphraseBody": "It unlocks your saves on every device. LemuSync can't recover it for you.",
+  "@setupPassphraseBody": {
+    "description": "Body of the Passphrase step."
+  },
+  "setupPassphrase": "Passphrase",
+  "@setupPassphrase": {
+    "description": "Field label."
+  },
+  "setupPassphraseAgain": "Repeat the passphrase",
+  "@setupPassphraseAgain": {
+    "description": "Field label."
+  },
+  "setupPassphraseMismatch": "The passphrases don't match.",
+  "@setupPassphraseMismatch": {
+    "description": "Field error."
+  },
+  "setupPassphraseShort": "Use at least 8 characters.",
+  "@setupPassphraseShort": {
+    "description": "Field error."
+  },
+  "setupPassphraseCreate": "Create the repo",
+  "@setupPassphraseCreate": {
+    "description": "Primary button of Passphrase."
+  },
+  "setupRecoveryTitle": "Your recovery key",
+  "@setupRecoveryTitle": {
+    "description": "Title of the Recovery key step."
+  },
+  "setupRecoveryBody": "If you forget the passphrase, this key is the only way back in. It is shown only now and LemuSync never stores it. Save it somewhere safe.",
+  "@setupRecoveryBody": {
+    "description": "Body of the Recovery key step."
+  },
+  "setupRecoveryCopy": "Copy the key",
+  "@setupRecoveryCopy": {
+    "description": "Button: copy the recovery key."
+  },
+  "setupRecoveryCopied": "Copied",
+  "@setupRecoveryCopied": {
+    "description": "Shown after copying the recovery key."
+  },
+  "setupRecoverySaved": "I saved it",
+  "@setupRecoverySaved": {
+    "description": "Checkbox: the user saved the recovery key."
+  },
+  "setupYouTitle": "Who plays here?",
+  "@setupYouTitle": {
+    "description": "Title of the You step."
+  },
+  "setupYouBody": "Saves are kept per player. Use the name you want to see on every device.",
+  "@setupYouBody": {
+    "description": "Body of the You step."
+  },
+  "setupPlayerName": "Player name",
+  "@setupPlayerName": {
+    "description": "Field label."
+  },
+  "setupDeviceTitle": "This device",
+  "@setupDeviceTitle": {
+    "description": "Title of the This device step."
+  },
+  "setupDeviceBody": "Its saves are labeled with this name.",
+  "@setupDeviceBody": {
+    "description": "Body of the This device step."
+  },
+  "setupEmulatorsTitle": "Find emulators",
+  "@setupEmulatorsTitle": {
+    "description": "Title of the Find emulators step."
+  },
+  "setupEmulatorsBody": "LemuSync looks for the emulators it knows. It only touches folders you allow.",
+  "@setupEmulatorsBody": {
+    "description": "Body of the Find emulators step."
+  },
+  "setupScanning": "Looking…",
+  "@setupScanning": {
+    "description": "Shown while scanning for emulators."
+  },
+  "setupNoEmulators": "No emulators found yet.",
+  "@setupNoEmulators": {
+    "description": "Shown when the scan found nothing."
+  },
+  "setupGrantFolder": "Allow {path}",
+  "@setupGrantFolder": {
+    "description": "Button: allow LemuSync to use a suggested folder.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "setupAddFolder": "Add a folder",
+  "@setupAddFolder": {
+    "description": "Button (desktop): pick an emulator folder."
+  },
+  "setupScanAgain": "Scan again",
+  "@setupScanAgain": {
+    "description": "Button: scan again."
+  },
+  "setupGamesTitle": "Games found",
+  "@setupGamesTitle": {
+    "description": "Title of the Games found step."
+  },
+  "setupGamesBody": "These saves will be synced.",
+  "@setupGamesBody": {
+    "description": "Body of the Games found step."
+  },
+  "setupGamesEmpty": "No saves found yet. You can finish now and add folders later.",
+  "@setupGamesEmpty": {
+    "description": "Shown when there are no saves."
+  },
+  "setupGameRow": "{game}: {count, plural, =1{1 file} other{{count} files}}",
+  "@setupGameRow": {
+    "description": "One found save: game and its file count.",
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "setupSyncTitle": "First sync",
+  "@setupSyncTitle": {
+    "description": "Title of the Initial sync step."
+  },
+  "setupSyncBody": "LemuSync will upload the saves it found. They stay where they are, and a backup is kept.",
+  "@setupSyncBody": {
+    "description": "Body of the Initial sync step."
+  },
+  "setupSyncStart": "Start the first sync",
+  "@setupSyncStart": {
+    "description": "Primary button of Initial sync: the confirmation."
+  },
+  "setupSyncRunning": "Syncing your saves…",
+  "@setupSyncRunning": {
+    "description": "Shown while the first sync runs."
+  },
+  "setupSyncDone": "Everything is synced.",
+  "@setupSyncDone": {
+    "description": "Shown when the first sync ended."
+  },
+  "setupFinish": "Finish",
+  "@setupFinish": {
+    "description": "Primary button of the last step."
+  },
+  "homeSetUpButton": "Set up LemuSync",
+  "@homeSetUpButton": {
+    "description": "Home button that starts the setup."
+  },
+  "homeDolphinSetupButton": "Dolphin setup",
+  "setupErrorDolphinCardMissing": "Dolphin has no GameCube Card A folder yet. Open the GameCube game in Dolphin, make an in-game save with Slot A set to GCI Folder, close Dolphin, then try mapping again.",
+  "@homeDolphinSetupButton": {
+    "description": "Home button to reopen Dolphin setup when its folder is already granted."
+  },
+  "@setupErrorDolphinCardMissing": {
+    "description": "Setup error when there is no GameCube Card A folder for the save."
+  },
+  "homeFinishSetUpButton": "Finish setting up",
+  "@homeFinishSetUpButton": {
+    "description": "Home button that resumes an interrupted setup."
+  },
+  "homeFinishSetUpBody": "This device has a repo but no player yet.",
+  "@homeFinishSetUpBody": {
+    "description": "Home text when setup was interrupted."
+  },
+  "setupJoin": "Join an existing repo",
+  "@setupJoin": {
+    "description": "Join an existing repo"
+  },
+  "setupJoinBody": "Enter the passphrase or recovery key for the repo you want to join.",
+  "@setupJoinBody": {
+    "description": "Enter the passphrase or recovery key for the repo you want to join."
+  },
+  "setupJoinRecoveryKey": "Recovery key",
+  "@setupJoinRecoveryKey": {
+    "description": "Recovery key"
+  },
+  "setupJoinUsePassphrase": "Use the passphrase",
+  "@setupJoinUsePassphrase": {
+    "description": "Use the passphrase"
+  },
+  "setupJoinUseRecovery": "Use a recovery key",
+  "@setupJoinUseRecovery": {
+    "description": "Use a recovery key"
+  },
+  "setupJoinAction": "Join repo",
+  "@setupJoinAction": {
+    "description": "Join repo"
+  },
+  "setupMapTitle": "Map accounts",
+  "@setupMapTitle": {
+    "description": "Map accounts"
+  },
+  "setupMapBody": "Choose which player uses each emulator account on this device.",
+  "@setupMapBody": {
+    "description": "Choose which player uses each emulator account on this device."
+  },
+  "setupMapEmpty": "No emulator accounts were found. Go back to choose an emulator folder.",
+  "@setupMapEmpty": {
+    "description": "No emulator accounts were found. Go back to choose an emulator folder."
+  },
+  "setupMapRetry": "Reload players",
+  "@setupMapRetry": {
+    "description": "Reload players"
+  },
+  "setupMapSkip": "Continue without mapping",
+  "@setupMapSkip": {
+    "description": "Continue without mapping"
+  },
+  "setupMapConfirm": "Map account",
+  "@setupMapConfirm": {
+    "description": "Map account"
+  },
+  "setupMapMapped": "{account} is mapped to {player}",
+  "@setupMapMapped": {
+    "description": "{account} is mapped to {player}",
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "player": {
+        "type": "String"
+      }
+    }
+  },
+  "setupMapConflict": "Choose which saves to use",
+  "@setupMapConflict": {
+    "description": "Choose which saves to use"
+  },
+  "setupMapConflictBody": "This device and the repo both have saves for these games.",
+  "@setupMapConflictBody": {
+    "description": "This device and the repo both have saves for these games."
+  },
+  "setupMapKeep": "Keep local saves",
+  "@setupMapKeep": {
+    "description": "Keep local saves"
+  },
+  "setupMapReplace": "Replace local saves",
+  "@setupMapReplace": {
+    "description": "Replace local saves"
+  },
+  "setupMapReplaceBody": "Replace this device’s saves with the versions from the repo during sync?",
+  "@setupMapReplaceBody": {
+    "description": "Replace this device’s saves with the versions from the repo during sync?"
+  },
+  "setupSyncTimeout": "The sync did not answer in time. Check its status before trying again.",
+  "@setupSyncTimeout": {
+    "description": "The sync did not answer in time. Check its status before trying again."
   }
 }

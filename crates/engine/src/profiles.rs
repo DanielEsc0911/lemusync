@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use lemusync_api::{Warning, WarningCode};
-use lemusync_core::profile::{Profile, expand};
+use lemusync_core::profile::{PLATFORM, Platform, Profile, expand};
 
 use crate::{EngineError, Locations};
 
@@ -49,6 +49,27 @@ pub fn bundled() -> Result<Vec<Profile>, EngineError> {
         .collect()
 }
 
+/// The folder-relative subtrees an emulator's Android profile mirrors (D63).
+///
+/// # Errors
+/// `Config` when there is no such bundled profile, it has no Android table or the table
+/// mirrors nothing.
+pub fn mirror_scope(emulator: &str) -> Result<Vec<String>, EngineError> {
+    let profile = bundled()?
+        .into_iter()
+        .find(|p| p.id == emulator)
+        .ok_or_else(|| EngineError::Config(format!("no profile {emulator}")))?;
+    let scope = platform_for(&profile, "android")
+        .map(|p| p.mirror.clone())
+        .unwrap_or_default();
+    if scope.is_empty() {
+        return Err(EngineError::Config(format!(
+            "{emulator} has no android mirror"
+        )));
+    }
+    Ok(scope)
+}
+
 fn config_err(e: &impl ToString) -> EngineError {
     EngineError::Config(e.to_string())
 }
@@ -87,7 +108,15 @@ fn valid_app_id(app: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-fn vars(profile: &Profile, loc: &Locations) -> Result<BTreeMap<String, String>, EngineError> {
+pub(crate) fn platform_for<'a>(profile: &'a Profile, key: &str) -> Option<&'a Platform> {
+    profile.platforms.get(key)
+}
+
+fn vars(
+    profile: &Profile,
+    loc: &Locations,
+    key: &str,
+) -> Result<BTreeMap<String, String>, EngineError> {
     let mut v = BTreeMap::new();
     v.insert("home".to_owned(), loc.home.display().to_string());
     v.insert("xdg_data".to_owned(), loc.xdg_data.display().to_string());
@@ -95,11 +124,17 @@ fn vars(profile: &Profile, loc: &Locations) -> Result<BTreeMap<String, String>, 
         "xdg_config".to_owned(),
         loc.xdg_config.display().to_string(),
     );
-    if let Some(linux) = profile.platforms.get("linux") {
-        for t in linux
+    if let Some(trees) = &loc.trees_dir {
+        let tree = trees.join(&profile.id);
+        if std::fs::symlink_metadata(&tree).is_ok_and(|m| m.is_dir()) {
+            v.insert("tree".to_owned(), tree.display().to_string());
+        }
+    }
+    if let Some(platform) = platform_for(profile, key) {
+        for t in platform
             .roots
             .iter()
-            .chain(linux.config_roots.iter().flatten())
+            .chain(platform.config_roots.iter().flatten())
         {
             if let Some(app) = flatpak_of(t) {
                 if !valid_app_id(app) {
@@ -126,19 +161,37 @@ pub fn resolve(
     override_root: Option<&Path>,
     granted: &dyn Fn(&Path) -> bool,
 ) -> Result<Option<Install>, EngineError> {
-    let Some(linux) = profile.platforms.get("linux") else {
+    // Locations with a trees folder are the Android host's (D62): its profiles read the
+    // `android` table whatever the build target (this is what Linux tests run).
+    let key = if loc.trees_dir.is_some() {
+        "android"
+    } else {
+        PLATFORM
+    };
+    resolve_for(profile, loc, override_root, granted, key)
+}
+
+/// [`resolve`] against the `key` platform table (tests read the Android table on Linux).
+pub(crate) fn resolve_for(
+    profile: &Profile,
+    loc: &Locations,
+    override_root: Option<&Path>,
+    granted: &dyn Fn(&Path) -> bool,
+    key: &str,
+) -> Result<Option<Install>, EngineError> {
+    let Some(platform) = platform_for(profile, key) else {
         return Ok(None);
     };
-    let mut vars = vars(profile, loc)?;
+    let mut vars = vars(profile, loc, key)?;
     let mut found = None;
-    for (i, root) in linux.roots.iter().enumerate() {
+    for (i, root) in platform.roots.iter().enumerate() {
         let Ok(base) = expand(root, &vars) else {
             continue;
         };
         let base = PathBuf::from(base);
         let wanted = override_root.is_none_or(|o| o == base);
         if wanted && base.is_dir() {
-            let config = linux
+            let config = platform
                 .config_roots
                 .as_ref()
                 .and_then(|c| c.get(i))
@@ -245,6 +298,97 @@ fn read_xml_key(file: &Path, key: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn locations_without_trees_resolve_the_linux_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let loc = Locations::under(dir.path());
+        assert!(loc.trees_dir.is_none());
+        write(
+            &dir.path()
+                .join("trees/dolphin/GC/USA/Card A/01-GZ2E-gczelda2.gci"),
+            "x",
+        );
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
+        let all = |_: &Path| true;
+        assert!(resolve(&dolphin, &loc, None, &all).unwrap().is_none());
+        assert!(!vars(&dolphin, &loc, PLATFORM).unwrap().contains_key("tree"));
+    }
+
+    #[test]
+    fn android_tree_expands_only_when_its_folder_exists_and_finds_the_gci() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        let loc = Locations::android(&files);
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
+        let all = |_: &Path| true;
+        assert!(
+            resolve_for(&dolphin, &loc, None, &all, "android")
+                .unwrap()
+                .is_none()
+        );
+        write(
+            &files.join("trees/dolphin/GC/USA/Card A/01-GZ2E-gczelda2.gci"),
+            "x",
+        );
+        let i = resolve_for(&dolphin, &loc, None, &all, "android")
+            .unwrap()
+            .unwrap();
+        assert_eq!(i.base, files.join("trees/dolphin"));
+        assert_eq!(i.saves_root, files.join("trees/dolphin/GC"));
+        let d = crate::discover::discover(&dolphin, &i).unwrap();
+        assert_eq!(d.saves.len(), 1);
+        assert_eq!(d.saves[0].game, "01-gz2e-gczelda2");
+    }
+
+    #[test]
+    fn the_platform_key_selects_the_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let loc = Locations::under(dir.path());
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
+        assert!(
+            resolve_for(&dolphin, &loc, None, &|_| true, "android")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            resolve_for(&dolphin, &loc, None, &|_| true, "nope")
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_tree_folder_is_not_a_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::create_dir_all(files.join("trees")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, files.join("trees/dolphin")).unwrap();
+        let loc = Locations::android(&files);
+        let dolphin = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap();
+        let v = vars(&dolphin, &loc, "android").unwrap();
+        assert!(!v.contains_key("tree"));
+    }
+
     fn cemu() -> Profile {
         bundled().unwrap().remove(0)
     }
@@ -275,7 +419,11 @@ mod tests {
     }
 
     fn dolphin() -> Profile {
-        bundled().unwrap().remove(1)
+        bundled()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "dolphin")
+            .unwrap()
     }
 
     #[test]

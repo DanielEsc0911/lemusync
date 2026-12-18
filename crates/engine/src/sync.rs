@@ -45,9 +45,7 @@ pub(crate) fn action_kind(a: &Action) -> StreamAction {
 }
 
 pub(crate) fn process_names(profile: &Profile) -> Vec<String> {
-    profile
-        .platforms
-        .get("linux")
+    crate::profiles::platform_for(profile, lemusync_core::profile::PLATFORM)
         .map(|p| p.process.clone())
         .unwrap_or_default()
 }
