@@ -80,7 +80,8 @@ async fn suite(store: &Store, root: &str) {
 async fn fs_conformance() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::fs(dir.path()).unwrap();
-    assert!(store.capabilities().native_create_only);
+    // Atomic content writes (D66) cost the native create; CreateOnly is stat-then-write.
+    assert!(!store.capabilities().native_create_only);
     suite(&store, "conformance/").await;
     modified_advances(&store, "conformance/").await;
 }
