@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
@@ -8,7 +10,9 @@ import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/bridge/link/play.dart';
 import 'package:lemusync/design/components/game_card.dart';
 import 'package:lemusync/design/components/lease_badge.dart';
+import 'package:lemusync/screens/flows/play_sheet.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
+import 'package:lemusync/screens/home/home_screen.dart';
 
 import '../../support/fake_link.dart';
 import '../../support/fonts.dart';
@@ -109,6 +113,12 @@ void main() {
     await settle(t);
   }
 
+  /// Removes the sheet's route while a dialog above it stays open.
+  void closeSheetRoute(WidgetTester t) {
+    final el = t.element(find.byType(PlaySheet));
+    Navigator.of(el).removeRoute(ModalRoute.of(el)!);
+  }
+
   group('play sheet', () {
     testWidgets('starts the session for the only player and shows pulling', (
       t,
@@ -203,7 +213,7 @@ void main() {
       await t.pump();
       await t.tap(find.text('Play this device\'s copy'));
       await t.pump();
-      expect(s.answers, [const PlayAnswerDto.keep()]);
+      expect(s.answers, [const PlayAnswerDto.keep(version: null)]);
       s.push(conflictQ());
       await t.pump();
       await t.ensureVisible(find.text('Keep this one').first);
@@ -271,6 +281,157 @@ void main() {
       expect(find.text('x'), findsNothing);
       expect(c.activePlay, isNull);
     });
+
+    testWidgets('Failed shows the CLI line, hidden on Android', (t) async {
+      await pump(t);
+      final s = await play(t);
+      s.push(
+        const PlayUpdate.failed(
+          dto.ConnectionState.failed(code: 'backend_offline', message: 'x'),
+        ),
+      );
+      await t.pump();
+      expect(
+        find.text('lemusync play botw --emu ryujinx --as Daniel'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Failed on Android has no CLI line', (t) async {
+      await pump(t, picker: FakeFolderPicker(needsApply: true));
+      final ctl = c.startPlay(
+        player: 'Daniel',
+        emulator: 'ryujinx',
+        game: 'botw',
+      )!;
+      unawaited(showPlaySheet(t.element(find.byType(GamesScreen)), ctl));
+      await settle(t);
+      link.plays.last.push(
+        const PlayUpdate.failed(
+          dto.ConnectionState.failed(code: 'backend_offline', message: 'x'),
+        ),
+      );
+      await t.pump();
+      expect(find.textContaining('storage'), findsWidgets);
+      expect(find.textContaining('lemusync play'), findsNothing);
+    });
+
+    testWidgets('closing the sheet under a Take over confirm refuses once', (
+      t,
+    ) async {
+      await pump(t);
+      final s = await play(t);
+      s.push(lease(stale: true));
+      await t.pump();
+      await t.tap(find.text('Take over'));
+      await settle(t);
+      closeSheetRoute(t);
+      await settle(t);
+      expect(s.answers, [const PlayAnswerDto.refuse()]);
+      // The dialog is still up: a later Confirm sends nothing more.
+      await t.tap(find.text('Take over').last);
+      await settle(t);
+      expect(s.answers, [const PlayAnswerDto.refuse()]);
+    });
+
+    testWidgets('closing the sheet under a Play anyway confirm refuses once', (
+      t,
+    ) async {
+      await pump(t);
+      final s = await play(t);
+      s.push(lease());
+      await t.pump();
+      await t.tap(find.text('Play anyway'));
+      await settle(t);
+      closeSheetRoute(t);
+      await settle(t);
+      expect(s.answers, [const PlayAnswerDto.refuse()]);
+      await t.tap(find.text('Play anyway').last);
+      await settle(t);
+      expect(s.answers, [const PlayAnswerDto.refuse()]);
+    });
+
+    testWidgets('disposing the controller cancels the play subscription', (
+      t,
+    ) async {
+      await pump(t);
+      final s = await play(t);
+      expect(s.cancelled, isFalse);
+      c.dispose();
+      expect(s.cancelled, isTrue);
+    });
+
+    testWidgets('a finished session cancels its subscription', (t) async {
+      await pump(t);
+      final s = await play(t);
+      s.push(done());
+      expect(s.cancelled, isTrue);
+    });
+  });
+
+  group('result banner', () {
+    testWidgets('Failed after the sheet closed shows on Games, dismissible', (
+      t,
+    ) async {
+      await pump(t);
+      final s = await play(t);
+      s.push(const PlayUpdate.step(PlayStepDto.playing));
+      await t.pump();
+      await dismiss(t);
+      expect(find.text('Play Zelda did not finish.'), findsNothing);
+      s.push(
+        const PlayUpdate.failed(
+          dto.ConnectionState.failed(code: 'backend_offline', message: 'x'),
+        ),
+      );
+      await t.pump();
+      expect(find.text('Play Zelda did not finish.'), findsOneWidget);
+      expect(find.textContaining('storage'), findsOneWidget);
+      await t.tap(find.text('Dismiss'));
+      await t.pump();
+      expect(find.text('Play Zelda did not finish.'), findsNothing);
+      expect(c.finishedPlay, isNull);
+    });
+
+    testWidgets('Done after the sheet closed shows the summary', (t) async {
+      await pump(t);
+      final s = await play(t);
+      s.push(const PlayUpdate.step(PlayStepDto.playing));
+      await t.pump();
+      await dismiss(t);
+      s.push(done());
+      await t.pump();
+      expect(find.textContaining('Uploaded 2 files, 1.5 MB'), findsOneWidget);
+      await t.tap(find.text('Dismiss'));
+      await t.pump();
+      expect(find.textContaining('Uploaded 2 files'), findsNothing);
+    });
+
+    testWidgets('Home shows the failed result too', (t) async {
+      await pump(t);
+      c.startPlay(player: 'Daniel', emulator: 'ryujinx', game: 'botw');
+      link.plays.last.push(
+        const PlayUpdate.failed(
+          dto.ConnectionState.failed(code: 'backend_offline', message: 'x'),
+        ),
+      );
+      await t.pumpWidget(
+        harness(c, HomeScreen(clock: () => now), width: 390, height: 900),
+      );
+      await t.pump();
+      expect(find.textContaining('did not finish'), findsOneWidget);
+    });
+
+    testWidgets('a result seen in the sheet leaves no banner', (t) async {
+      await pump(t);
+      final s = await play(t);
+      s.push(done());
+      await t.pump();
+      await t.tap(find.text('Done'));
+      await settle(t);
+      expect(find.text('Dismiss'), findsNothing);
+      expect(c.finishedPlay, isNull);
+    });
   });
 
   group('who can play', () {
@@ -298,7 +459,7 @@ void main() {
 
     testWidgets('several players: no implicit default', (t) async {
       await pump(t, players: ['Daniel', 'Ana']);
-      await t.tap(find.byType(GameCard).first);
+      await t.tap(find.byType(GameCard).last);
       await settle(t);
       expect(find.text('Play as…'), findsOneWidget);
       await t.tap(find.text('Play as…'));
@@ -307,7 +468,46 @@ void main() {
       expect(find.text('Ana'), findsOneWidget);
       await t.tap(find.text('Ana'));
       await settle(t);
-      expect(link.calls, contains('play Ana ryujinx botw'));
+      expect(link.calls, contains('play Ana ryujinx mk8'));
+    });
+
+    testWidgets('each stream plays as its own player, no picker', (t) async {
+      await pump(t, players: ['Daniel', 'Ana']);
+      link.emit(
+        dto.LinkEvent.games(
+          dto.GamesDto(
+            games: [
+              entry('botw', name: 'Zelda', streams: [0, 0]),
+            ],
+            recent: const [],
+          ),
+        ),
+      );
+      await t.pump();
+      await t.tap(find.byType(GameCard).first);
+      await settle(t);
+      expect(find.text('Play'), findsNWidgets(2));
+      await t.tap(find.text('Play').last);
+      await settle(t);
+      expect(link.calls, contains('play p1 ryujinx botw'));
+      expect(find.text('Ana'), findsNothing);
+    });
+
+    testWidgets('a game with no streams plays from its detail', (t) async {
+      await pump(t);
+      await t.tap(find.byType(GameCard).last);
+      await settle(t);
+      expect(find.text('Play'), findsOneWidget);
+      await t.tap(find.text('Play'));
+      await settle(t);
+      expect(link.calls, contains('play Daniel ryujinx mk8'));
+    });
+
+    testWidgets('no-stream detail with several players asks who', (t) async {
+      await pump(t, players: ['Daniel', 'Ana']);
+      await t.tap(find.byType(GameCard).last);
+      await settle(t);
+      expect(find.text('Play as…'), findsOneWidget);
     });
 
     testWidgets('cancelling the picker starts nothing', (t) async {
@@ -374,6 +574,18 @@ void main() {
     testWidgets('Release only for our stale lease', (t) async {
       await detail(t, ours(live: true));
       expect(find.text('Release'), findsNothing);
+    });
+
+    testWidgets('a failed lease_release shows its error', (t) async {
+      await detail(t, ours());
+      link.nextLeaseRelease = const CallFailed(
+        dto.ConnectionState.notRunning(),
+      );
+      await t.tap(find.text('Release'));
+      await settle(t);
+      await t.tap(find.text('Release').last);
+      await settle(t);
+      expect(find.byType(SnackBar), findsOneWidget);
     });
 
     testWidgets('Release confirms, then calls lease_release', (t) async {

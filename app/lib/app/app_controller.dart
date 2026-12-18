@@ -27,6 +27,23 @@ class AppController extends ChangeNotifier {
   AppState get state => _state;
 
   PlayController? _play;
+  bool _playResultSeen = false;
+
+  /// The last play session that ended, until the user dismisses it: its
+  /// result must never vanish with the sheet. Null while one runs.
+  PlayController? get finishedPlay {
+    final p = _play;
+    return p != null && p.finished && !p.sheetOpen && !_playResultSeen
+        ? p
+        : null;
+  }
+
+  /// The user has seen (or dismissed) the finished play's result.
+  void dismissPlayResult() {
+    if (_playResultSeen || _play == null) return;
+    _playResultSeen = true;
+    notifyListeners();
+  }
 
   /// The play session that runs now, or null. One at a time.
   PlayController? get activePlay => (_play?.finished ?? true) ? null : _play;
@@ -44,13 +61,18 @@ class AppController extends ChangeNotifier {
     final running = activePlay;
     if (running != null) return running.isFor(emulator, game) ? running : null;
     _play?.dispose();
+    _playResultSeen = false;
     final p = PlayController(
       _link.play(player: player, emulator: emulator, game: game),
       player: player,
       emulator: emulator,
       game: game,
       name: name,
-    )..start();
+    );
+    p.addListener(() {
+      if (p.finished && !_disposed) notifyListeners();
+    });
+    p.start();
     return _play = p;
   }
 

@@ -1104,5 +1104,18 @@
         "type": "String"
       }
     }
+  },
+  "playResultDismiss": "Dismiss",
+  "playResultFailed": "Play {game} did not finish.",
+  "@playResultDismiss": {
+    "description": "Button that clears the finished play's result banner."
+  },
+  "@playResultFailed": {
+    "description": "Banner message when a play session failed.",
+    "placeholders": {
+      "game": {
+        "type": "String"
+      }
+    }
   }
 }

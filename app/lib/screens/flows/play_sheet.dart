@@ -34,12 +34,13 @@ String playLabel(BuildContext context) {
 }
 
 /// Plays [game]: the only player plays at once, with several the user picks
-/// first. Starts the session (or reopens the running one for the same game)
+/// first, unless [player] is given (a stream's own Play). Starts the session (or reopens the running one for the same game)
 /// and shows the sheet. Another game's running session is refused with a
 /// message. The session outlives the sheet.
 Future<void> playGame(
   BuildContext context,
   dto.GameEntry game, {
+  String? player,
   Clock clock = DateTime.now,
 }) async {
   final app = AppScope.of(context);
@@ -52,7 +53,7 @@ Future<void> playGame(
   }
   final players = app.state.players;
   if (players.isEmpty) return;
-  String? player = running?.player;
+  player = running?.player ?? player;
   if (player == null) {
     player = players.length == 1 ? players.first : await _pickPlayer(context);
     if (player == null || !context.mounted) return;
@@ -95,6 +96,8 @@ Future<void> showPlaySheet(
   PlayController ctl, {
   Clock clock = DateTime.now,
 }) async {
+  final app = AppScope.of(context);
+  ctl.sheetOpen = true;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -102,7 +105,10 @@ Future<void> showPlaySheet(
     constraints: const BoxConstraints(maxWidth: LsSize.breakpointMedium),
     builder: (_) => PlaySheet(controller: ctl, clock: clock),
   );
+  ctl.sheetOpen = false;
   ctl.sheetClosed();
+  // A result the user saw in the sheet needs no banner.
+  if (ctl.finished) app.dismissPlayResult();
 }
 
 /// The play flow's one sheet: step, question or result.
@@ -207,7 +213,13 @@ class _Body extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: LsSpace.md,
           children: [
-            SetupError(state: e),
+            SetupError(
+              state: e,
+              cli: AppScope.pickerOf(context)?.needsApply == true
+                  ? null
+                  : 'lemusync play ${ctl.game} --emu ${ctl.emulator} '
+                        '--as ${ctl.player}',
+            ),
             OutlinedButton(
               onPressed: () => Navigator.of(context).maybePop(),
               child: Text(l.detailClose),

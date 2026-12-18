@@ -16,6 +16,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../call_error.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import '../flows/play_result_banner.dart';
 import '../flows/resolve.dart';
 import '../setup/setup_flow.dart';
 import 'apply_banner.dart';
@@ -159,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     return [
+      const PlayResultBanner(),
       if (state.players.isEmpty && state.loaded) ...[
         _Lead(l.homeFinishSetUpBody),
         _SetupButton(label: l.homeFinishSetUpButton, onPressed: _openSetup),

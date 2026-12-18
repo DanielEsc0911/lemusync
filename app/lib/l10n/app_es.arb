@@ -216,5 +216,7 @@
   "leaseRelease": "Liberar",
   "leaseReleaseTitle": "¿Liberar este bloqueo?",
   "leaseReleaseBody": "Este dispositivo dejó de renovar su bloqueo de este juego. Al liberarlo, cualquier dispositivo podrá volver a jugarlo.",
-  "leaseOursStale": "Sin renovar desde este dispositivo · {age}"
+  "leaseOursStale": "Sin renovar desde este dispositivo · {age}",
+  "playResultDismiss": "Descartar",
+  "playResultFailed": "Jugar {game} no terminó."
 }

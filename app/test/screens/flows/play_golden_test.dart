@@ -51,7 +51,14 @@ void main() {
           : const CallOk([]);
     final c = AppController(link)..start();
     addTearDown(c.dispose);
-    await feed(t, link, st: status(dto.StateDto.synced, lastSyncMs: 1));
+    await feed(
+      t,
+      link,
+      st: status(
+        dto.StateDto.synced,
+        lastSyncMs: ago(const Duration(hours: 2)),
+      ),
+    );
     link.emit(
       dto.LinkEvent.games(
         dto.GamesDto(

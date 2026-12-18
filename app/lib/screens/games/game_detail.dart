@@ -227,8 +227,7 @@ class _GameDetailState extends State<GameDetail> {
   }
 
   /// The one owner of a stream's action slot: Resolve when conflicted, Play
-  /// (on the first stream only: the player comes from the app's players, not
-  /// from the stream), Release for this device's stale lease, then the
+  /// (as this stream's player, no picker), Release for this device's stale lease, then the
   /// caller's actions. A Wrap, so Spanish at 390 px never overflows.
   Widget? _trailing(String player) {
     final k = _conflictOf(player);
@@ -238,10 +237,7 @@ class _GameDetailState extends State<GameDetail> {
       widget.emulator,
       widget.gameKey,
     );
-    final play =
-        game != null &&
-        _players().firstOrNull == player &&
-        canPlay(context, game);
+    final play = game != null && canPlay(context, game);
     final lease = _leaseOf(player);
     final release = lease != null && lease.ours && !lease.live;
     if (k == null && extra == null && !play && !release) return null;
@@ -257,8 +253,9 @@ class _GameDetailState extends State<GameDetail> {
           ),
         if (play)
           FilledButton(
-            onPressed: () => playGame(context, game, clock: widget.clock),
-            child: Text(playLabel(context)),
+            onPressed: () =>
+                playGame(context, game, player: player, clock: widget.clock),
+            child: Text(AppLocalizations.of(context).gamePlay),
           ),
         if (release)
           OutlinedButton(
@@ -319,6 +316,14 @@ class _GameDetailState extends State<GameDetail> {
                         ],
                       ),
                     ),
+                    if (game != null &&
+                        game.streams.isEmpty &&
+                        canPlay(context, game))
+                      FilledButton(
+                        onPressed: () =>
+                            playGame(context, game, clock: widget.clock),
+                        child: Text(playLabel(context)),
+                      ),
                     if (widget.onClose != null)
                       IconButton(
                         tooltip: l.detailClose,

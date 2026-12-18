@@ -8,6 +8,7 @@ import '../../design/tokens/space.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import '../flows/play_result_banner.dart';
 import '../flows/play_sheet.dart';
 import '../home/home_screen.dart' show Clock;
 import 'game_detail.dart';
@@ -142,7 +143,18 @@ class _GamesScreenState extends State<GamesScreen> {
       // the pane opens and closes.
       child: Row(
         children: [
-          Expanded(flex: 3, child: grid),
+          Expanded(
+            flex: 3,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: LsSpace.lg),
+                  child: PlayResultBanner(),
+                ),
+                Expanded(child: grid),
+              ],
+            ),
+          ),
           if (pane != null) ...[
             const VerticalDivider(width: LsSize.bevel),
             Expanded(

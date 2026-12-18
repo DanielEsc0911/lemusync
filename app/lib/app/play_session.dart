@@ -37,6 +37,10 @@ class PlayController extends ChangeNotifier {
   PlayResultDto? _result;
   dto.ConnectionState? _error;
   bool _finished = false;
+  bool _started = false;
+
+  /// A sheet shows this session now; its result is on screen already.
+  bool sheetOpen = false;
 
   PlayStepDto? get step => _step;
 
@@ -56,7 +60,8 @@ class PlayController extends ChangeNotifier {
 
   /// Starts listening; the native session starts with it. Twice does nothing.
   void start() {
-    if (_sub != null || _disposed) return;
+    if (_started || _disposed) return;
+    _started = true;
     _sub = _session.updates.listen(
       _apply,
       onError: (Object _) =>
@@ -82,7 +87,13 @@ class PlayController extends ChangeNotifier {
         _question = null;
         _finished = true;
     }
+    if (_finished) _stop();
     _notify();
+  }
+
+  void _stop() {
+    unawaited(_sub?.cancel());
+    _sub = null;
   }
 
   void _end({dto.ConnectionState? error}) {
@@ -90,6 +101,7 @@ class PlayController extends ChangeNotifier {
     _error = error ?? _error;
     _question = null;
     _finished = true;
+    _stop();
     _notify();
   }
 
