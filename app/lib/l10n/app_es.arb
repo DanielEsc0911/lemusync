@@ -159,5 +159,13 @@
   "setupMapKeep": "Conservar las partidas locales",
   "setupMapReplace": "Reemplazar las partidas locales",
   "setupMapReplaceBody": "¿Quieres reemplazar las partidas de este dispositivo con las versiones del repositorio durante la sincronización?",
-  "setupSyncTimeout": "La sincronización no respondió a tiempo. Revisa su estado antes de volver a intentarlo."
+  "setupSyncTimeout": "La sincronización no respondió a tiempo. Revisa su estado antes de volver a intentarlo.",
+  "leaseInUse": "En uso en {device} · {age}",
+  "leaseStale": "Estuvo en uso en {device} · {age} (sin respuesta)",
+  "timelineCurrent": "Actual",
+  "timelineRestore": "Restaurar",
+  "compareChoose": "Conservar esta",
+  "compareChooseFor": "Conservar la partida de {device}",
+  "compareFiles": "{count, plural, =1{1 archivo} other{{count} archivos}}",
+  "confirmCancel": "Cancelar"
 }

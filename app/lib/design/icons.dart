@@ -19,6 +19,7 @@ abstract final class LsIcons {
   static const IconData devices = LucideIcons.monitorSmartphone;
   static const IconData folder = LucideIcons.folder;
   static const IconData cloud = LucideIcons.cloud;
+  static const IconData stale = LucideIcons.clock;
   static const IconData lock = LucideIcons.lock;
   static const IconData show = LucideIcons.eye;
   static const IconData hide = LucideIcons.eyeOff;

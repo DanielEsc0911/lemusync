@@ -113,9 +113,11 @@ Phase 4a shipped the Android app before these tasks, so every game flow runs on 
 
 **Interfaces:** `VersionTimeline(versions, onRestore)`: newest first, device, time, size, "current" marker; lazy. `LeaseBadge(device, age, stale)`: "In use on {device} · {age}" with an icon, stale says so (not color alone). `ConflictCompare(heads, onChoose)`: one column per head (device, time, size, files), side by side at ≥ 600 dp, stacked below. `ConfirmDialog(title, body, confirmLabel, destructive)`: Cancel is the default focus. It replaces the private `_ConfirmDialog` in `app/lib/screens/home/apply_banner.dart` and the confirm `AlertDialog` in `app/lib/screens/setup/map_accounts_step.dart`, so the design system has one confirm; their existing tests stay green.
 
-- [ ] **Step 1: failing tests:** semantics labels, 200 % text at 320 px, keyboard focus order, Cancel focused first, lazy timeline with 1000 versions. Goldens: each component at 390 and 900, light and dark, en (8 PNGs), opened and reviewed.
-- [ ] **Step 2–4:** FAIL, implement with tokens only, `cargo xtask brand --check`, `just check`.
-- [ ] **Step 5:** docs; tick; board. **Commit** `feat(design): add the timeline, lease, compare and confirm components`.
+- [x] **Step 1: failing tests:** semantics labels, 200 % text at 320 px, keyboard focus order, Cancel focused first, lazy timeline with 1000 versions. Goldens: each component at 390 and 900, light and dark, en (8 PNGs), opened and reviewed.
+- [x] **Step 2–4:** FAIL, implement with tokens only, `cargo xtask brand --check`, `just check`.
+- [x] **Step 5:** docs; tick; board. **Commit** `feat(design): add the timeline, lease, compare and confirm components`.
+
+**As built (Task 5, 2026-12-18):** the four components take plain preformatted values (`TimelineVersion`, `CompareHead`), so none imports the bridge. New ARB keys (en and es): `leaseInUse`, `leaseStale`, `timelineCurrent`, `timelineRestore`, `compareChoose`, `compareChooseFor`, `compareFiles`, `confirmCancel`. New icon `LsIcons.stale`. 11 widget tests and 16 goldens (four components, 390 and 900, light and dark, en). The apply banner and the account mapping replace confirmation use `ConfirmDialog`; the mapping's three-way conflict dialog stays an `AlertDialog` (it is not a confirmation).
 
 ### Task 6: game detail and Restore
 

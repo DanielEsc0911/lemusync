@@ -790,5 +790,63 @@
   "setupSyncTimeout": "The sync did not answer in time. Check its status before trying again.",
   "@setupSyncTimeout": {
     "description": "The sync did not answer in time. Check its status before trying again."
+  },
+  "leaseInUse": "In use on {device} · {age}",
+  "@leaseInUse": {
+    "description": "Lease badge: another device is playing this game. {device} is its name, {age} a preformatted time such as \"2 min\".",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "leaseStale": "Was in use on {device} · {age} (not responding)",
+  "@leaseStale": {
+    "description": "Lease badge for a lease that stopped renewing; the device may be off. {age} is how long ago it last renewed.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "timelineCurrent": "Current",
+  "@timelineCurrent": {
+    "description": "Marker on the version of a save that this device has now."
+  },
+  "timelineRestore": "Restore",
+  "@timelineRestore": {
+    "description": "Button on a history row that brings that version back."
+  },
+  "compareChoose": "Keep this one",
+  "@compareChoose": {
+    "description": "Button under one side of a conflict; keeps that version."
+  },
+  "compareChooseFor": "Keep the save from {device}",
+  "@compareChooseFor": {
+    "description": "Screen-reader label of the keep button of one conflict side.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "compareFiles": "{count, plural, =1{1 file} other{{count} files}}",
+  "@compareFiles": {
+    "description": "Number of files in a saved version.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "confirmCancel": "Cancel",
+  "@confirmCancel": {
+    "description": "Cancel button of every confirmation dialog (focused by default)."
   }
 }
