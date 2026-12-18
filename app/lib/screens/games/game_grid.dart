@@ -16,10 +16,28 @@ import '../home/status_mapper.dart';
 /// leave a fixed-height gap or clip at large text sizes. A sliver, so the
 /// screen can put things above it.
 class GameGridSliver extends StatefulWidget {
-  const GameGridSliver({super.key, required this.state, required this.now});
+  const GameGridSliver({
+    super.key,
+    required this.state,
+    required this.now,
+    this.onOpen,
+    this.onPlay,
+    this.selected,
+  });
 
   final AppState state;
   final DateTime now;
+
+  /// Opens a game's detail (the card's tap and Enter). Give a callback with a
+  /// stable identity, as cells are reused while their inputs are equal.
+  final ValueChanged<dto.GameEntry>? onOpen;
+
+  /// Plays a game (the card's Play button); null hides it (Android, no
+  /// players). Only launchable games get the button. Stable identity too.
+  final ValueChanged<dto.GameEntry>? onPlay;
+
+  /// The game open in the side pane, as (emulator, key); its card is marked.
+  final (String, String)? selected;
 
   @override
   State<GameGridSliver> createState() => _GameGridSliverState();
@@ -37,6 +55,9 @@ class _GameGridSliverState extends State<GameGridSliver> {
   ) {
     final fresh = _Cell(
       game: game,
+      onOpen: widget.onOpen,
+      onPlay: widget.onPlay,
+      selected: widget.selected == (game.emulator, game.key),
       status: status,
       lastSynced: lastSynced,
       reserveNote: reserveNote,
@@ -110,18 +131,27 @@ String? _lastSyncedText(AppLocalizations l, DateTime now, dto.GameEntry game) {
 class _Cell extends StatelessWidget {
   const _Cell({
     required this.game,
+    required this.onOpen,
+    required this.onPlay,
+    required this.selected,
     required this.status,
     required this.lastSynced,
     required this.reserveNote,
   });
 
   final dto.GameEntry game;
+  final ValueChanged<dto.GameEntry>? onOpen;
+  final ValueChanged<dto.GameEntry>? onPlay;
+  final bool selected;
   final LsStatus status;
   final String? lastSynced;
   final bool reserveNote;
 
   bool sameInputs(_Cell other) =>
       game == other.game &&
+      onOpen == other.onOpen &&
+      onPlay == other.onPlay &&
+      selected == other.selected &&
       status == other.status &&
       lastSynced == other.lastSynced &&
       reserveNote == other.reserveNote;
@@ -140,6 +170,9 @@ class _Cell extends StatelessWidget {
       lastSynced: lastSynced,
       note: game.launchable ? null : l.gamesNoFile,
       reserveNote: reserveNote,
+      selected: selected,
+      onPlay: onPlay == null || !game.launchable ? null : () => onPlay!(game),
+      onTap: onOpen == null ? null : () => onOpen!(game),
     );
   }
 }

@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../bridge/link/calls.dart';
+import '../bridge/link/flow_model.dart' show ConflictDto;
 import '../bridge/link/model.dart' as dto;
 import 'app_state.dart';
+import 'call_result.dart';
 import 'daemon_link.dart';
+import 'play_session.dart';
 
 /// Holds the live [AppState], fed by the daemon link (app-shell spec, App
 /// state). Never throws to the UI; notifies only when the state changed.
@@ -19,8 +22,59 @@ class AppController extends ChangeNotifier {
   AppState _state = AppState.initial();
   StreamSubscription<dto.LinkEvent>? _sub;
   bool _disposed = false;
+  int _conflictsGeneration = 0;
 
   AppState get state => _state;
+
+  PlayController? _play;
+  bool _playResultSeen = false;
+
+  /// The last play session that ended, until the user dismisses it: its
+  /// result must never vanish with the sheet. Null while one runs.
+  PlayController? get finishedPlay {
+    final p = _play;
+    return p != null && p.finished && !p.sheetOpen && !_playResultSeen
+        ? p
+        : null;
+  }
+
+  /// The user has seen (or dismissed) the finished play's result.
+  void dismissPlayResult() {
+    if (_playResultSeen || _play == null) return;
+    _playResultSeen = true;
+    notifyListeners();
+  }
+
+  /// The play session that runs now, or null. One at a time.
+  PlayController? get activePlay => (_play?.finished ?? true) ? null : _play;
+
+  /// Starts a play session, or returns the one already running for the same
+  /// game (a second tap reuses it). Null when another game's session runs:
+  /// the daemon owns one session, so the app never starts a second.
+  PlayController? startPlay({
+    required String player,
+    required String emulator,
+    required String game,
+    String? name,
+  }) {
+    if (_disposed) return null;
+    final running = activePlay;
+    if (running != null) return running.isFor(emulator, game) ? running : null;
+    _play?.dispose();
+    _playResultSeen = false;
+    final p = PlayController(
+      _link.play(player: player, emulator: emulator, game: game),
+      player: player,
+      emulator: emulator,
+      game: game,
+      name: name,
+    );
+    p.addListener(() {
+      if (p.finished && !_disposed) notifyListeners();
+    });
+    p.start();
+    return _play = p;
+  }
 
   /// Starts listening to the link's events. Calling it twice does nothing.
   void start() {
@@ -58,7 +112,48 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Fetches the conflicts again (after a resolve). Without conflicts in the
+  /// status there is nothing to fetch. A failed fetch keeps the last list and sets
+  /// `conflictsError`, never throwing; a stale answer (a newer fetch started) is dropped.
+  Future<void> refreshConflicts() async {
+    final gen = ++_conflictsGeneration;
+    if ((_state.status?.conflicts ?? 0) == 0) {
+      _set(_state.copyWith(conflicts: const [], clearConflictsError: true));
+      return;
+    }
+    CallResult<List<ConflictDto>> r;
+    try {
+      r = await _link.conflicts();
+    } on Object {
+      r = const CallFailed(
+        dto.ConnectionState.failed(code: 'bridge', message: ''),
+      );
+    }
+    if (_disposed || gen != _conflictsGeneration) return;
+    switch (r) {
+      case CallOk(:final value):
+        _set(_state.copyWith(conflicts: value, clearConflictsError: true));
+      case CallFailed(:final state):
+        _set(_state.copyWith(conflictsError: state));
+    }
+  }
+
   void _apply(dto.LinkEvent event) {
+    final before = _state.status;
+    _applyEvent(event);
+    final now = _state.status;
+    final fresh = event is dto.LinkEvent_Snapshot;
+    // Refetch on a snapshot, a changed count, or a finished sync while
+    // conflicts exist (one may be resolved elsewhere and another new).
+    if (now != null &&
+        (fresh ||
+            now.conflicts != before?.conflicts ||
+            (now.conflicts > 0 && now.lastSyncMs != before?.lastSyncMs))) {
+      unawaited(refreshConflicts());
+    }
+  }
+
+  void _applyEvent(dto.LinkEvent event) {
     final s = _state;
     _set(switch (event) {
       dto.LinkEvent_Snapshot(:final field0) => s.copyWith(
@@ -108,6 +203,7 @@ class AppController extends ChangeNotifier {
     _disposed = true;
     unawaited(_sub?.cancel());
     _sub = null;
+    _play?.dispose();
     super.dispose();
   }
 }

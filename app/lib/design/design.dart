@@ -1,13 +1,17 @@
 export 'components/cartridge_border.dart';
+export 'components/confirm_dialog.dart';
+export 'components/conflict_compare.dart';
 export 'components/empty_state.dart';
 export 'components/error_state.dart';
 export 'components/game_card.dart';
+export 'components/lease_badge.dart';
 export 'components/ls_banner.dart';
 export 'components/ls_surface.dart';
 export 'components/progress_ring.dart';
 export 'components/secret_field.dart';
 export 'components/status_badge.dart';
 export 'components/status_hero.dart';
+export 'components/version_timeline.dart';
 export 'components/wizard_step.dart';
 export 'icons.dart';
 export 'status.dart';

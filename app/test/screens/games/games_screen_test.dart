@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_state.dart';
+import 'package:lemusync/bridge/link/flow_model.dart' show ConflictDto;
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/game_card.dart';
 import 'package:lemusync/design/status.dart';
@@ -46,6 +47,38 @@ void main() {
     final g = entry('BotW');
     test('live transfer wins, key ignores ASCII case', () {
       final s = st(dto.StateDto.paused, live: {'ryujinx/botw'});
+      expect(s.cardStatus(g), LsStatus.syncing);
+    });
+    ConflictDto conflictOn(String emulator, String game) => ConflictDto(
+      player: 'p',
+      emulator: emulator,
+      game: game,
+      heads: const [],
+    );
+    test('a conflicted game is attention, case-insensitive', () {
+      final s = AppState(
+        connection: online,
+        status: status(dto.StateDto.synced),
+        conflicts: [conflictOn('RYUJINX', 'botw')],
+      );
+      expect(s.cardStatus(g), LsStatus.attention);
+      expect(s.cardStatus(entry('other')), LsStatus.synced);
+    });
+    test('attention shows even while paused', () {
+      final s = AppState(
+        connection: online,
+        status: status(dto.StateDto.paused),
+        conflicts: [conflictOn('ryujinx', 'botw')],
+      );
+      expect(s.cardStatus(g), LsStatus.attention);
+    });
+    test('a live transfer wins over attention', () {
+      final s = AppState(
+        connection: online,
+        status: status(dto.StateDto.syncing),
+        liveTransfers: const {'ryujinx/botw'},
+        conflicts: [conflictOn('ryujinx', 'botw')],
+      );
       expect(s.cardStatus(g), LsStatus.syncing);
     });
     test('offline, paused, error are global', () {
@@ -101,17 +134,20 @@ void main() {
     await t.pump();
   }
 
-  testWidgets('one card per entry in order, no Play', (t) async {
-    await pump(t, [
-      entry('a', name: 'Alpha'),
-      entry('b', name: 'Beta'),
-      entry('c'),
-    ]);
-    final cards = t.widgetList<GameCard>(find.byType(GameCard)).toList();
-    expect(cards.map((c) => c.title), ['Alpha', 'Beta', 'c']);
-    expect(find.byType(IconButton), findsNothing);
-    expect(cards.every((c) => c.onPlay == null && c.onTap == null), isTrue);
-  });
+  testWidgets(
+    'one card per entry in order, Play on launchable ones, tappable',
+    (t) async {
+      await pump(t, [
+        entry('a', name: 'Alpha'),
+        entry('b', name: 'Beta'),
+        entry('c'),
+      ]);
+      final cards = t.widgetList<GameCard>(find.byType(GameCard)).toList();
+      expect(cards.map((c) => c.title), ['Alpha', 'Beta', 'c']);
+      // The harness has a player and no Android picker: every card can play.
+      expect(cards.every((c) => c.onPlay != null && c.onTap != null), isTrue);
+    },
+  );
 
   testWidgets('not launchable shows the no-file marker', (t) async {
     await pump(t, [entry('a', launchable: false)]);
@@ -229,11 +265,14 @@ void main() {
     h.dispose();
   });
 
-  testWidgets('cards are not focusable (3c changes this)', (t) async {
+  testWidgets('cards are focusable since 3c (they open the detail)', (t) async {
     await pump(t, [entry('a'), entry('b')]);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pump();
     final focus = FocusManager.instance.primaryFocus;
-    expect(focus?.context?.findAncestorWidgetOfExactType<GameCard>(), isNull);
+    expect(
+      focus?.context?.findAncestorWidgetOfExactType<GameCard>(),
+      isNotNull,
+    );
   });
 }
