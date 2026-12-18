@@ -1494,14 +1494,13 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
-    fn a_stray_symlink_or_odd_name_in_the_mirror_fails_only_that_entry() {
-        use std::os::unix::ffi::OsStrExt;
+    fn a_stray_symlink_or_unsafe_name_in_the_mirror_fails_only_that_entry() {
         let r = Rig::new();
         r.tree.put(F, b"one", 1);
         let gc = r.dir.path().join("mirror/User/GC");
         std::fs::create_dir_all(&gc).unwrap();
         std::os::unix::fs::symlink("/etc/hostname", gc.join("link")).unwrap();
-        std::fs::write(gc.join(std::ffi::OsStr::from_bytes(b"bad\xff")), b"x").unwrap();
+        std::fs::write(gc.join("back\\slash"), b"x").unwrap();
         let rep = r.mirror().pull().unwrap();
         assert_eq!(rep.pulled, vec![F]);
         let ks: Vec<&str> = rep.failed.iter().map(|(_, k)| k.as_str()).collect();
@@ -1509,6 +1508,23 @@ mod tests {
             ks.contains(&"symlink") && ks.contains(&"unsafe_name"),
             "{ks:?}"
         );
+        assert_eq!(r.read(F).unwrap(), b"one");
+    }
+
+    /// APFS refuses non-UTF-8 names, so only Linux can create this one.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_non_utf8_name_in_the_mirror_fails_only_that_entry() {
+        use std::os::unix::ffi::OsStrExt;
+        let r = Rig::new();
+        r.tree.put(F, b"one", 1);
+        let gc = r.dir.path().join("mirror/User/GC");
+        std::fs::create_dir_all(&gc).unwrap();
+        std::fs::write(gc.join(std::ffi::OsStr::from_bytes(b"bad\xff")), b"x").unwrap();
+        let rep = r.mirror().pull().unwrap();
+        assert_eq!(rep.pulled, vec![F]);
+        let ks: Vec<&str> = rep.failed.iter().map(|(_, k)| k.as_str()).collect();
+        assert!(ks.contains(&"unsafe_name"), "{ks:?}");
         assert_eq!(r.read(F).unwrap(), b"one");
     }
 
