@@ -63,7 +63,7 @@ void main() {
       dto.LinkEvent.games(
         dto.GamesDto(
           games: [
-            entry('botw', name: 'Zelda', streams: [0]),
+            entry('botw', name: 'Zelda', streams: [ago(const Duration(hours: 2))]),
           ],
           recent: const [],
         ),
