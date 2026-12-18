@@ -9,6 +9,7 @@ import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/bridge/link/play.dart';
 import 'package:lemusync/design/components/conflict_compare.dart';
 import 'package:lemusync/design/components/game_card.dart';
+import 'package:lemusync/design/components/progress_ring.dart';
 import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/screens/flows/play_sheet.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
@@ -185,11 +186,22 @@ void main() {
 
       testWidgets('Restore done banner, $tag', (t) async {
         await games(t);
+        link.nextRestore = CallOk(moved());
         await openDetail(t);
         await t.tap(find.text('Restaurar').last);
         await settle(t);
-        await t.tap(find.byType(TextButton).last);
+        await t.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithText(FilledButton, 'Restaurar'),
+          ),
+        );
         await settle(t);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(
+          find.textContaining(android ? 'Listo.' : 'Restaurada.'),
+          findsWidgets,
+        );
         noOverflow(t);
       });
 
@@ -255,6 +267,11 @@ void main() {
       for (final kind in ['done', 'failed']) {
         testWidgets('play result banner $kind, $tag', (t) async {
           final s = await play(t);
+          // The result shows as a banner only if the sheet was closed first
+          // (a result seen in the sheet needs no banner).
+          Navigator.of(t.element(find.byType(PlaySheet))).pop();
+          await settle(t);
+          expect(find.byType(PlaySheet), findsNothing);
           s.push(
             kind == 'done'
                 ? done()
@@ -266,11 +283,11 @@ void main() {
                   ),
           );
           await settle(t);
-          // Close the sheet without seeing the result: the banner shows.
-          if (find.byType(PlaySheet).evaluate().isNotEmpty) {
-            await t.tapAt(const Offset(160, 10));
-            await settle(t);
-          }
+          expect(find.byType(PlaySheet), findsNothing);
+          expect(
+            find.textContaining(kind == 'done' ? 'Listo.' : 'no terminó'),
+            findsWidgets,
+          );
           noOverflow(t);
         });
       }
@@ -375,40 +392,32 @@ void main() {
     }
 
     walk(t.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
-    final title = labels.indexWhere((l) => l.contains('Jugar de todos modos'));
+    final title = labels.indexWhere((l) => l == '¿Jugar de todos modos?');
     final cancel = labels.indexWhere((l) => l == 'Cancelar');
     final confirm = labels.lastIndexWhere((l) => l == 'Jugar de todos modos');
     expect(title, isNonNegative, reason: '$labels');
     expect(cancel, isNonNegative, reason: '$labels');
+    expect(confirm, isNonNegative, reason: '$labels');
+    expect(title, lessThan(cancel), reason: '$labels');
     expect(cancel, lessThan(confirm), reason: '$labels');
-    expect(title, lessThanOrEqualTo(cancel), reason: '$labels');
     h.dispose();
   });
 
-  testWidgets('reduce motion: the play sheet runs no animation', (t) async {
-    await boot(
-      t,
-      GamesScreen(clock: () => now),
-      colors: themes['light']!,
-      reduce: true,
-    );
-    await t.tap(find.byTooltip('Jugar').first);
-    await settle(t);
-    expect(find.byType(PlaySheet), findsOneWidget);
-    expect(t.hasRunningAnimations, isFalse);
-  });
-
-  testWidgets('reduce motion: the playing step runs no animation', (t) async {
-    await boot(
-      t,
-      GamesScreen(clock: () => now),
-      colors: themes['light']!,
-      reduce: true,
-    );
-    await t.tap(find.byTooltip('Jugar').first);
-    await settle(t);
-    link.plays.last.push(const PlayUpdate.step(PlayStepDto.playing));
-    await settle(t);
-    expect(t.hasRunningAnimations, isFalse);
-  });
+  for (final reduce in [true, false]) {
+    testWidgets('reduce motion ${reduce ? 'on: no' : 'off: an'} animation '
+        'on the pulling step', (t) async {
+      await boot(
+        t,
+        GamesScreen(clock: () => now),
+        colors: themes['light']!,
+        reduce: reduce,
+      );
+      await t.tap(find.byTooltip('Jugar').first);
+      await settle(t);
+      expect(find.byType(PlaySheet), findsOneWidget);
+      expect(find.byType(ProgressRing), findsWidgets);
+      await t.pump(const Duration(milliseconds: 50));
+      expect(t.hasRunningAnimations, !reduce);
+    });
+  }
 }
