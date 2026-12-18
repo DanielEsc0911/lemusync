@@ -62,32 +62,42 @@ class AppController extends ChangeNotifier {
   }
 
   /// Fetches the conflicts again (after a resolve). Without conflicts in the
-  /// status there is nothing to fetch. A failed fetch keeps the last list; a
-  /// stale answer (a newer fetch started) is dropped.
+  /// status there is nothing to fetch. A failed fetch keeps the last list and sets
+  /// `conflictsError`, never throwing; a stale answer (a newer fetch started) is dropped.
   Future<void> refreshConflicts() async {
     final gen = ++_conflictsGeneration;
     if ((_state.status?.conflicts ?? 0) == 0) {
-      _set(_state.copyWith(conflicts: const []));
+      _set(_state.copyWith(conflicts: const [], clearConflictsError: true));
       return;
     }
-    final CallResult<List<ConflictDto>> r;
+    CallResult<List<ConflictDto>> r;
     try {
       r = await _link.conflicts();
     } on Object {
-      return;
+      r = const CallFailed(
+        dto.ConnectionState.failed(code: 'bridge', message: ''),
+      );
     }
     if (_disposed || gen != _conflictsGeneration) return;
-    if (r is CallOk<List<ConflictDto>>) {
-      _set(_state.copyWith(conflicts: r.value));
+    switch (r) {
+      case CallOk(:final value):
+        _set(_state.copyWith(conflicts: value, clearConflictsError: true));
+      case CallFailed(:final state):
+        _set(_state.copyWith(conflictsError: state));
     }
   }
 
   void _apply(dto.LinkEvent event) {
-    final before = _state.status?.conflicts;
+    final before = _state.status;
     _applyEvent(event);
-    final now = _state.status?.conflicts;
+    final now = _state.status;
     final fresh = event is dto.LinkEvent_Snapshot;
-    if (now != null && (fresh || now != before)) {
+    // Refetch on a snapshot, a changed count, or a finished sync while
+    // conflicts exist (one may be resolved elsewhere and another new).
+    if (now != null &&
+        (fresh ||
+            now.conflicts != before?.conflicts ||
+            (now.conflicts > 0 && now.lastSyncMs != before?.lastSyncMs))) {
       unawaited(refreshConflicts());
     }
   }

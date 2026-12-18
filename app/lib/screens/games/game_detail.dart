@@ -205,21 +205,25 @@ class _GameDetailState extends State<GameDetail> {
     return null;
   }
 
+  /// The one owner of a stream's action slot: Resolve when conflicted, then
+  /// the caller's actions. A Wrap, so Spanish at 390 px never overflows.
   Widget? _trailing(String player) {
     final k = _conflictOf(player);
     final extra = widget.streamActions?.call(context, player);
-    if (k == null) return extra;
-    final resolve = FilledButton(
-      onPressed: () => openResolveFor(context, k, clock: widget.clock),
-      child: Text(AppLocalizations.of(context).resolveAction),
+    if (k == null && extra == null) return null;
+    return Wrap(
+      spacing: LsSpace.sm,
+      runSpacing: LsSpace.sm,
+      alignment: WrapAlignment.end,
+      children: [
+        if (k != null)
+          FilledButton(
+            onPressed: () => openResolveFor(context, k, clock: widget.clock),
+            child: Text(AppLocalizations.of(context).resolveAction),
+          ),
+        ?extra,
+      ],
     );
-    return extra == null
-        ? resolve
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: LsSpace.sm,
-            children: [resolve, extra],
-          );
   }
 
   String? _cli(String player) {

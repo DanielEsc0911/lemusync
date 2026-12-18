@@ -18,6 +18,7 @@ class AppState {
     this.device,
     this.players = const [],
     this.conflicts = const [],
+    this.conflictsError,
     this.loaded = false,
   });
 
@@ -39,6 +40,10 @@ class AppState {
   /// Every conflicted stream; fetched on the snapshot and when the status
   /// count changes.
   final List<ConflictDto> conflicts;
+
+  /// Why the last conflicts fetch failed; null when it worked. The last list
+  /// stays while this is set.
+  final dto.ConnectionState? conflictsError;
 
   /// True once a snapshot has arrived.
   final bool loaded;
@@ -92,6 +97,8 @@ class AppState {
     String? device,
     List<String>? players,
     List<ConflictDto>? conflicts,
+    dto.ConnectionState? conflictsError,
+    bool clearConflictsError = false,
     bool? loaded,
   }) => AppState(
     connection: connection ?? this.connection,
@@ -103,6 +110,9 @@ class AppState {
     device: device ?? this.device,
     players: players ?? this.players,
     conflicts: conflicts ?? this.conflicts,
+    conflictsError: clearConflictsError
+        ? null
+        : (conflictsError ?? this.conflictsError),
     loaded: loaded ?? this.loaded,
   );
 
@@ -119,6 +129,7 @@ class AppState {
           device == other.device &&
           listEquals(players, other.players) &&
           listEquals(conflicts, other.conflicts) &&
+          conflictsError == other.conflictsError &&
           loaded == other.loaded;
 
   @override
@@ -132,6 +143,7 @@ class AppState {
     device,
     Object.hashAll(players),
     Object.hashAll(conflicts),
+    conflictsError,
     loaded,
   );
 }
