@@ -74,7 +74,10 @@ impl Store {
         let root = root
             .to_str()
             .ok_or_else(|| StoreError::new(ErrorClass::Permanent, "store path is not UTF-8"))?;
-        let op = Operator::new(Fs::default().root(root))?;
+        // Write to a temp file in the same folder, then rename: a reader never sees a half-written
+        // object, e.g. a lease its owner is renewing (D66).
+        let tmp = format!("{root}/lemusync/.tmp");
+        let op = Operator::new(Fs::default().root(root).atomic_write_dir(&tmp))?;
         let native = op.info().capability().write_with_if_not_exists;
         Ok(Self::with(Inner::Plain(op), native))
     }
@@ -365,6 +368,34 @@ mod tests {
             cap: Duration::from_millis(4),
         };
         store
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_overwrite_is_never_seen_half_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = fast_store(dir.path());
+        let (one, two) = (vec![1u8; 300], vec![2u8; 300]);
+        store
+            .put("a/b", one.clone(), PutMode::Overwrite)
+            .await
+            .unwrap();
+        let writer = {
+            let (store, one, two) = (store.clone(), one.clone(), two.clone());
+            tokio::spawn(async move {
+                for i in 0..3000 {
+                    let next = if i % 2 == 0 { &two } else { &one };
+                    store
+                        .put("a/b", next.clone(), PutMode::Overwrite)
+                        .await
+                        .unwrap();
+                }
+            })
+        };
+        while !writer.is_finished() {
+            let got = store.get("a/b").await.unwrap();
+            assert!(got == one || got == two, "torn read of {} bytes", got.len());
+        }
+        writer.await.unwrap();
     }
 
     #[tokio::test]
