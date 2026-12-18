@@ -101,7 +101,7 @@ void main() {
     await t.pump();
   }
 
-  testWidgets('one card per entry in order, no Play', (t) async {
+  testWidgets('one card per entry in order, no Play, tappable', (t) async {
     await pump(t, [
       entry('a', name: 'Alpha'),
       entry('b', name: 'Beta'),
@@ -110,7 +110,7 @@ void main() {
     final cards = t.widgetList<GameCard>(find.byType(GameCard)).toList();
     expect(cards.map((c) => c.title), ['Alpha', 'Beta', 'c']);
     expect(find.byType(IconButton), findsNothing);
-    expect(cards.every((c) => c.onPlay == null && c.onTap == null), isTrue);
+    expect(cards.every((c) => c.onPlay == null && c.onTap != null), isTrue);
   });
 
   testWidgets('not launchable shows the no-file marker', (t) async {
@@ -229,11 +229,14 @@ void main() {
     h.dispose();
   });
 
-  testWidgets('cards are not focusable (3c changes this)', (t) async {
+  testWidgets('cards are focusable since 3c (they open the detail)', (t) async {
     await pump(t, [entry('a'), entry('b')]);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pump();
     final focus = FocusManager.instance.primaryFocus;
-    expect(focus?.context?.findAncestorWidgetOfExactType<GameCard>(), isNull);
+    expect(
+      focus?.context?.findAncestorWidgetOfExactType<GameCard>(),
+      isNotNull,
+    );
   });
 }

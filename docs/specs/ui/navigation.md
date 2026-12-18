@@ -52,6 +52,8 @@ Notification → game detail with lease info → Wait / Play anyway / Take over 
 ### Restore a version
 Games → game → History → version → **Restore** (shows "your current save will be backed up") → confirm → done.
 
+**As built (3c Task 6).** Games → card (tap or Enter) → detail (pushed below 1200 dp, side pane from it) → a section per player, each with its history (newest first, the current version marked) → **Restore** → confirmation ("The version from {device}, {when}, will replace your current save. Your current save will be backed up first.") → busy → done banner and refreshed history. Cancel does nothing. Back returns focus to the card. Errors: localized text by code, plus `lemusync history <game> --emu <emulator> --as <player>` where there is a terminal. On Android the done message points to **Apply** on Home and no CLI line is shown. Details: [app-shell](app-shell.md#destinations-as-built-3b).
+
 ### Add emulator or custom path (power)
 Settings → Emulators → emulator → Advanced → path override / extra roots / custom profile → validate (shows resolved paths and grants) → save.
 

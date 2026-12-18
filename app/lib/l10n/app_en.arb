@@ -856,5 +856,58 @@
   "confirmCancel": "Cancel",
   "@confirmCancel": {
     "description": "Cancel button of every confirmation dialog (focused by default)."
+  },
+  "detailPlayerHeading": "Save of {player}",
+  "@detailPlayerHeading": {
+    "description": "Heading of one player's stream on the game detail.",
+    "placeholders": {
+      "player": {
+        "type": "String"
+      }
+    }
+  },
+  "detailHistoryTitle": "History",
+  "@detailHistoryTitle": {
+    "description": "Heading of the list of saved versions on the game detail."
+  },
+  "detailLoading": "Loading history…",
+  "@detailLoading": {
+    "description": "Shown while a stream's history loads."
+  },
+  "detailEmpty": "No versions yet.",
+  "@detailEmpty": {
+    "description": "A stream has no saved version."
+  },
+  "detailClose": "Close details",
+  "@detailClose": {
+    "description": "Tooltip of the button that closes the game detail side pane."
+  },
+  "restoreConfirmTitle": "Restore this version?",
+  "@restoreConfirmTitle": {
+    "description": "Title of the restore confirmation."
+  },
+  "restoreConfirmBody": "The version from {device}, {when}, will replace your current save. Your current save will be backed up first.",
+  "@restoreConfirmBody": {
+    "description": "Body of the restore confirmation. {device} wrote the version, {when} is a relative time.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "restoreBusy": "Restoring…",
+  "@restoreBusy": {
+    "description": "Shown while a restore runs."
+  },
+  "restoreDone": "Restored. Your previous save was backed up first.",
+  "@restoreDone": {
+    "description": "A restore finished (desktop)."
+  },
+  "flowAfterApply": "Done. The save goes into the emulator's folder after you tap Apply on Home.",
+  "@flowAfterApply": {
+    "description": "A restore or resolve finished on Android: the save is in LemuSync's mirror and waits for Apply."
   }
 }

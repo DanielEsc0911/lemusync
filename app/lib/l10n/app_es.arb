@@ -167,5 +167,15 @@
   "compareChoose": "Conservar esta",
   "compareChooseFor": "Conservar la partida de {device}",
   "compareFiles": "{count, plural, =1{1 archivo} other{{count} archivos}}",
-  "confirmCancel": "Cancelar"
+  "confirmCancel": "Cancelar",
+  "detailPlayerHeading": "Partida de {player}",
+  "detailHistoryTitle": "Historial",
+  "detailLoading": "Cargando el historial…",
+  "detailEmpty": "Aún no hay versiones.",
+  "detailClose": "Cerrar detalles",
+  "restoreConfirmTitle": "¿Restaurar esta versión?",
+  "restoreConfirmBody": "La versión de {device}, {when}, reemplazará tu partida actual. Antes se hará una copia de tu partida actual.",
+  "restoreBusy": "Restaurando…",
+  "restoreDone": "Restaurada. Antes se hizo una copia de tu partida anterior.",
+  "flowAfterApply": "Listo. La partida pasa a la carpeta del emulador cuando toques Aplicar en Inicio."
 }
