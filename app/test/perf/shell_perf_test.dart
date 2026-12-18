@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
+import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
+import 'package:lemusync/bridge/link/play.dart';
 import 'package:lemusync/design/components/game_card.dart';
 import 'package:lemusync/design/components/status_hero.dart';
+import 'package:lemusync/screens/flows/play_sheet.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
 import 'package:lemusync/screens/home/home_screen.dart';
 
@@ -26,6 +29,11 @@ Future<Map<Type, int>> _count(Future<void> Function() body) async {
   }
   return counts;
 }
+
+/// Rebuilds of the sheet: its public widget and its private body.
+int _sheet(Map<Type, int> counts) => counts.entries
+    .where((e) => {'PlaySheet', '_Body'}.contains(e.key.toString()))
+    .fold(0, (a, e) => a + e.value);
 
 dto.ProgressDto _progress(String game, int done) => dto.ProgressDto(
   player: 'Daniel',
@@ -102,5 +110,64 @@ void main() {
       }
     });
     expect(counts[StatusHero] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+  });
+
+  group('play sheet', () {
+    Future<FakePlaySession> open(WidgetTester t, Widget screen) async {
+      await start(t, screen);
+      await t.tap(find.byTooltip('Play').first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      expect(find.byType(PlaySheet), findsOneWidget);
+      return link.plays.last;
+    }
+
+    testWidgets('200 repeated step events rebuild the sheet once at most', (
+      t,
+    ) async {
+      final s = await open(t, GamesScreen(clock: () => now));
+      s.push(const PlayUpdate.step(PlayStepDto.playing));
+      await t.pump();
+      final counts = await _count(() async {
+        for (var i = 0; i < 200; i++) {
+          s.push(const PlayUpdate.step(PlayStepDto.playing));
+          await t.pump();
+        }
+      });
+      expect(_sheet(counts), lessThanOrEqualTo(1), reason: '$counts');
+      expect(counts[StatusHero] ?? 0, 0, reason: '$counts');
+    });
+
+    testWidgets('200 Progress events: the sheet and Home stay in budget', (
+      t,
+    ) async {
+      final s = await open(t, GamesScreen(clock: () => now));
+      s.push(const PlayUpdate.step(PlayStepDto.uploading));
+      await t.pump();
+      final counts = await _count(() async {
+        for (var i = 0; i < 200; i++) {
+          link.emit(dto.LinkEvent.progress(_progress('botw', i)));
+          await t.pump();
+        }
+      });
+      expect(_sheet(counts), lessThanOrEqualTo(1), reason: '$counts');
+      expect(counts[GameCard] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+    });
+
+    testWidgets('Home behind the sheet: 200 step events, hero at most once', (
+      t,
+    ) async {
+      await start(t, HomeScreen(clock: () => now));
+      c.startPlay(player: 'Daniel', emulator: 'ryujinx', game: 'g1');
+      final s = link.plays.last;
+      await t.pump();
+      final counts = await _count(() async {
+        for (var i = 0; i < 200; i++) {
+          s.push(const PlayUpdate.step(PlayStepDto.playing));
+          await t.pump();
+        }
+      });
+      expect(counts[StatusHero] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+    });
   });
 }

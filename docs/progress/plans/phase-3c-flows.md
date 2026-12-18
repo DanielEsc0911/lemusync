@@ -201,7 +201,9 @@ Phase 4a shipped the Android app before these tasks, so every game flow runs on 
 
 As 3b Task 11 for every 3c screen: 200 % text and 320 px in all four themes, semantic order, reduce motion, rebuild budget on the play sheet during 200 progress events, profile build.
 
-- [ ] **Step 1–4:** tests, checks, profile build, docs, commit `test(app): add the flow accessibility and rebuild checks`.
+- [x] **Step 1–4:** tests, checks, profile build, docs, commit `test(app): add the flow accessibility and rebuild checks`.
+
+**As built (Task 13, 2026-12-18):** `app/test/screens/flows/flow_accessibility_test.dart` (200 % text at 320 px in the four themes, desktop and Android capability set, for game detail, Restore, Release, Resolve, every play step, the result banner and every setup step; 1200 px side pane; play sheet semantic order; reduce motion) and three play-sheet cases in `app/test/perf/shell_perf_test.dart`. 200 % is set on the platform dispatcher as well as the harness, because dialogs and sheets sit above the harness's `MediaQuery`. Fixes: `StreamSection`'s heading plus action slot overflowed by 113 px (a `Wrap` inside a `Row`; now one `Wrap`, goldens unchanged), and `PlayController` rebuilt the sheet on every repeated identical step (200 rebuilds before, 0 after; progress events rebuild the sheet 0 times). Setup screens had no 200 %/320 px check in 3b's pass; they have now (no overflow). `flutter build linux --profile` succeeded; the overlay was not watched. The app-shell spec's Verify section has the results.
 - [ ] **Step 5: maintainer review (stop here).** On the PC with the real daemon: restore a version and see the backup; resolve a real conflict (two devices); play a game from the app and from the tray at the same time on two devices to see the lease question; run the first-run flow on a fresh test profile (`LEMUSYNC_TEST_ROOT` daemon, never the real config) to a first synced save and time it against M3's 3 minutes. Say what to change. Tick when approved.
 
 ## Verify

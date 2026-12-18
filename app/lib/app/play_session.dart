@@ -74,6 +74,9 @@ class PlayController extends ChangeNotifier {
     if (_finished) return;
     switch (u) {
       case PlayUpdate_Step(:final field0):
+        // The same step again changes nothing: no rebuild (a long session
+        // may repeat it).
+        if (field0 == _step && _question == null) return;
         _step = field0;
         _question = null;
       case PlayUpdate_Question(:final field0):

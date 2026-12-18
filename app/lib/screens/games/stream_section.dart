@@ -57,19 +57,34 @@ class StreamSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: LsSpace.sm,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    l.detailPlayerHeading(player),
-                    style: LsType.title.copyWith(color: c.onSurface),
+          // A Wrap, not a Row: the trailing actions are a Wrap too and would
+          // get an unbounded width in a Row (overflow at 200 % text, 320 px).
+          LayoutBuilder(
+            builder: (context, box) => SizedBox(
+              width: box.maxWidth,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: LsSpace.sm,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        l.detailPlayerHeading(player),
+                        style: LsType.title.copyWith(color: c.onSurface),
+                      ),
+                    ),
                   ),
-                ),
+                  if (trailing != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth),
+                      child: trailing,
+                    ),
+                ],
               ),
-              ?trailing,
-            ],
+            ),
           ),
           if (lease != null)
             LeaseBadge(
