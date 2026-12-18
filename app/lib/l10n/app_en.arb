@@ -357,10 +357,6 @@
       }
     }
   },
-  "foldersApplyCancel": "Cancel",
-  "@foldersApplyCancel": {
-    "description": "Cancel button of the Apply confirmation (focused by default)."
-  },
   "foldersApplied": "{count, plural, =1{1 save applied.} other{{count} saves applied.}}",
   "@foldersApplied": {
     "description": "Result of Apply: files written.",
@@ -822,6 +818,18 @@
   "timelineRestore": "Restore",
   "@timelineRestore": {
     "description": "Button on a history row that brings that version back."
+  },
+  "timelineRestoreFor": "Restore the version from {device}, {when}",
+  "@timelineRestoreFor": {
+    "description": "Screen-reader label of the restore button of one history row.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
   },
   "compareChoose": "Keep this one",
   "@compareChoose": {

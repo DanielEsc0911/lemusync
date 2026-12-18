@@ -24,17 +24,20 @@ class CompareHead {
   final int files;
 }
 
-/// The heads of a conflicted save, one column each: side by side from
-/// [LsSize.breakpointMedium], stacked below. Order follows [heads].
+/// The heads of a conflicted save, one column each: side by side only for
+/// exactly two heads from [LsSize.breakpointMedium], stacked otherwise. Order
+/// follows [heads]. [footer], if given, sits below the heads at full width.
 class ConflictCompare extends StatelessWidget {
   const ConflictCompare({
     super.key,
     required this.heads,
     required this.onChoose,
+    this.footer,
   });
 
   final List<CompareHead> heads;
   final ValueChanged<CompareHead> onChoose;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -42,19 +45,24 @@ class ConflictCompare extends StatelessWidget {
       final cards = [
         for (final h in heads) _HeadCard(head: h, onChoose: onChoose),
       ];
-      if (box.maxWidth >= LsSize.breakpointMedium) {
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: LsSpace.md,
-            children: [for (final card in cards) Expanded(child: card)],
-          ),
-        );
-      }
+      final sideBySide =
+          heads.length == 2 && box.maxWidth >= LsSize.breakpointMedium;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: LsSpace.md,
-        children: cards,
+        children: [
+          if (sideBySide)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: LsSpace.md,
+                children: [for (final card in cards) Expanded(child: card)],
+              ),
+            )
+          else
+            ...cards,
+          ?footer,
+        ],
       );
     },
   );

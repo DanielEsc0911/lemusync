@@ -32,8 +32,8 @@ class TimelineVersion {
 }
 
 /// A save's history, newest first, built lazily. Needs a bounded height (put
-/// it in an `Expanded` or a `SizedBox`). The current version has a marker and
-/// no Restore button.
+/// it in an `Expanded` or a `SizedBox`); inside a scrolling page use
+/// [SliverVersionTimeline]. The current version has a marker and no Restore.
 class VersionTimeline extends StatelessWidget {
   const VersionTimeline({
     super.key,
@@ -45,7 +45,25 @@ class VersionTimeline extends StatelessWidget {
   final ValueChanged<TimelineVersion> onRestore;
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [SliverVersionTimeline(versions: versions, onRestore: onRestore)],
+  );
+}
+
+/// The sliver form of [VersionTimeline], for a `CustomScrollView` that holds
+/// several timelines or other content. Rows are built lazily.
+class SliverVersionTimeline extends StatelessWidget {
+  const SliverVersionTimeline({
+    super.key,
+    required this.versions,
+    required this.onRestore,
+  });
+
+  final List<TimelineVersion> versions;
+  final ValueChanged<TimelineVersion> onRestore;
+
+  @override
+  Widget build(BuildContext context) => SliverList.builder(
     itemCount: versions.length,
     itemBuilder: (context, i) => Padding(
       padding: const EdgeInsets.only(bottom: LsSpace.sm),
@@ -120,9 +138,14 @@ class _Row extends StatelessWidget {
             ),
           ),
           if (!version.current)
-            OutlinedButton(
-              onPressed: () => onRestore(version),
-              child: Text(l.timelineRestore),
+            Semantics(
+              label: l.timelineRestoreFor(version.device, version.when),
+              button: true,
+              excludeSemantics: true,
+              child: OutlinedButton(
+                onPressed: () => onRestore(version),
+                child: Text(l.timelineRestore),
+              ),
             ),
         ],
       ),

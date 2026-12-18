@@ -90,6 +90,52 @@ void main() {
         ),
       );
       expect(find.byType(OutlinedButton).evaluate().length, lessThan(30));
+      expect(find.text('Desktop 999'), findsNothing);
+    });
+
+    testWidgets('restore button has a descriptive label', (t) async {
+      final h = t.ensureSemantics();
+      await t.pumpWidget(
+        _app(VersionTimeline(versions: [_v(2)], onRestore: (_) {})),
+      );
+      expect(
+        find.bySemanticsLabel('Restore the version from Desktop 2, 2 min ago'),
+        findsOneWidget,
+      );
+      h.dispose();
+    });
+
+    testWidgets('sliver form: two timelines in one CustomScrollView', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        _app(
+          CustomScrollView(
+            slivers: [
+              SliverVersionTimeline(
+                versions: [for (var i = 0; i < 1000; i++) _v(i)],
+                onRestore: (_) {},
+              ),
+              SliverVersionTimeline(
+                versions: [
+                  for (var i = 0; i < 1000; i++)
+                    TimelineVersion(
+                      id: 'b$i',
+                      device: 'Deck $i',
+                      when: 'w',
+                      size: 's',
+                    ),
+                ],
+                onRestore: (_) {},
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(t.takeException(), isNull);
+      expect(find.text('Desktop 0'), findsOneWidget);
+      expect(find.text('Desktop 999'), findsNothing);
+      expect(find.byType(OutlinedButton).evaluate().length, lessThan(30));
     });
 
     testWidgets('fits 200 % text at 320 px', (t) async {
@@ -169,6 +215,45 @@ void main() {
           width: 390,
         ),
       );
+      expect(
+        t.getTopLeft(find.text('Device 2')).dy,
+        greaterThan(t.getTopLeft(find.text('Device 1')).dy),
+      );
+    });
+
+    testWidgets('renders the footer below the heads', (t) async {
+      await t.pumpWidget(
+        _app(
+          ConflictCompare(
+            heads: [_h(1), _h(2)],
+            onChoose: (_) {},
+            footer: const Text('Play this copy'),
+          ),
+          width: 900,
+        ),
+      );
+      expect(
+        t.getTopLeft(find.text('Play this copy')).dy,
+        greaterThan(t.getTopLeft(find.text('Device 1')).dy),
+      );
+    });
+
+    testWidgets('3 heads at 600 dp stack; 200 % text does not overflow', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        _app(
+          SingleChildScrollView(
+            child: ConflictCompare(
+              heads: [_h(1), _h(2), _h(3)],
+              onChoose: (_) {},
+            ),
+          ),
+          width: 600,
+          scale: 2,
+        ),
+      );
+      expect(t.takeException(), isNull);
       expect(
         t.getTopLeft(find.text('Device 2')).dy,
         greaterThan(t.getTopLeft(find.text('Device 1')).dy),
