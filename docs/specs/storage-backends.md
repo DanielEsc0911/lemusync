@@ -57,7 +57,7 @@ Measured 2026-10-08 on Fedora 44 x86_64 with OpenDAL **0.59.4** (latest on crate
 | `webdav` | Nextcloud 35.0.1 | **not exposed** (`Unsupported`) | n/a | not exposed | yes, 1 s | yes | yes | 20/20 at once, 5/5 rounds | yes / yes |
 | `sftp` | OpenSSH 8.4p1 (`atmoz/sftp`) | yes (`create_new`) | **100/100** | no | yes, 1 s | yes | no | 20/20 at once, 5/5 rounds | fails / yes |
 | `fs` | tmpfs temp dir, default | yes (`O_EXCL`) | **100/100** | no | yes, ns | yes | no | 20/20 at once, 5/5 rounds | yes / yes |
-| `fs` | with `atomic_write_dir` | declared | **0/100 (both won every round)** | no | yes, ns | yes | no | 20/20 at once, 5/5 rounds | yes / yes |
+| `fs` | with `atomic_write_dir` | declared, but a check then rename | **0/100 (both won every round)** | no | yes, ns | yes | no | 20/20 at once, 5/5 rounds | yes / yes |
 | `gdrive` | Google Drive API v3, **live cloud** | **not exposed** (`Unsupported`) | n/a | not exposed | stat: yes, ms; list: **none** | yes | none | 10/10 at once, 5/5 rounds | yes / yes |
 
 How it was measured:
@@ -108,7 +108,14 @@ OpenDAL's `sftp` service (0.59.4) depends on the [`openssh`](https://docs.rs/ope
 - **Alternatives** (deferred by D25): pure-Rust SSH with [`russh`](https://crates.io/crates/russh) 0.64.1 + [`russh-sftp`](https://crates.io/crates/russh-sftp) 3.0.1, or libssh2 bindings via [`ssh2`](https://crates.io/crates/ssh2) 0.9.6 (versions from crates.io, 2026-10-08). Either would need a custom store adapter.
 
 ### `fs` and atomic writes
-OpenDAL's `fs` gets an atomic `if_not_exists` only without `atomic_write_dir`: it opens the target with `create_new` (`O_EXCL`) and writes in place, so a crash can leave a partial file. With `atomic_write_dir`, it writes a temp file and renames it, but `if_not_exists` becomes a check-then-rename and both racers won every round ([`services/fs/src/writer.rs`](https://github.com/apache/opendal/blob/v0.59.4/core/services/fs/src/writer.rs)). Neither mode gives atomic content and atomic create together (V-STORE-5).
+OpenDAL's `fs` has two modes. Default: `create_new` (`O_EXCL`) gives an atomic create, but it writes in place, so a reader can see a torn file. With `atomic_write_dir` it writes a temp file and renames it, but `if_not_exists` becomes `try_exists` then rename, and a rename overwrites silently: both racers won every round, while the capability still says `write_with_if_not_exists` ([`services/fs/src/writer.rs`](https://github.com/apache/opendal/blob/v0.59.4/core/services/fs/src/writer.rs)).
+
+`Store::fs` uses `atomic_write_dir` = `<root>/lemusync/.tmp` ([D66](../decisions.md)):
+- **Atomic content:** temp file, `sync_all`, rename. A reader sees the old or the new object, never a half-written one (a lease being renewed, [D60](../decisions.md)).
+- **Non-atomic create:** `Store::fs` reports no native create-only, so `CreateOnly` is the explicit stat-then-write ([Interface](#interface)). Two writers racing for one new name can both win. That is safe here because versions and blobs have unique names (D5), `repo.json` is read back after writing, and leases are written by overwrite and read back (D60).
+- **Crash leftovers:** a crash can leave files in `lemusync/.tmp`. On open, `Store::fs` deletes regular files directly in that folder with an mtime older than 24 h (best effort, errors ignored; symlinks and anything outside `.tmp` are never touched).
+- **Synced folders:** if the folder is also synced by Syncthing, Nextcloud or similar, exclude `lemusync/.tmp` from syncing.
+- **Windows:** an overwrite rename can fail with a sharing violation (raw os error 32) while antivirus or a sync client holds the target. That error is classified `Transient` and retried. Access denied (os error 5) stays `Auth`.
 
 ## Setup and testing a backend
 1. Enter the details (UI wizard, CLI `backend add`, or config).
@@ -124,12 +131,15 @@ Local services are answered in [Tested capabilities](#tested-capabilities-sp6). 
 - **V-STORE-2** Google Drive `drive.file` OAuth: desktop flow done 2026-10-08 ([Google Drive (live)](#google-drive-live)). Open: the mobile flow, whether Google accepts a Desktop-client code exchange without the secret (and how that fits OpenDAL requiring `client_secret` with `refresh_token`), and whether the public client needs brand verification (SP6).
 - **V-STORE-3** MEGA: live S4 test, security review of `mega`/`megalib`, MEGAcmd WebDAV. Pending accounts (SP6).
 - **V-STORE-4** A pure-Rust SFTP adapter for Windows, Android and iOS (deferred by [D25](../decisions.md#d25-sftp-only-on-linux-and-macos-for-now-2026-10-08)).
-- **V-STORE-5** `fs`: how `crates/store` gets both crash-safe writes and an atomic `create_only` (e.g. its own temp file + `link`/`renameat2(RENAME_NOREPLACE)`), and whether it works on SMB and synced folders (Phase 1).
+- **V-STORE-5** `fs`: content writes are atomic but `CreateOnly` is not ([`fs` and atomic writes](#fs-and-atomic-writes)). Open: an atomic create too (e.g. its own temp file + `link`/`renameat2(RENAME_NOREPLACE)`), and whether it works on SMB and synced folders (Phase 1).
   Until then, the engine verifies a blob that already exists (AEAD and keyed hash) before a new manifest may reference it. A corrupt one fails the upload with `blob_corrupt:<id>` and is never overwritten (I2), so it blocks uploads of that content until it is repaired (`crates/engine/src/repo.rs`, `put_blob`).
 - **V-STORE-6** CI S3 server for the conformance suite, since MinIO images weren't pullable on 2026-10-08 (SeaweedFS and RustFS worked). Decide in Phase 1.
 - **V-STORE-7** Answered by [D27](../decisions.md#d27-store-refreshes-google-tokens-itself-opendal-gets-only-an-access-token-2026-10-18) in Phase 1. Code: `crates/store/src/{oauth,gdrive}.rs` (refresh with a form body; OpenDAL gets only the access token and our rustls client). Still to do: an upstream OpenDAL issue.
 - **V-STORE-8** Drive duplicate names: two devices creating a shared name such as `repo.json` at once leave two files, and readers see the newest. Decide how `crates/store` handles this and whether to detect duplicates by listing raw file ids (Phase 1). Phase 1 handling: `init` refuses when `repo.json` already exists, and after writing it reads it back and compares the repo id. A mismatch means another device won the race, and `init` stops and tells the user to `join`.
 - **V-STORE-9** Drive trash: pruned data goes to the user's Drive trash. Retention and quota impact are untested. Decide whether pruning should permanently delete (Phase 6).
+- **V-STORE-10** A future SFTP adapter must write a temp file and rename it: OpenDAL's sftp overwrite truncates in place, so a torn lease could be observed ([D66](../decisions.md)).
+- **V-STORE-11** A future WebDAV adapter must confirm that PUT is atomic (the target is never seen partial) on the target servers.
+- **V-STORE-12** Engine: consider treating an unreadable lease whose mtime is younger than one lease TTL as live. That bounds D66's "blocks forever" concern to one TTL. Evaluate once a non-atomic backend exists; not implemented.
 
 ## Open questions
 - **Follow-up (D25):** the Linux `.deb` and `.rpm` should *recommend* `openssh-client` / `openssh-clients` so SFTP works out of the box. Packaging isn't changed yet.
