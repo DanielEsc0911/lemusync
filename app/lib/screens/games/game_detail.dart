@@ -16,6 +16,7 @@ import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../call_error.dart';
+import '../flows/play_sheet.dart';
 import '../flows/resolve.dart';
 import '../flows/restore.dart';
 import '../home/home_screen.dart' show Clock;
@@ -162,7 +163,8 @@ class _GameDetailState extends State<GameDetail> {
     final r = _leases;
     if (r is! CallOk<List<LeaseDto>>) return null;
     for (final l in r.value) {
-      if (!l.ours &&
+      // Held elsewhere, or ours and no longer renewed (Release).
+      if ((!l.ours || !l.live) &&
           l.player == player &&
           l.emulator == widget.emulator &&
           l.game == widget.gameKey) {
@@ -205,12 +207,44 @@ class _GameDetailState extends State<GameDetail> {
     return null;
   }
 
-  /// The one owner of a stream's action slot: Resolve when conflicted, then
-  /// the caller's actions. A Wrap, so Spanish at 390 px never overflows.
+  Future<void> _onRelease() async {
+    final l = AppLocalizations.of(context);
+    final yes = await ConfirmDialog.show(
+      context,
+      title: l.leaseReleaseTitle,
+      body: l.leaseReleaseBody,
+      confirmLabel: l.leaseRelease,
+      destructive: true,
+    );
+    if (!yes || !mounted) return;
+    final r = await AppScope.of(context).link.leaseRelease(widget.gameKey);
+    if (!mounted) return;
+    if (r is CallFailed<int>) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(setupErrorText(l, r.state))));
+    }
+    await _load();
+  }
+
+  /// The one owner of a stream's action slot: Resolve when conflicted, Play
+  /// (on the first stream only: the player comes from the app's players, not
+  /// from the stream), Release for this device's stale lease, then the
+  /// caller's actions. A Wrap, so Spanish at 390 px never overflows.
   Widget? _trailing(String player) {
     final k = _conflictOf(player);
     final extra = widget.streamActions?.call(context, player);
-    if (k == null && extra == null) return null;
+    final game = _find(
+      AppScope.of(context).state.games,
+      widget.emulator,
+      widget.gameKey,
+    );
+    final play =
+        game != null &&
+        _players().firstOrNull == player &&
+        canPlay(context, game);
+    final lease = _leaseOf(player);
+    final release = lease != null && lease.ours && !lease.live;
+    if (k == null && extra == null && !play && !release) return null;
     return Wrap(
       spacing: LsSpace.sm,
       runSpacing: LsSpace.sm,
@@ -220,6 +254,16 @@ class _GameDetailState extends State<GameDetail> {
           FilledButton(
             onPressed: () => openResolveFor(context, k, clock: widget.clock),
             child: Text(AppLocalizations.of(context).resolveAction),
+          ),
+        if (play)
+          FilledButton(
+            onPressed: () => playGame(context, game, clock: widget.clock),
+            child: Text(playLabel(context)),
+          ),
+        if (release)
+          OutlinedButton(
+            onPressed: _onRelease,
+            child: Text(AppLocalizations.of(context).leaseRelease),
           ),
         ?extra,
       ],

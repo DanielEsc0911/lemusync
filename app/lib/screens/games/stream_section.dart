@@ -76,6 +76,7 @@ class StreamSection extends StatelessWidget {
               device: lease.device,
               age: relative(l, now, lease.renewedMs.toInt()),
               stale: !lease.live,
+              ours: lease.ours,
             ),
         ],
       ),

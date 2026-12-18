@@ -73,6 +73,7 @@ Future<void> feed(
   dto.StatusDto? st,
   dto.SessionDto? sess,
   List<dto.RecentDto> recent = const [],
+  List<String> players = const ['Daniel'],
 }) async {
   link.emit(
     dto.LinkEvent.snapshot(
@@ -81,7 +82,7 @@ Future<void> feed(
         status: st,
         session: sess,
         device: 'deck',
-        players: const ['Daniel'],
+        players: players,
       ),
     ),
   );

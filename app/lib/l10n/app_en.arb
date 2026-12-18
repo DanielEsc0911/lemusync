@@ -973,5 +973,136 @@
   "flowDone": "Done",
   "@flowDone": {
     "description": "Button that closes a finished flow."
+  },
+  "playAs": "Play as…",
+  "@playAs": {
+    "description": "Label of the game detail button when several players exist; it opens a player picker."
+  },
+  "playPickTitle": "Play as",
+  "@playPickTitle": {
+    "description": "Title of the player picker."
+  },
+  "playBusyOther": "Another game is already running. Wait for it to finish.",
+  "@playBusyOther": {
+    "description": "Shown when Play is tapped while another game's session runs."
+  },
+  "playSheetTitle": "Play {game}",
+  "@playSheetTitle": {
+    "description": "Title of the play sheet.",
+    "placeholders": {
+      "game": {
+        "type": "String"
+      }
+    }
+  },
+  "playPulling": "Getting the latest save…",
+  "@playPulling": {
+    "description": "Play sheet step: the save is being downloaded before the emulator starts."
+  },
+  "playWaiting": "Waiting for the other device to let go of this game…",
+  "@playWaiting": {
+    "description": "Play sheet step: waiting for another device's lease."
+  },
+  "playPlaying": "The emulator is running. You can close this; your save uploads when the game ends.",
+  "@playPlaying": {
+    "description": "Play sheet step while the emulator runs."
+  },
+  "playUploading": "Uploading your save…",
+  "@playUploading": {
+    "description": "Play sheet step after the emulator exits."
+  },
+  "playDone": "Done. Uploaded {files}, {size}.",
+  "@playDone": {
+    "description": "Play sheet result with the uploaded files count text and size.",
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "playDoneUnchanged": "Done. There was nothing new to upload.",
+  "@playDoneUnchanged": {
+    "description": "Play sheet result when the save did not change."
+  },
+  "playLeaseTitle": "Another device has this game",
+  "@playLeaseTitle": {
+    "description": "Title of the lease question."
+  },
+  "playLeaseHeld": "Playing at the same time could overwrite progress. You can wait for it to finish.",
+  "@playLeaseHeld": {
+    "description": "Body of the lease question when the lease is live."
+  },
+  "playLeaseStaleHint": "That device stopped responding. You can take over and play here.",
+  "@playLeaseStaleHint": {
+    "description": "Body of the lease question when the lease is stale."
+  },
+  "playWait": "Wait",
+  "@playWait": {
+    "description": "Lease question action."
+  },
+  "playAnyway": "Play anyway",
+  "@playAnyway": {
+    "description": "Lease question action."
+  },
+  "playTakeOver": "Take over",
+  "@playTakeOver": {
+    "description": "Lease question action, only for a stale lease."
+  },
+  "playAnywayTitle": "Play anyway?",
+  "@playAnywayTitle": {
+    "description": "Confirmation title."
+  },
+  "playAnywayBody": "Two devices will write the same save. One of them can overwrite the other's progress.",
+  "@playAnywayBody": {
+    "description": "Confirmation body for Play anyway."
+  },
+  "playTakeOverTitle": "Take over this game?",
+  "@playTakeOverTitle": {
+    "description": "Confirmation title."
+  },
+  "playTakeOverBody": "{device} stopped responding. You will play here instead; progress it has not synced may be lost.",
+  "@playTakeOverBody": {
+    "description": "Confirmation body for Take over.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "playConflictTitle": "Two versions of this save",
+  "@playConflictTitle": {
+    "description": "Title of the conflict question in the play sheet."
+  },
+  "playConflictBody": "Choose which one to play. The others stay in history.",
+  "@playConflictBody": {
+    "description": "Body of the conflict question."
+  },
+  "playLocalCopy": "Play this device's copy",
+  "@playLocalCopy": {
+    "description": "Conflict question footer action."
+  },
+  "leaseRelease": "Release",
+  "@leaseRelease": {
+    "description": "Button that releases this device's stale lease."
+  },
+  "leaseReleaseTitle": "Release this lease?",
+  "@leaseReleaseTitle": {
+    "description": "Confirmation title."
+  },
+  "leaseReleaseBody": "This device stopped renewing its claim on this game. Releasing it lets any device play it again.",
+  "@leaseReleaseBody": {
+    "description": "Confirmation body for Release."
+  },
+  "leaseOursStale": "Not renewed from this device · {age}",
+  "@leaseOursStale": {
+    "description": "Badge text for this device's own stale lease.",
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
   }
 }

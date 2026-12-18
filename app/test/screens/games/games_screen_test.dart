@@ -134,17 +134,20 @@ void main() {
     await t.pump();
   }
 
-  testWidgets('one card per entry in order, no Play, tappable', (t) async {
-    await pump(t, [
-      entry('a', name: 'Alpha'),
-      entry('b', name: 'Beta'),
-      entry('c'),
-    ]);
-    final cards = t.widgetList<GameCard>(find.byType(GameCard)).toList();
-    expect(cards.map((c) => c.title), ['Alpha', 'Beta', 'c']);
-    expect(find.byType(IconButton), findsNothing);
-    expect(cards.every((c) => c.onPlay == null && c.onTap != null), isTrue);
-  });
+  testWidgets(
+    'one card per entry in order, Play on launchable ones, tappable',
+    (t) async {
+      await pump(t, [
+        entry('a', name: 'Alpha'),
+        entry('b', name: 'Beta'),
+        entry('c'),
+      ]);
+      final cards = t.widgetList<GameCard>(find.byType(GameCard)).toList();
+      expect(cards.map((c) => c.title), ['Alpha', 'Beta', 'c']);
+      // The harness has a player and no Android picker: every card can play.
+      expect(cards.every((c) => c.onPlay != null && c.onTap != null), isTrue);
+    },
+  );
 
   testWidgets('not launchable shows the no-file marker', (t) async {
     await pump(t, [entry('a', launchable: false)]);

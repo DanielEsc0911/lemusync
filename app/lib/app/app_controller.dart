@@ -8,6 +8,7 @@ import '../bridge/link/model.dart' as dto;
 import 'app_state.dart';
 import 'call_result.dart';
 import 'daemon_link.dart';
+import 'play_session.dart';
 
 /// Holds the live [AppState], fed by the daemon link (app-shell spec, App
 /// state). Never throws to the UI; notifies only when the state changed.
@@ -24,6 +25,34 @@ class AppController extends ChangeNotifier {
   int _conflictsGeneration = 0;
 
   AppState get state => _state;
+
+  PlayController? _play;
+
+  /// The play session that runs now, or null. One at a time.
+  PlayController? get activePlay => (_play?.finished ?? true) ? null : _play;
+
+  /// Starts a play session, or returns the one already running for the same
+  /// game (a second tap reuses it). Null when another game's session runs:
+  /// the daemon owns one session, so the app never starts a second.
+  PlayController? startPlay({
+    required String player,
+    required String emulator,
+    required String game,
+    String? name,
+  }) {
+    if (_disposed) return null;
+    final running = activePlay;
+    if (running != null) return running.isFor(emulator, game) ? running : null;
+    _play?.dispose();
+    final p = PlayController(
+      _link.play(player: player, emulator: emulator, game: game),
+      player: player,
+      emulator: emulator,
+      game: game,
+      name: name,
+    )..start();
+    return _play = p;
+  }
 
   /// Starts listening to the link's events. Calling it twice does nothing.
   void start() {
@@ -152,6 +181,7 @@ class AppController extends ChangeNotifier {
     _disposed = true;
     unawaited(_sub?.cancel());
     _sub = null;
+    _play?.dispose();
     super.dispose();
   }
 }

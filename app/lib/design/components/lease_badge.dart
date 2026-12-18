@@ -16,6 +16,7 @@ class LeaseBadge extends StatelessWidget {
     required this.device,
     required this.age,
     required this.stale,
+    this.ours = false,
   });
 
   final String device;
@@ -24,11 +25,18 @@ class LeaseBadge extends StatelessWidget {
   final String age;
   final bool stale;
 
+  /// This device's own stale lease: says it is not renewed from here.
+  final bool ours;
+
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).extension<LsColors>()!;
     final l = AppLocalizations.of(context);
-    final text = stale ? l.leaseStale(device, age) : l.leaseInUse(device, age);
+    final text = ours
+        ? l.leaseOursStale(age)
+        : stale
+        ? l.leaseStale(device, age)
+        : l.leaseInUse(device, age);
     return Semantics(
       container: true,
       label: text,

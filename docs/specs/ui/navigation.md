@@ -45,6 +45,8 @@ Welcome → Join → Storage → Passphrase *or* recovery key → This device (r
 ### Play (launcher mode)
 Games → game → **Play** (as default player; "Play as…" to choose) → pulling (live status) → lease check (if held elsewhere: Wait / Play anyway / Take over if stale) → emulator runs (session status) → on return: uploading → done.
 
+**As built (3c Task 8).** Play shows only when the game is launchable and the platform can launch (not Android, D64) and the app knows a player. **Default-player rule:** with one player, **Play** starts at once as that player; with two or more the button reads **Play as…** and opens a picker (no implicit default; cancelling starts nothing). The card's Play button (grid) and game detail (first stream's action slot) share it. The sheet (`PlaySheet`, `screens/flows/play_sheet.dart`) shows pulling, waiting for the lease, emulator running (with Close), uploading, then Done ("Uploaded 2 files, 1.5 MB", or nothing new) or the localized text for the failure code. A question is answered only from a tap: lease (below) or conflict (`ConflictCompare`: **Keep this one** answers `Keep { version }`, the footer **Play this device's copy** answers `Keep { None }`). Closing the sheet on a question answers `Refuse`; closing it while the emulator runs leaves the session alone (the daemon owns it). The session lives in `AppController` (`PlayController`), not in the sheet: Home's session overlay takes over. One session at a time: Play on the same game reopens the running sheet; on another game it shows "Another game is already running" and starts nothing. No CLI line is shown for a failed play.
+
 ### Resolve conflict
 Notification or Home attention item → **Compare** (heads side by side) → Choose → confirmation → done. The other versions stay in history.
 
@@ -52,6 +54,8 @@ Notification or Home attention item → **Compare** (heads side by side) → Cho
 
 ### Lease warning
 Notification → game detail with lease info → Wait / Play anyway / Take over (stale only, with confirmation).
+
+**As built (3c Task 8).** Lease question in the play sheet: "Another device has this game", the `LeaseBadge`, then **Wait** (answers at once), **Play anyway** (confirm: two devices will write the same save; destructive, Cancel first) and, only when the lease is stale (`!live`), **Take over** (confirm). In game detail a lease held elsewhere (`!ours`) shows the badge; this device's own lease that stopped renewing (`ours && !live`) shows "Not renewed from this device" and **Release** (confirm, then `lease_release`; a failure shows its localized text in a snackbar). A live own lease shows nothing. On Android the detail shows the lease with Release only (D64): no Play there.
 
 ### Restore a version
 Games → game → History → version → **Restore** (shows "your current save will be backed up") → confirm → done.

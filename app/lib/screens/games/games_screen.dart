@@ -8,6 +8,7 @@ import '../../design/tokens/space.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import '../flows/play_sheet.dart';
 import '../home/home_screen.dart' show Clock;
 import 'game_detail.dart';
 import 'game_grid.dart';
@@ -88,6 +89,9 @@ class _GamesScreenState extends State<GamesScreen> {
     _push(game.emulator, game.key);
   }
 
+  void _play(dto.GameEntry game) =>
+      playGame(context, game, clock: widget.clock);
+
   void _close() {
     setState(() => _pane = null);
     final opener = _opener;
@@ -123,6 +127,11 @@ class _GamesScreenState extends State<GamesScreen> {
                   state: state,
                   now: widget.clock(),
                   onOpen: _open,
+                  onPlay:
+                      AppScope.pickerOf(context)?.needsApply == true ||
+                          state.players.isEmpty
+                      ? null
+                      : _play,
                   selected: pane,
                 ),
               ),
