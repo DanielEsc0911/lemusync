@@ -86,7 +86,9 @@ mod tests {
 
     #[test]
     fn android_locations_stay_under_files_dir() {
-        let files = Path::new("/data/app/files");
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        let files = files.as_path();
         let l = Locations::android(files);
         for p in [
             &l.config_dir,
