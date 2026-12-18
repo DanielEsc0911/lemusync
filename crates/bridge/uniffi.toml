@@ -1,0 +1,3 @@
+# Android below API 28 lacks Reference.reachabilityFence; this turns off the Java 9+ features.
+[bindings.kotlin]
+java_8_compatible = true
