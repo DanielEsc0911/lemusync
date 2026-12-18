@@ -33,7 +33,16 @@ Answered 2026-11-26: 1 → [D46](../../decisions.md#d46-secrets-typed-in-the-des
 
 ## Order
 
-Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (games flows) after 3b's review. Tasks 9–12 (setup flows) follow the games flows. Task 13 is the gate: stop and wait for the maintainer. Tasks 9–12 run in the [Phase 4a plan](phase-4a-android-setup.md) instead ([D61](../../decisions.md#d61-android-setup-comes-before-the-rest-of-3c-and-m3-2026-11-29)).
+Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (games flows) after 3b's review. As run on 2026-12-18 (the maintainer asked for unattended work; 3b's review is still open, so any change it asks for lands on top): 5 → 6 → 7 → 8 → 13 (7 and 8 both edit game detail's stream section, so they run in sequence). Tasks 9–12 (setup flows) follow the games flows. Task 13 is the gate: stop and wait for the maintainer. Tasks 9–12 run in the [Phase 4a plan](phase-4a-android-setup.md) instead ([D61](../../decisions.md#d61-android-setup-comes-before-the-rest-of-3c-and-m3-2026-11-29)).
+
+## Android deltas for Tasks 5–8 and 13 (added 2026-12-18, D61–D64)
+
+Phase 4a shipped the Android app before these tasks, so every game flow runs on Android too (F3: same destinations and steps), with these deltas and no others:
+- **No CLI lines on Android.** Wherever a flow shows a `lemusync …` line (errors, empty states), pass `cli: null` when `AppScope.pickerOf(context)?.needsApply == true`, as Home and the setup steps do.
+- **No Play on Android.** D64: no launching or process detection until Phase 4b. The test is `AppScope.pickerOf(context)?.needsApply == true` (the same signal as the CLI-line rule). `GameCard.onPlay` stays null and game detail shows no Play button there; the lease section still shows who holds a lease (read-only, plus Release for this device's stale lease).
+- **Restore and Resolve write the mirror, not Dolphin's folder (D63).** After a successful `restore` or `resolve` on Android, call `AppScope.foldersOf(context)?.refresh()` so Home's Apply banner shows; the done message says the save goes into the emulator's folder after **Apply** (new ARB key `flowAfterApply`, en and es). Desktop is unchanged.
+- **Goldens stay Linux-rendered.** Tasks 6, 7 and 8 each add 1 golden with the Android capability set (fake picker, `needsApply: true`) at 390, light, en (Task 6 → 5 PNGs, Task 7 → 3, Task 8 → 5); Task 5 adds none; Task 13 runs its 200 % and 320 px checks with the Android capability set too.
+- **Lease terms (every task).** `LeaseDto` has `live` and `ours`: stale = `!live`; held elsewhere = `!ours`; Release shows only when `ours && !live`. `LeaseBadge`'s `age` is computed from `renewedMs`.
 
 ## File map
 
@@ -102,7 +111,7 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Files:** `app/lib/design/components/{version_timeline,lease_badge,conflict_compare,confirm_dialog}.dart`, gallery entries, widget tests and goldens, `docs/specs/ui/design-system.md` §Components and §Code paths.
 
-**Interfaces:** `VersionTimeline(versions, onRestore)`: newest first, device, time, size, "current" marker; lazy. `LeaseBadge(device, age, stale)`: "In use on {device} · {age}" with an icon, stale says so (not color alone). `ConflictCompare(heads, onChoose)`: one column per head (device, time, size, files), side by side at ≥ 600 dp, stacked below. `ConfirmDialog(title, body, confirmLabel, destructive)`: Cancel is the default focus.
+**Interfaces:** `VersionTimeline(versions, onRestore)`: newest first, device, time, size, "current" marker; lazy. `LeaseBadge(device, age, stale)`: "In use on {device} · {age}" with an icon, stale says so (not color alone). `ConflictCompare(heads, onChoose)`: one column per head (device, time, size, files), side by side at ≥ 600 dp, stacked below. `ConfirmDialog(title, body, confirmLabel, destructive)`: Cancel is the default focus. It replaces the private `_ConfirmDialog` in `app/lib/screens/home/apply_banner.dart` and the confirm `AlertDialog` in `app/lib/screens/setup/map_accounts_step.dart`, so the design system has one confirm; their existing tests stay green.
 
 - [ ] **Step 1: failing tests:** semantics labels, 200 % text at 320 px, keyboard focus order, Cancel focused first, lazy timeline with 1000 versions. Goldens: each component at 390 and 900, light and dark, en (8 PNGs), opened and reviewed.
 - [ ] **Step 2–4:** FAIL, implement with tokens only, `cargo xtask brand --check`, `just check`.
@@ -110,9 +119,9 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 ### Task 6: game detail and Restore
 
-**Files:** `app/lib/screens/games/game_detail.dart`, `app/lib/screens/flows/restore.dart` (+ controller), `games_screen.dart` (cards get `onTap`; cards become focusable: 3b's pinning test changes), tests, `docs/specs/ui/app-shell.md`, navigation §Restore.
+**Files:** `app/lib/screens/games/game_detail.dart`, `app/lib/screens/flows/restore.dart` (+ controller), `games_screen.dart`/`game_grid.dart` (pass the existing `GameCard.onTap`, don't add a callback; cards become focusable: 3b's pinning test changes), tests, `docs/specs/ui/app-shell.md`, navigation §Restore.
 
-**Flow:** Games → card → detail (pushed full screen below 1200 dp; side pane at ≥ 1200 dp, navigation §Adaptive containers) → one section per player stream (`LeaseBadge` when a lease is held elsewhere, last version, History) → version → **Restore** → `ConfirmDialog` ("your current save will be backed up") → progress (`TransferProgress` for that game) → done banner, list refreshed. With several players the detail asks "which player" by showing each stream separately (no hidden default).
+**Flow:** Games → card → detail (pushed full screen below 1200 dp; side pane at ≥ 1200 dp, navigation §Adaptive containers) → one section per player stream (`LeaseBadge` when a lease is held elsewhere, last version, History) → version → **Restore** → `ConfirmDialog` ("your current save will be backed up") → progress (`TransferProgress` for that game) → done banner, list refreshed. With several players the detail asks "which player" by showing each stream separately (no hidden default). Restore's `what` is `VersionDto.id`; `history`'s local `backups` are not listed in 3c. The stream section exposes a trailing action slot per stream, which Tasks 7 (Resolve) and 8 (Play, lease actions) fill.
 
 - [ ] **Step 1: failing tests** (fake link): open detail from card tap and from keyboard (Enter); side pane at 1200; history loads on open and on `last_sync_ms` change; Restore asks, Cancel does nothing, Confirm calls `restore` once with the right ids; error code → localized text + `lemusync history` line; Back returns focus to the card. Goldens: detail at 390 and 1400, light, en and es (4 PNGs).
 - [ ] **Step 2–4:** FAIL, implement, checks.
@@ -121,6 +130,8 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 ### Task 7: Resolve conflict
 
 **Files:** `app/lib/screens/flows/resolve.dart` (+ controller), Home's attention banner (conflicts → opens the flow), game detail (a conflicted stream shows "Resolve"), `AppState.cardStatus` (a conflicted stream's card shows `attention`: closes the 3b gap noted in app-shell §App state), tests, docs.
+
+**State:** add `final List<ConflictDto> conflicts` to `AppState` (copyWith, ==, hashCode). `AppController` fetches `link.conflicts()` on the snapshot and whenever `status.conflicts` changes. `cardStatus` returns `attention` when a conflict matches the entry's `emulator` and `game == key` (case-insensitive). Update app-shell §App state's gap note.
 
 **Flow:** Home attention item or game detail → `ConflictCompare` → choose → `ConfirmDialog` ("the other versions stay in history") → `resolve` → done. With several conflicts, Home's item opens a list first.
 
@@ -131,10 +142,10 @@ Tasks 1–4 (spec and bridge) run first and need no UI decision. Tasks 5–8 (ga
 
 **Files:** `app/lib/screens/flows/play_sheet.dart` (+ controller), `GameCard.onPlay` wired for launchable games, game detail Play, lease section (Wait / Play anyway / Take over when stale; Release when this device holds a stale lease, `lease_release`), tests, docs (navigation §Play and §Lease warning as built).
 
-**Flow:** Play (default player; "Play as…" when the repo has several) → sheet: pulling → lease question if held elsewhere (Wait / Play anyway / Take over only when stale, Take over and Play anyway confirm) → conflict question (choose a head or play this device's copy) → emulator running (the 3b session overlay takes over Home) → uploading → done. Closing the sheet while the emulator runs keeps the session (the daemon owns it); closing it on a question answers `Refuse`.
+**Flow:** Play shows only when `game.launchable` is true and the platform can launch (not on Android). Default player = the only entry of `AppState.players`; with 2 or more the button reads "Play as…" and opens a player picker, with no implicit default. Play → sheet: pulling → lease question if held elsewhere (Wait / Play anyway / Take over only when stale, Take over and Play anyway confirm) → conflict question (choose a head or play this device's copy) → emulator running (the 3b session overlay takes over Home) → uploading → done. Closing the sheet while the emulator runs keeps the session (the daemon owns it); closing it on a question answers `Refuse`.
 
-- [ ] **Step 1: failing tests:** each step renders; each answer sent once; dismissing on a question sends `Refuse`; dismiss while playing does not stop the session; `Done` shows the upload result; `Failed` shows the code text; Play hidden for a game with no file; "Play as…" only with several players. Goldens: sheet on the lease question at 390 and 900, light, en and es (4 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(app): play a game with lease and conflict questions`.
+- [ ] **Step 1: failing tests:** each step renders; each answer sent once; dismissing on a question sends `Refuse`; dismiss while playing does not stop the session; `Done` shows the upload result; `Failed` shows the code text; Play hidden when `launchable` is false and with the Android capability set; "Play as…" only with several players. Goldens: sheet on the lease question at 390 and 900, light, en and es (4 PNGs).
+- [ ] **Step 2–4, Step 5:** as above. Docs also: navigation §Lease warning says that on Android the detail shows the lease with Release only (D64), and §Play names the default-player rule. **Commit** `feat(app): play a game with lease and conflict questions`.
 
 ### Task 9: bridge setup calls
 
