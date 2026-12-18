@@ -16,6 +16,7 @@ import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../call_error.dart';
+import '../flows/resolve.dart';
 import '../flows/restore.dart';
 import '../home/home_screen.dart' show Clock;
 import '../home/status_mapper.dart';
@@ -193,6 +194,34 @@ class _GameDetailState extends State<GameDetail> {
     }
   }
 
+  ConflictDto? _conflictOf(String player) {
+    for (final k in AppScope.of(context).state.conflicts) {
+      if (k.player == player &&
+          k.emulator.toLowerCase() == widget.emulator.toLowerCase() &&
+          k.game.toLowerCase() == widget.gameKey.toLowerCase()) {
+        return k;
+      }
+    }
+    return null;
+  }
+
+  Widget? _trailing(String player) {
+    final k = _conflictOf(player);
+    final extra = widget.streamActions?.call(context, player);
+    if (k == null) return extra;
+    final resolve = FilledButton(
+      onPressed: () => openResolveFor(context, k, clock: widget.clock),
+      child: Text(AppLocalizations.of(context).resolveAction),
+    );
+    return extra == null
+        ? resolve
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: LsSpace.sm,
+            children: [resolve, extra],
+          );
+  }
+
   String? _cli(String player) {
     if (AppScope.pickerOf(context)?.needsApply == true) return null;
     return 'lemusync history ${widget.gameKey} --emu ${widget.emulator} '
@@ -295,7 +324,7 @@ class _GameDetailState extends State<GameDetail> {
                   lease: _leaseOf(p),
                   now: now,
                   cli: _cli(p),
-                  trailing: widget.streamActions?.call(context, p),
+                  trailing: _trailing(p),
                   onRetry: _load,
                   onRestore: (v) => _onRestore(p, v),
                 ),

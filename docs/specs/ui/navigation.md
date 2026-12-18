@@ -48,6 +48,8 @@ Games → game → **Play** (as default player; "Play as…" to choose) → pull
 ### Resolve conflict
 Notification or Home attention item → **Compare** (heads side by side) → Choose → confirmation → done. The other versions stay in history.
 
+**As built (3c Task 7).** Home's conflict banner gets a **Review** action (shown once the conflicts are loaded): one conflict opens the compare screen, several open a list first (game, emulator, player; a tap opens its compare). Game detail shows **Resolve** on a conflicted stream. The compare screen (`ResolvePage`) shows `ConflictCompare` (side by side for two heads from 600 dp) → **Keep this one** → confirmation ("The version from {device}, {when}, becomes your save. The other versions stay in history, so you can restore them later."; Cancel has the focus) → busy → done banner with Done. Cancel sends nothing. Errors: localized text by code plus `lemusync conflicts` where there is a terminal. On Android there is no CLI line and the done message points to **Apply** on Home (the folders controller refreshes). The head's `version` is the `keep` argument.
+
 ### Lease warning
 Notification → game detail with lease info → Wait / Play anyway / Take over (stale only, with confirmation).
 

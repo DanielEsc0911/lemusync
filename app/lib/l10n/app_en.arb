@@ -909,5 +909,69 @@
   "flowAfterApply": "Done. The save goes into the emulator's folder after you tap Apply on Home.",
   "@flowAfterApply": {
     "description": "A restore or resolve finished on Android: the save is in LemuSync's mirror and waits for Apply."
+  },
+  "resolveAction": "Resolve",
+  "@resolveAction": {
+    "description": "Button on a conflicted stream of the game detail that opens the resolve flow."
+  },
+  "homeConflictsReview": "Review",
+  "@homeConflictsReview": {
+    "description": "Action on Home's conflict banner that opens the resolve flow."
+  },
+  "resolveTitle": "Resolve a conflict",
+  "@resolveTitle": {
+    "description": "Title of the resolve flow screen."
+  },
+  "resolveListTitle": "Conflicts",
+  "@resolveListTitle": {
+    "description": "Title of the list of conflicted saves, shown when there are several."
+  },
+  "resolveIntro": "The save of {player} in {game} changed on more than one device. Choose the version to keep.",
+  "@resolveIntro": {
+    "description": "Lead of the resolve flow. {player} owns the save, {game} is the game name.",
+    "placeholders": {
+      "player": {
+        "type": "String"
+      },
+      "game": {
+        "type": "String"
+      }
+    }
+  },
+  "resolveConfirmTitle": "Keep this version?",
+  "@resolveConfirmTitle": {
+    "description": "Title of the resolve confirmation."
+  },
+  "resolveConfirmBody": "The version from {device}, {when}, becomes your save. The other versions stay in history, so you can restore them later.",
+  "@resolveConfirmBody": {
+    "description": "Body of the resolve confirmation. {device} wrote the version, {when} is a relative time.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "resolveConfirmKeep": "Keep this version",
+  "@resolveConfirmKeep": {
+    "description": "Confirm button of the resolve confirmation."
+  },
+  "resolveBusy": "Resolving…",
+  "@resolveBusy": {
+    "description": "Shown while a conflict is being resolved."
+  },
+  "resolveDone": "Resolved. The other versions stay in history.",
+  "@resolveDone": {
+    "description": "A conflict was resolved (desktop)."
+  },
+  "resolveNone": "No conflicts left.",
+  "@resolveNone": {
+    "description": "Shown when the list of conflicts is empty."
+  },
+  "flowDone": "Done",
+  "@flowDone": {
+    "description": "Button that closes a finished flow."
   }
 }

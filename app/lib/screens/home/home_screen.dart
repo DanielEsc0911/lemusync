@@ -15,6 +15,7 @@ import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
+import '../flows/resolve.dart';
 import '../setup/setup_flow.dart';
 import 'apply_banner.dart';
 import 'recent_games.dart';
@@ -199,9 +200,15 @@ class _HomeScreenState extends State<HomeScreen> {
         LsBanner(
           tone: LsStatus.attention,
           message: l.homeConflicts(status.conflicts),
+          actionLabel: state.conflicts.isEmpty ? null : l.homeConflictsReview,
+          onAction: state.conflicts.isEmpty
+              ? null
+              : () => openResolve(context, clock: widget.clock),
         ),
-        _Lead(l.homeConflictsCli),
-        const _Commands(['lemusync conflicts']),
+        if (AppScope.pickerOf(context)?.needsApply != true) ...[
+          _Lead(l.homeConflictsCli),
+          const _Commands(['lemusync conflicts']),
+        ],
       ],
       if (status.foreignLeases > 0) ...[
         const SizedBox(height: LsSpace.md),

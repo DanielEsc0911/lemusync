@@ -42,7 +42,7 @@ Built (3b Task 5). One `AppController` (a `ChangeNotifier`, no new package; `app
 - `refresh()` (Retry and app resume) fetches the snapshot and the games; a failed games fetch changes nothing. `AppScope` (`app_scope.dart`) exposes the controller through an `InheritedNotifier` and calls `refresh()` on the `resumed` lifecycle state only.
 
 - `lsStatus` maps the seven daemon states one to one onto the design system's `LsStatus`. `playing` is true when a session is active and the status is synced; any other status keeps its own headline and shows the session as a secondary line.
-- Per-game card status is derived: `syncing` when progress was seen for that game since the last non-syncing status, else the global status when it is offline, paused or error, else synced. `attention` is not attributed to a card in 3b (the wire has no per-game attention). Decided by the maintainer on 2026-11-01.
+- Per-game card status is derived: `syncing` when progress was seen for that game since the last non-syncing status, else the global status when it is offline, paused or error, else synced. A conflict on one of the game's streams (`AppState.conflicts`, matched on emulator and key, case-insensitive) makes the card `attention` (3c Task 7). Global attention (leases) and scanning still show synced on cards (the wire has no per-game lease attention). `AppState.conflicts` is fetched with `DaemonLink.conflicts()` on the snapshot and whenever `status.conflicts` changes, never polled; a stale answer is dropped (generation counter) and a failed fetch keeps the last list. First decided by the maintainer on 2026-11-01.
 - Missed events are invisible to clients, so the refresh triggers above are the recovery.
 
 ## Destinations as built (3b)

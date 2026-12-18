@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../bridge/link/calls.dart';
+import '../bridge/link/flow_model.dart' show ConflictDto;
 import '../bridge/link/model.dart' as dto;
 import 'app_state.dart';
+import 'call_result.dart';
 import 'daemon_link.dart';
 
 /// Holds the live [AppState], fed by the daemon link (app-shell spec, App
@@ -19,6 +21,7 @@ class AppController extends ChangeNotifier {
   AppState _state = AppState.initial();
   StreamSubscription<dto.LinkEvent>? _sub;
   bool _disposed = false;
+  int _conflictsGeneration = 0;
 
   AppState get state => _state;
 
@@ -58,7 +61,38 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Fetches the conflicts again (after a resolve). Without conflicts in the
+  /// status there is nothing to fetch. A failed fetch keeps the last list; a
+  /// stale answer (a newer fetch started) is dropped.
+  Future<void> refreshConflicts() async {
+    final gen = ++_conflictsGeneration;
+    if ((_state.status?.conflicts ?? 0) == 0) {
+      _set(_state.copyWith(conflicts: const []));
+      return;
+    }
+    final CallResult<List<ConflictDto>> r;
+    try {
+      r = await _link.conflicts();
+    } on Object {
+      return;
+    }
+    if (_disposed || gen != _conflictsGeneration) return;
+    if (r is CallOk<List<ConflictDto>>) {
+      _set(_state.copyWith(conflicts: r.value));
+    }
+  }
+
   void _apply(dto.LinkEvent event) {
+    final before = _state.status?.conflicts;
+    _applyEvent(event);
+    final now = _state.status?.conflicts;
+    final fresh = event is dto.LinkEvent_Snapshot;
+    if (now != null && (fresh || now != before)) {
+      unawaited(refreshConflicts());
+    }
+  }
+
+  void _applyEvent(dto.LinkEvent event) {
     final s = _state;
     _set(switch (event) {
       dto.LinkEvent_Snapshot(:final field0) => s.copyWith(

@@ -177,5 +177,17 @@
   "restoreConfirmBody": "La versión de {device}, {when}, reemplazará tu partida actual. Antes se hará una copia de tu partida actual.",
   "restoreBusy": "Restaurando…",
   "restoreDone": "Restaurada. Antes se hizo una copia de tu partida anterior.",
-  "flowAfterApply": "Listo. La partida pasa a la carpeta del emulador cuando toques Aplicar en Inicio."
+  "flowAfterApply": "Listo. La partida pasa a la carpeta del emulador cuando toques Aplicar en Inicio.",
+  "resolveAction": "Resolver",
+  "homeConflictsReview": "Revisar",
+  "resolveTitle": "Resolver un conflicto",
+  "resolveListTitle": "Conflictos",
+  "resolveIntro": "La partida de {player} en {game} cambió en más de un dispositivo. Elige la versión que quieres conservar.",
+  "resolveConfirmTitle": "¿Conservar esta versión?",
+  "resolveConfirmBody": "La versión de {device}, {when}, será tu partida. Las otras versiones quedan en el historial, así que podrás restaurarlas después.",
+  "resolveConfirmKeep": "Conservar esta versión",
+  "resolveBusy": "Resolviendo…",
+  "resolveDone": "Resuelto. Las otras versiones quedan en el historial.",
+  "resolveNone": "Ya no hay conflictos.",
+  "flowDone": "Listo"
 }

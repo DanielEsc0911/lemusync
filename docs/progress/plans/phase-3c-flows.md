@@ -139,8 +139,10 @@ Phase 4a shipped the Android app before these tasks, so every game flow runs on 
 
 **Flow:** Home attention item or game detail → `ConflictCompare` → choose → `ConfirmDialog` ("the other versions stay in history") → `resolve` → done. With several conflicts, Home's item opens a list first.
 
-- [ ] **Step 1: failing tests:** conflicts fetched on open and when `status.conflicts` changes; choose → confirm → `resolve` with the chosen head; cancel → nothing; card shows attention only for the conflicted game; error mapping. Goldens: compare at 390 and 900, light, en (2 PNGs).
-- [ ] **Step 2–4, Step 5:** as above. **Commit** `feat(app): resolve a conflict`.
+- [x] **Step 1: failing tests:** conflicts fetched on open and when `status.conflicts` changes; choose → confirm → `resolve` with the chosen head; cancel → nothing; card shows attention only for the conflicted game; error mapping. Goldens: compare at 390 and 900, light, en (2 PNGs).
+- [x] **Step 2–4, Step 5:** as above. **Commit** `feat(app): resolve a conflict`.
+
+**As built (Task 7, 2026-12-18):** `ResolveController`, `ResolvePage`, `ConflictListPage`, `openResolve` and `openResolveFor` in `screens/flows/resolve.dart`. `AppController.refreshConflicts()` does the fetch (skipped, list cleared, when the status has no conflicts) and runs after a resolve. Home's banner gets a Review action; game detail builds the Resolve button itself, next to whatever `streamActions` adds. The page keeps the conflict it opened with if the list no longer has it (so the done banner stays). New ARB keys (en and es): `resolveAction`, `homeConflictsReview`, `resolveTitle`, `resolveListTitle`, `resolveIntro`, `resolveConfirmTitle`, `resolveConfirmBody`, `resolveConfirmKeep`, `resolveBusy`, `resolveDone`, `resolveNone`, `flowDone`. 10 widget tests and 3 goldens (compare at 390 and 900, light, en; Android 390 after a resolve). Tests were written after the code in this run.
 
 ### Task 8: Play and lease warning
 

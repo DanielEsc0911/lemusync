@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../bridge/link/flow_model.dart' show ConflictDto;
 import '../bridge/link/model.dart' as dto;
 import '../design/status.dart';
 
@@ -16,6 +17,7 @@ class AppState {
     this.liveTransfers = const {},
     this.device,
     this.players = const [],
+    this.conflicts = const [],
     this.loaded = false,
   });
 
@@ -33,6 +35,10 @@ class AppState {
   final Set<String> liveTransfers;
   final String? device;
   final List<String> players;
+
+  /// Every conflicted stream; fetched on the snapshot and when the status
+  /// count changes.
+  final List<ConflictDto> conflicts;
 
   /// True once a snapshot has arrived.
   final bool loaded;
@@ -52,13 +58,20 @@ class AppState {
   bool get playing => session != null && lsStatus == LsStatus.synced;
 
   /// The status a game card shows (V-SHELL-4): a live transfer for this game
-  /// wins; otherwise the global offline, paused or error; otherwise synced.
-  /// The wire has no per-game attention, so attention and scanning show
-  /// synced here and the hero carries them.
+  /// wins; then a conflict on one of its streams (attention); otherwise the
+  /// global offline, paused or error; otherwise synced. Scanning and the
+  /// global attention (leases) show synced here and the hero carries them.
   LsStatus cardStatus(dto.GameEntry game) {
     final id = '${game.emulator}/${game.key}'.toLowerCase();
     if (liveTransfers.any((k) => k.toLowerCase() == id)) {
       return LsStatus.syncing;
+    }
+    final emu = game.emulator.toLowerCase();
+    final key = game.key.toLowerCase();
+    if (conflicts.any(
+      (c) => c.emulator.toLowerCase() == emu && c.game.toLowerCase() == key,
+    )) {
+      return LsStatus.attention;
     }
     final global = lsStatus;
     return switch (global) {
@@ -78,6 +91,7 @@ class AppState {
     Set<String>? liveTransfers,
     String? device,
     List<String>? players,
+    List<ConflictDto>? conflicts,
     bool? loaded,
   }) => AppState(
     connection: connection ?? this.connection,
@@ -88,6 +102,7 @@ class AppState {
     liveTransfers: liveTransfers ?? this.liveTransfers,
     device: device ?? this.device,
     players: players ?? this.players,
+    conflicts: conflicts ?? this.conflicts,
     loaded: loaded ?? this.loaded,
   );
 
@@ -103,6 +118,7 @@ class AppState {
           setEquals(liveTransfers, other.liveTransfers) &&
           device == other.device &&
           listEquals(players, other.players) &&
+          listEquals(conflicts, other.conflicts) &&
           loaded == other.loaded;
 
   @override
@@ -115,6 +131,7 @@ class AppState {
     Object.hashAllUnordered(liveTransfers),
     device,
     Object.hashAll(players),
+    Object.hashAll(conflicts),
     loaded,
   );
 }
