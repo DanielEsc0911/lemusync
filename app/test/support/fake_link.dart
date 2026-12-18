@@ -71,6 +71,12 @@ class FakeDaemonLink implements DaemonLink {
   CallResult<List<LeaseDto>> nextLeases = _notRunning;
   CallResult<MovedDto> nextRestore = _notRunning;
   CallResult<MovedDto> nextResolve = _notRunning;
+
+  /// Each queued gate answers one `conflicts()` call, in call order.
+  final List<Completer<CallResult<List<ConflictDto>>>> conflictGates = [];
+
+  /// When set, `resolve` waits for it.
+  Completer<CallResult<MovedDto>>? resolveGate;
   CallResult<int> nextLeaseRelease = _notRunning;
 
   // Setup calls (3c Task 9). Secrets are never written to [calls]: the line
@@ -100,6 +106,7 @@ class FakeDaemonLink implements DaemonLink {
   @override
   Future<CallResult<List<ConflictDto>>> conflicts() async {
     calls.add('conflicts');
+    if (conflictGates.isNotEmpty) return conflictGates.removeAt(0).future;
     return nextConflicts;
   }
 
@@ -128,6 +135,7 @@ class FakeDaemonLink implements DaemonLink {
     required String keep,
   }) async {
     calls.add('resolve $player $emulator $game $keep');
+    if (resolveGate case final g?) return g.future;
     return nextResolve;
   }
 

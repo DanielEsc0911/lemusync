@@ -9,6 +9,9 @@ import '../l10n/generated/app_localizations.dart';
 // Layout-only width of a gallery tile; not a design value.
 const double _card = 300;
 
+// Layout-only height of the gallery's timeline sample.
+const double _timeline = 260;
+
 class SurfacesSection extends StatelessWidget {
   const SurfacesSection({super.key});
 
@@ -107,10 +110,11 @@ class BannersSection extends StatelessWidget {
 class CardsSection extends StatelessWidget {
   const CardsSection({super.key});
 
-  GameCard _game(LsStatus s) => GameCard(
+  GameCard _game(LsStatus s, {bool selected = false}) => GameCard(
     title: 'Mario Kart 8 Deluxe',
     emulator: 'Ryujinx',
     status: s,
+    selected: selected,
     lastSynced: '2 min ago',
     lease: s == LsStatus.attention ? 'In use on Desktop' : null,
     onPlay: () {},
@@ -123,6 +127,7 @@ class CardsSection extends StatelessWidget {
     runSpacing: LsSpace.md,
     children: [
       for (final s in LsStatus.values) SizedBox(width: _card, child: _game(s)),
+      SizedBox(width: _card, child: _game(LsStatus.synced, selected: true)),
     ],
   );
 }
@@ -167,6 +172,83 @@ class StatesSection extends StatelessWidget {
         title: 'Could not reach your storage',
         body: 'Check your connection',
         onRetry: () {},
+      ),
+    ],
+  );
+}
+
+Widget _sampleTimeline() => VersionTimeline(
+  versions: const [
+    TimelineVersion(
+      id: 'a',
+      device: 'Desktop',
+      when: '2 min ago',
+      size: '1.2 MB',
+      current: true,
+    ),
+    TimelineVersion(
+      id: 'b',
+      device: 'Steam Deck',
+      when: 'Yesterday',
+      size: '1.1 MB',
+    ),
+  ],
+  onRestore: (_) {},
+);
+
+class FlowSection extends StatelessWidget {
+  const FlowSection({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: LsSpace.lg,
+    children: [
+      const LeaseBadge(device: 'Desktop', age: '2 min', stale: false),
+      const LeaseBadge(device: 'Steam Deck', age: '3 h', stale: true),
+      SizedBox(height: _timeline, child: _sampleTimeline()),
+      ConflictCompare(
+        heads: const [
+          CompareHead(
+            id: 'a',
+            device: 'Desktop',
+            when: '2 min ago',
+            size: '1.2 MB',
+            files: 3,
+          ),
+          CompareHead(
+            id: 'b',
+            device: 'Steam Deck',
+            when: '5 min ago',
+            size: '1.1 MB',
+            files: 1,
+          ),
+        ],
+        onChoose: (_) {},
+      ),
+      Wrap(
+        spacing: LsSpace.md,
+        children: [
+          OutlinedButton(
+            onPressed: () => ConfirmDialog.show(
+              context,
+              title: 'Restore this version?',
+              body: 'Your current save will be backed up first.',
+              confirmLabel: 'Restore',
+            ),
+            child: const Text('Confirm dialog'),
+          ),
+          OutlinedButton(
+            onPressed: () => ConfirmDialog.show(
+              context,
+              title: 'Replace saves?',
+              body: 'Your current save will be backed up first.',
+              confirmLabel: 'Replace',
+              destructive: true,
+            ),
+            child: const Text('Destructive confirm dialog'),
+          ),
+        ],
       ),
     ],
   );
