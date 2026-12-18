@@ -14,12 +14,16 @@ class LsBanner extends StatelessWidget {
     super.key,
     required this.tone,
     required this.message,
+    this.detail,
     this.actionLabel,
     this.onAction,
   });
 
   final LsStatus tone;
   final String message;
+
+  /// A secondary block under the message, such as the reason for a failure.
+  final Widget? detail;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -61,9 +65,16 @@ class LsBanner extends StatelessWidget {
                       Icon(tone.icon, size: LsSize.iconMd, color: color),
                       const SizedBox(width: LsSpace.sm),
                       Flexible(
-                        child: Text(
-                          message,
-                          style: LsType.body.copyWith(color: c.onSurface),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: LsSpace.xs,
+                          children: [
+                            Text(
+                              message,
+                              style: LsType.body.copyWith(color: c.onSurface),
+                            ),
+                            ?detail,
+                          ],
                         ),
                       ),
                     ],

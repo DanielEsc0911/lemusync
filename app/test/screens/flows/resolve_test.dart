@@ -256,6 +256,21 @@ void main() {
     expect(link.calls.where((x) => x.startsWith('resolve')), hasLength(1));
   });
 
+  test(
+    'the controller ignores a second resolve while one is in flight',
+    () async {
+      final l = FakeDaemonLink()..resolveGate = Completer();
+      final ctl = ResolveController(l);
+      final first = ctl.resolve(conflict(), 'h1');
+      final second = await ctl.resolve(conflict(), 'h1');
+      expect(second, isFalse);
+      expect(l.calls.where((x) => x.startsWith('resolve')), hasLength(1));
+      l.resolveGate!.complete(CallOk(moved()));
+      expect(await first, isTrue);
+      ctl.dispose();
+    },
+  );
+
   testWidgets('Home review opens the compare; choose, confirm, resolve', (
     t,
   ) async {

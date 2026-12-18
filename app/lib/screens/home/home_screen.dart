@@ -213,13 +213,18 @@ class _HomeScreenState extends State<HomeScreen> {
           actionLabel: state.conflicts.isEmpty && state.conflictsError != null
               ? l.actionRetry
               : l.homeConflictsReview,
+          detail: state.conflicts.isEmpty && state.conflictsError != null
+              ? Text(
+                  setupErrorText(l, state.conflictsError!),
+                  style: LsType.caption.copyWith(
+                    color: Theme.of(context)
+                        .extension<LsColors>()!
+                        .onSurfaceMuted,
+                  ),
+                )
+              : null,
           onAction: _review,
         ),
-        if (state.conflicts.isEmpty && state.conflictsError != null)
-          Padding(
-            padding: const EdgeInsets.only(top: LsSpace.sm),
-            child: SetupError(state: state.conflictsError!),
-          ),
         if (AppScope.pickerOf(context)?.needsApply != true) ...[
           _Lead(l.homeConflictsCli),
           const _Commands(['lemusync conflicts']),
