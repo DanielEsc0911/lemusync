@@ -82,6 +82,7 @@ pub fn touches_saves(req: &Request) -> bool {
         | Request::Resume
         | Request::Conflicts
         | Request::Games
+        | Request::Devices
         | Request::History { .. }
         | Request::LeaseStatus
         | Request::Doctor

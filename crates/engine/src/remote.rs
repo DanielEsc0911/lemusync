@@ -246,6 +246,7 @@ pub(crate) async fn run(engine: &mut Engine, r: Request) -> Option<Result<Respon
             .map(game_ref),
         Request::Config(op) => config(engine, op),
         Request::Games => engine.games_report().map(Response::Games),
+        Request::Devices => engine.devices().await.map(Response::Devices),
         Request::History { game, emu, player } => {
             history(engine, &game, emu.as_deref(), player).await
         }

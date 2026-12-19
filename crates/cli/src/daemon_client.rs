@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use lemusync_api::{
-    AliasesReport, ConfigOp, ConflictInfo, CreatedAccount, DoctorReport, GamesReport,
-    HistoryReport, InitReport, JoinWire, LeaseAnswer, LeaseInfo, MapChoiceWire, MapResult,
-    PlayAnswer, PlayQuestion, PlayReport, Request, Response, ScanReport, Secret, StatusReport,
-    StreamReport, SyncReport, Warning,
+    AliasesReport, ConfigOp, ConflictInfo, CreatedAccount, DevicesReport, DoctorReport,
+    GamesReport, HistoryReport, InitReport, JoinWire, LeaseAnswer, LeaseInfo, MapChoiceWire,
+    MapResult, PlayAnswer, PlayQuestion, PlayReport, Request, Response, ScanReport, Secret,
+    StatusReport, StreamReport, SyncReport, Warning,
 };
 use lemusync_engine::{
     ConnectionSink, Engine, EngineError, JoinSecret, LeaseChoice, MapChoice, MapOutcome,
@@ -383,6 +383,13 @@ impl Api {
         match self {
             Api::Local(e) => e.games_report(),
             Api::Daemon(d) => call!(d, Request::Games, Response::Games(r) => r),
+        }
+    }
+
+    pub async fn devices(&mut self) -> Result<DevicesReport, EngineError> {
+        match self {
+            Api::Local(e) => e.devices().await,
+            Api::Daemon(d) => call!(d, Request::Devices, Response::Devices(r) => r),
         }
     }
 

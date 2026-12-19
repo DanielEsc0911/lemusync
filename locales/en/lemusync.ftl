@@ -497,3 +497,14 @@ error-usage-game_no_save = { $detail } has no save file synced yet.
 error-usage-game_many_saves = This game has several save files: { $detail }. Name one by its key.
 error-usage-flatpak_not_found = Flatpak wasn't found in /usr/bin, /bin, /usr/local/bin or /run/current-system/sw/bin. Set the emulator's program with `lemusync config set emulators.{ $detail }.exe <program>`.
 error-usage-flatpak_app_invalid = The Flatpak app id of { $detail } isn't one `flatpak run` accepts. Set the emulator's program with `lemusync config set emulators.{ $detail }.exe <program>`.
+
+## devices
+help-devices = List the devices that use this repo, when each was last seen and who is playing now.
+devices-none = No devices in the repo.
+devices-line = { $name } · { $seen }{ $this ->
+    [yes] {" "}(this device)
+   *[other] {""}
+}
+devices-session = {"  "}playing: { $stream } · { $player }
+devices-seen = seen { $ago } s ago
+devices-seen-unknown = last seen unknown

@@ -94,11 +94,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 - Consumes: `Engine::devices` (Task 2).
 - Produces: the `DevicesReport` wire shape the bridge reads in Task 7; stable English `--json` keys.
 
-- [ ] **Step 1:** Failing wire test: the enum is `#[serde(tag = "cmd", rename_all = "snake_case")]`, so `Request::Devices` serializes to `{"cmd":"devices"}` (not `request`); `Response::Devices` round-trips as `{"ok":"devices","data":…}`.
-- [ ] **Step 2:** Run; fails.
-- [ ] **Step 3:** Add the variants, dispatch, and the CLI command (human + `--json`). Register it in the CLI parser and help.
-- [ ] **Step 4:** Tests green; `lemusync devices --json` on a temp repo lists this device.
-- [ ] **Step 5:** `just check`; commit; tick; board. As built: fill **Code:** in the Devices spec.
+- [x] **Step 1:** Failing wire test: the enum is `#[serde(tag = "cmd", rename_all = "snake_case")]`, so `Request::Devices` serializes to `{"cmd":"devices"}` (not `request`); `Response::Devices` round-trips as `{"ok":"devices","data":…}`.
+- [x] **Step 2:** Run; fails.
+- [x] **Step 3:** Add the variants, dispatch, and the CLI command (human + `--json`). Register it in the CLI parser and help.
+- [x] **Step 4:** Tests green; `lemusync devices --json` on a temp repo lists this device.
+- [x] **Step 5:** `just check`; commit; tick; board. As built: fill **Code:** in the Devices spec.
 
 ### Task 4: Activity log engine
 

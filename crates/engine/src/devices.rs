@@ -1,38 +1,10 @@
 //! The devices of a repo: who has joined, when each was last seen, who is playing what
 //! (devices spec, D68). Read-only for the others; each device refreshes only its own record.
 
-use lemusync_api::{API_VERSION, LeaseInfo};
+use lemusync_api::{API_VERSION, DeviceInfo, DeviceSession, DevicesReport, LeaseInfo};
 
 use crate::repo::{DEVICE_FORMAT, DeviceRecord};
 use crate::{Engine, EngineError, now_ms};
-
-/// Devices report (engine shape; the wire struct lands with the protocol task).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DevicesReport {
-    pub api_version: u32,
-    pub devices: Vec<DeviceInfo>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeviceInfo {
-    pub id: String,
-    pub name: String,
-    /// `None` for a `format: 1` record (shown as unknown).
-    pub last_seen_ms: Option<u64>,
-    pub this_device: bool,
-    pub sessions: Vec<DeviceSession>,
-}
-
-/// A live lease held by a device. `since_ms` is approximate: the lease's last renewal, not
-/// the session start.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeviceSession {
-    /// `emulator/game`.
-    pub stream: String,
-    pub player: String,
-    pub game: String,
-    pub since_ms: u64,
-}
 
 /// Joins records with live leases; this device first, then by name.
 fn build(records: Vec<DeviceRecord>, leases: &[LeaseInfo], me: &str) -> Vec<DeviceInfo> {

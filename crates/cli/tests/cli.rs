@@ -764,3 +764,21 @@ fn a_custom_name_replaces_the_detected_one() {
         "{out:?}"
     );
 }
+
+#[test]
+fn devices_is_registered_and_needs_a_repo() {
+    let root = tempfile::tempdir().unwrap();
+    let out = run(root.path(), "en_US.UTF-8", &["--json", "devices"]);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "not set up yet is a usage error"
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["error"]["code"], "not_set_up");
+    for (lang, word) in [("en_US.UTF-8", "devices"), ("es_MX.UTF-8", "dispositivos")] {
+        let help =
+            String::from_utf8(run(root.path(), lang, &["devices", "--help"]).stdout).unwrap();
+        assert!(help.to_lowercase().contains(word), "{lang}: {help}");
+    }
+}

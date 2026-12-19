@@ -3,6 +3,7 @@
 mod config_cmd;
 mod connection;
 mod daemon_client;
+mod devices_cmd;
 mod doctor_desktop;
 mod games_cmd;
 mod i18n;
@@ -57,6 +58,7 @@ enum Cmd {
         cmd: PlayersCmd,
     },
     Scan,
+    Devices,
     Games {
         #[command(subcommand)]
         cmd: Option<GamesCmd>,
@@ -946,6 +948,14 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
             }
             if conflicts > 0 {
                 return Ok(4);
+            }
+        }
+        Cmd::Devices => {
+            let report = api.devices().await?;
+            if json {
+                output::json(&report);
+            } else {
+                devices_cmd::print(t, &report, now_ms_u64());
             }
         }
         Cmd::Games { cmd: None } => {

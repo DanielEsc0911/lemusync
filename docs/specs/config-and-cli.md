@@ -46,7 +46,7 @@ Every command supports `--json` (stable English keys, versioned) and `--help`. H
 | `lemusync accounts recover <emulator> <id> --player <name>` | Upload an orphaned save folder as a player's first version |
 | `lemusync accounts create <player> <emulator> [--name <name>] [--yes]` | Write a new emulator account from profile data, map it to the player, then sync to restore their saves ([players-and-accounts](players-and-accounts.md#creating-a-cemu-account-sp8)) |
 | `lemusync scan` | Accounts, save folders, orphaned saves, grants needed |
-| `lemusync devices` | Devices in the repo ([devices](ui/devices.md)) |
+| `lemusync devices [--json]` | Devices in the repo, when each was last seen and who is playing now ([devices](ui/devices.md)); runs through the daemon, or in-process without one |
 | `lemusync activity [--json] [--since <time>] [--kind <kind>]` | This device's activity timeline, newest first ([activity](ui/activity.md)) |
 | `lemusync backend add/test/show` | Storage setup and probe |
 | `lemusync backend add s3 --endpoint <url> --bucket <name> --access-key-id <id> [--region auto]` / `backend add gdrive --client-id <id>` / `backend add fs <path>` / `backend login` | S3-compatible (R2), Google Drive or local-folder setup, with a probe for S3; OAuth login |

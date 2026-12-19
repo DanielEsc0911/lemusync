@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::status::{Session, Status};
 use crate::{
-    AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount, DoctorReport, ErrorBody,
-    GamesReport, HistoryReport, InitReport, LeaseInfo, PlayEvent, PlayReport, ScanReport, Secret,
-    StatusReport, StreamReport, SyncReport, TransferProgress, Warning,
+    AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount, DevicesReport, DoctorReport,
+    ErrorBody, GamesReport, HistoryReport, InitReport, LeaseInfo, PlayEvent, PlayReport,
+    ScanReport, Secret, StatusReport, StreamReport, SyncReport, TransferProgress, Warning,
 };
 
 /// First frame a client sends.
@@ -54,6 +54,8 @@ pub enum Request {
     Conflicts,
     /// List installed games.
     Games,
+    /// Devices of the repo with their live sessions.
+    Devices,
     /// Versions of one stream.
     History {
         /// Game reference.
@@ -407,6 +409,8 @@ pub enum Response {
     Conflicts(WithWarnings<Vec<ConflictInfo>>),
     /// For `Games`.
     Games(GamesReport),
+    /// For `Devices`.
+    Devices(DevicesReport),
     /// For `History`.
     History(HistoryReport),
     /// For `LeaseStatus`.
@@ -509,7 +513,7 @@ pub struct RemoteNewer {
 mod tests {
     use super::*;
     use crate::status::StatusFacts;
-    use crate::{API_VERSION, TransferPhase};
+    use crate::{API_VERSION, DeviceInfo, DeviceSession, TransferPhase};
 
     fn golden<T>(v: &T, want: &str)
     where
@@ -591,6 +595,29 @@ mod tests {
         golden(&Request::Resume, r#"{"cmd":"resume"}"#);
         golden(&Request::Conflicts, r#"{"cmd":"conflicts"}"#);
         golden(&Request::Games, r#"{"cmd":"games"}"#);
+        golden(&Request::Devices, r#"{"cmd":"devices"}"#);
+        golden(
+            &Response::Devices(DevicesReport {
+                api_version: API_VERSION,
+                devices: vec![DeviceInfo {
+                    id: "d1".into(),
+                    name: "Deck".into(),
+                    last_seen_ms: Some(5),
+                    this_device: true,
+                    sessions: vec![DeviceSession {
+                        stream: "cemu/botw".into(),
+                        player: "A".into(),
+                        game: "botw".into(),
+                        since_ms: 9,
+                    }],
+                }],
+            }),
+            concat!(
+                r#"{"ok":"devices","data":{"api_version":1,"devices":[{"id":"d1","name":"Deck","#,
+                r#""last_seen_ms":5,"this_device":true,"sessions":[{"stream":"cemu/botw","#,
+                r#""player":"A","game":"botw","since_ms":9}]}]}}"#
+            ),
+        );
         golden(
             &Request::History {
                 game: "botw".into(),

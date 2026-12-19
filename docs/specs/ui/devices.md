@@ -1,6 +1,6 @@
 # Devices
 
-> **Status:** Draft · **Related:** [rules](../../rules.md) (B1, B3, P2), [navigation](navigation.md#destinations), [sync-model](../sync-model.md#leases), [config-and-cli](../config-and-cli.md#commands), [decisions](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19) · **Code:** `crates/engine/src/devices.rs` (`Engine::devices`, `refresh_last_seen`), `crates/engine/src/repo.rs` (`DeviceRecord`, `list_devices`, `refresh_device`), refresh guard in `crates/engine/src/service.rs`
+> **Status:** Draft · **Related:** [rules](../../rules.md) (B1, B3, P2), [navigation](navigation.md#destinations), [sync-model](../sync-model.md#leases), [config-and-cli](../config-and-cli.md#commands), [decisions](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19) · **Code:** `crates/api/src/lib.rs` (`DevicesReport`), `crates/api/src/wire.rs` (`Request::Devices`), `crates/cli/src/devices_cmd.rs`, `crates/engine/src/devices.rs` (`Engine::devices`, `refresh_last_seen`), `crates/engine/src/repo.rs` (`DeviceRecord`, `list_devices`, `refresh_device`), refresh guard in `crates/engine/src/service.rs`
 
 ## Purpose
 The Devices destination lists the devices that use this repo and who is playing now. `lemusync devices` shows the same list (P5).
@@ -10,6 +10,9 @@ The Devices destination lists the devices that use this repo and who is playing 
 - Fields per device: `id`, `name`, `last_seen_ms` (optional), `this_device` (matches the local config), and active sessions (game, player, since) from live leases. A session's `since` is approximate: it is the lease's `renewed_at_ms`, not the true session start.
 - `last_seen_ms` is refreshed by the daemon after a successful sync, at most once a minute, with an overwrite write ([D68](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19)).
 - The list is fetched when the screen opens, after an action and when `last_sync_ms` changes; no polling.
+
+## Protocol and CLI (as built)
+`Request::Devices` (`{"cmd":"devices"}`) answers `Response::Devices(DevicesReport)`. `lemusync devices --json` prints `{"api_version", "devices": [{"id", "name", "last_seen_ms" (null when unknown), "this_device", "sessions": [{"stream", "player", "game", "since_ms"}]}]}`; this device first, then by name. Human output shows one line per device and one indented line per session. The request is additive: `api_version` stays 1.
 
 ## Filters and edge cases
 - A `format: 1` record has no `last_seen_ms`: shown as "unknown", not as an error.

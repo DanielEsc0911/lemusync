@@ -358,6 +358,46 @@ pub struct GamesReport {
     pub games: Vec<GameInfo>,
 }
 
+/// Result of `lemusync devices` (devices spec).
+///
+/// `--json` example: `{"api_version":1,"devices":[{"id":"…","name":"Deck","last_seen_ms":5,
+/// "this_device":true,"sessions":[{"stream":"cemu/botw","player":"A","game":"botw","since_ms":9}]}]}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevicesReport {
+    /// Shape version, always `API_VERSION`.
+    pub api_version: u32,
+    /// Every device of the repo; this device first, then by name.
+    pub devices: Vec<DeviceInfo>,
+}
+
+/// One device of the repo.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    /// Device id.
+    pub id: String,
+    /// Device name.
+    pub name: String,
+    /// Last time the device was seen; `null` for a record that has none (shown as unknown).
+    pub last_seen_ms: Option<u64>,
+    /// This is the local device.
+    pub this_device: bool,
+    /// Live leases the device holds.
+    pub sessions: Vec<DeviceSession>,
+}
+
+/// A live lease held by a device. `since_ms` is approximate: the lease's last renewal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceSession {
+    /// `emulator/game`.
+    pub stream: String,
+    /// Player holding the lease.
+    pub player: String,
+    /// Game key.
+    pub game: String,
+    /// Last renewal of the lease, ms since the epoch.
+    pub since_ms: u64,
+}
+
 /// One alias on this device (config-and-cli §Game references).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AliasInfo {

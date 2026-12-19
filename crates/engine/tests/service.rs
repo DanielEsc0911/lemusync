@@ -232,6 +232,19 @@ async fn watch_mode_takes_the_lease_uploads_after_exit_and_releases() {
         panic!("lease status")
     };
     assert!(leases.value.iter().any(|l| l.ours && l.live), "{leases:?}");
+    // The same live lease shows as a session on this device (devices spec).
+    let Response::Devices(devices) = svc.handle.call(Request::Devices).await else {
+        panic!("devices")
+    };
+    let me = devices
+        .devices
+        .iter()
+        .find(|d| d.this_device)
+        .expect("this device");
+    assert!(
+        me.sessions.iter().any(|x| x.game == "101c9400"),
+        "{devices:?}"
+    );
     // I3: while the emulator runs nothing is uploaded, even on a manual sync.
     let Response::Sync(r) = svc.handle.call(Request::Sync { dry_run: false }).await else {
         panic!("sync")
