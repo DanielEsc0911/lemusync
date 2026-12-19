@@ -30,11 +30,13 @@ pub struct LocalConfig {
     /// references). Local to this device.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub aliases: BTreeMap<String, String>,
-    /// `[ui]` (D69): theme and language, per device.
-    #[serde(default)]
+    /// `[ui]` (D69): theme and language, per device. Written only when not the default, so
+    /// an untouched config stays readable by an older build (B3).
+    #[serde(default, skip_serializing_if = "is_default")]
     pub ui: UiSettings,
-    /// `[notifications]` (D69): the master switch and one switch per class.
-    #[serde(default)]
+    /// `[notifications]` (D69): the master switch and one switch per class. Written only
+    /// when not the default (B3).
+    #[serde(default, skip_serializing_if = "is_default")]
     pub notifications: NotificationSettings,
     /// Custom display names, emulator → game key → name (config-and-cli §Game names, D54).
     /// Local to this device, never synced.
@@ -79,8 +81,10 @@ pub enum Language {
 }
 
 /// `[ui]` (config-and-cli §Config file, D69).
+/// Unknown keys are ignored on load so a later build's key never stops syncing after a
+/// downgrade (B3); `config set` still rejects them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct UiSettings {
     pub theme: Theme,
     pub language: Language,
@@ -88,8 +92,9 @@ pub struct UiSettings {
 
 /// `[notifications]` (status-and-notifications §Notification policy, D69). The class
 /// switches only apply while `enabled` is true.
+/// Unknown keys (a later build's class) are ignored on load (B3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 #[allow(clippy::struct_excessive_bools)] // one switch per class, the file format
 pub struct NotificationSettings {
     pub enabled: bool,
@@ -109,6 +114,10 @@ impl Default for NotificationSettings {
             synced: false,
         }
     }
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }
 
 impl NotificationSettings {
@@ -360,6 +369,19 @@ fn merge(old: &mut dyn toml_edit::TableLike, new: &dyn toml_edit::TableLike) {
 mod tests {
     use super::*;
     use lemusync_core::VersionId;
+
+    #[test]
+    fn notification_classes_match_the_struct_fields() {
+        let v = serde_json::to_value(NotificationSettings::default()).unwrap();
+        let mut fields: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+        let mut want: Vec<_> = std::iter::once("enabled")
+            .chain(NotificationSettings::CLASSES)
+            .map(str::to_owned)
+            .collect();
+        fields.sort();
+        want.sort();
+        assert_eq!(fields, want);
+    }
 
     #[test]
     fn save_keeps_the_users_comments() {

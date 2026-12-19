@@ -100,7 +100,6 @@ fn hand_edited_bad_values_are_a_config_error_and_comments_survive_set() {
     for bad in [
         "[ui]\ntheme = \"nope\"\n",
         "[ui]\nlanguage = \"fr\"\n",
-        "[notifications]\nfoo = true\n",
         "[notifications]\nenabled = \"yes\"\n",
     ] {
         assert!(matches!(
@@ -110,13 +109,83 @@ fn hand_edited_bad_values_are_a_config_error_and_comments_survive_set() {
     }
     std::fs::write(
         &path,
-        format!("# mine\n{}", text.replace("theme =", "# pick one\ntheme =")),
+        format!("# mine\n{text}\n[ui]\n# pick one\ntheme = \"light\"\n"),
     )
     .unwrap();
+    let root = pc.root.clone();
+    drop(pc);
+    let mut pc2 = Pc::attach(&root, false);
+    let e = &mut pc2.engine;
     e.config_set("ui.theme", &["dark".into()]).unwrap();
     e.config_set("notifications.enabled", &["false".into()])
         .unwrap();
     let saved = std::fs::read_to_string(&path).unwrap();
     assert!(saved.starts_with("# mine\n"), "{saved}");
     assert!(saved.contains("# pick one\ntheme = \"dark\""), "{saved}");
+}
+
+#[test]
+fn an_untouched_config_writes_no_ui_or_notifications_section() {
+    // B3: an older build rejects unknown sections, so defaults are never written.
+    let (_r, mut pc) = pc();
+    let e = &mut pc.engine;
+    let text = std::fs::read_to_string(e.config_path()).unwrap();
+    assert!(
+        !text.contains("[ui]") && !text.contains("[notifications]"),
+        "{text}"
+    );
+    assert_eq!(
+        e.config_get("notifications").unwrap(),
+        json!({"enabled": true, "conflict_detected": true, "lease_warning": true,
+               "remote_newer": true, "synced": false})
+    );
+    assert_eq!(
+        e.config_get("ui").unwrap(),
+        json!({"theme": "system", "language": "system"})
+    );
+}
+
+#[test]
+fn unknown_keys_written_by_a_later_build_still_load() {
+    // A downgrade must not stop syncing over a cosmetic key (B3, D69).
+    let (_r, pc) = pc();
+    let text = std::fs::read_to_string(pc.engine.config_path()).unwrap();
+    let later = format!("{text}\n[ui]\ndensity = \"compact\"\n[notifications]\nnew_class = true\n");
+    lemusync_engine::LocalConfig::parse(&later).unwrap();
+}
+
+#[test]
+fn unset_restores_every_default() {
+    let (_r, mut pc) = pc();
+    let e = &mut pc.engine;
+    let mut keys = vec![
+        "ui.theme".to_owned(),
+        "ui.language".to_owned(),
+        "notifications.enabled".to_owned(),
+    ];
+    keys.extend(
+        lemusync_engine::NotificationSettings::CLASSES
+            .iter()
+            .map(|c| format!("notifications.{c}")),
+    );
+    let defaults: Vec<_> = keys.iter().map(|k| e.config_get(k).unwrap()).collect();
+    for k in &keys {
+        let v = if k.starts_with("ui.theme") {
+            "dark"
+        } else if k.starts_with("ui.") {
+            "es"
+        } else if e.config_get(k).unwrap() == json!(true) {
+            "false"
+        } else {
+            "true"
+        };
+        e.config_set(k, &[v.into()]).unwrap();
+        assert_ne!(
+            e.config_get(k).unwrap(),
+            defaults[keys.iter().position(|x| x == k).unwrap()]
+        );
+        e.config_unset(k).unwrap();
+    }
+    let after: Vec<_> = keys.iter().map(|k| e.config_get(k).unwrap()).collect();
+    assert_eq!(after, defaults);
 }

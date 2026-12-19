@@ -284,13 +284,15 @@ pub(crate) fn set_in(
 ) -> Option<()> {
     let Some((head, rest)) = path.split_first() else {
         // Replace in place so the user's comment on the key survives.
-        if let (Some(Item::Value(old)), Item::Value(mut new)) = (table.get_mut(leaf), item.clone())
-        {
-            *new.decor_mut() = old.decor().clone();
-            *old = new;
-            return Some(());
+        match (table.get_mut(leaf), item) {
+            (Some(Item::Value(old)), Item::Value(mut new)) => {
+                *new.decor_mut() = old.decor().clone();
+                *old = new;
+            }
+            (_, item) => {
+                table.insert(leaf, item);
+            }
         }
-        table.insert(leaf, item);
         return Some(());
     };
     if table.get(head).is_none() {
@@ -346,8 +348,20 @@ impl Engine {
     /// # Errors
     /// `Config` if the config can't be turned into values (a bug).
     pub fn config_values(&self) -> Result<BTreeMap<String, Json>, EngineError> {
-        let value =
+        let mut value =
             serde_json::to_value(&self.config).map_err(|e| EngineError::Config(e.to_string()))?;
+        // `[ui]` and `[notifications]` are skipped on save when default; `get` still shows them.
+        if let Some(map) = value.as_object_mut() {
+            for (k, v) in [
+                ("ui", serde_json::to_value(self.config.ui)),
+                (
+                    "notifications",
+                    serde_json::to_value(self.config.notifications),
+                ),
+            ] {
+                map.insert(k.into(), v.map_err(|e| EngineError::Config(e.to_string()))?);
+            }
+        }
         let mut out = BTreeMap::new();
         flatten("", value, &mut out);
         Ok(out)
