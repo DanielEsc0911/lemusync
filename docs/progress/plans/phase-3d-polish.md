@@ -134,11 +134,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 **Interfaces:**
 - Produces: the config keys the bridge `config` call and the Settings UI read/write via the existing `Request::Config(ConfigOp)`.
 
-- [ ] **Step 1:** Failing tests: `config set ui.theme dark` persists; `config set ui.theme nope` is a config error; `config get ui.language` default is `system`; `notifications.enabled` round-trips.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement recognition + validation; keep `toml_edit` merge (comments/order survive). `lemusync-backend`/`lemusync-security`: no new file surface, values are plain enums/bools, nothing executable.
-- [ ] **Step 4:** Tests green.
-- [ ] **Step 5:** `just check`; commit; tick; board. Update config-and-cli **Code:**.
+- [x] **Step 1:** Failing tests: `config set ui.theme dark` persists; `config set ui.theme nope` is a config error; `config get ui.language` default is `system`; `notifications.enabled` round-trips.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement recognition + validation; keep `toml_edit` merge (comments/order survive). `lemusync-backend`/`lemusync-security`: no new file surface, values are plain enums/bools, nothing executable.
+- [x] **Step 4:** Tests green.
+- [x] **Step 5:** `just check`; commit; tick; board. Update config-and-cli **Code:**.
 
 ### Task 7: bridge devices + activity + config calls, FRB, Dart link
 
