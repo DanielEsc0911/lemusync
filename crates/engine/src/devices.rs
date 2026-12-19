@@ -92,20 +92,18 @@ impl Engine {
         let repo = self.repo_ref()?;
         let id = self.device_id();
         let now = now_ms();
-        let record = match repo.get_device(&id).await {
-            Some(old) => DeviceRecord {
-                format: DEVICE_FORMAT,
-                name: self.config.device.name.clone(),
-                last_seen_ms: Some(now),
-                ..old
-            },
-            None => DeviceRecord {
-                format: DEVICE_FORMAT,
-                id,
-                name: self.config.device.name.clone(),
-                created_at: now,
-                last_seen_ms: Some(now),
-            },
+        // Only a record this build can read is refreshed. A missing, unreadable or newer one
+        // is left alone: init/join create records, and a refresh must never resurrect a removed
+        // device or downgrade a newer format (D68, B3).
+        let Some(old) = repo.get_device(&id).await else {
+            tracing::debug!("device refresh skipped: own record missing or unreadable");
+            return Ok(());
+        };
+        let record = DeviceRecord {
+            format: DEVICE_FORMAT,
+            name: self.config.device.name.clone(),
+            last_seen_ms: Some(now),
+            ..old
         };
         repo.refresh_device(&record).await
     }

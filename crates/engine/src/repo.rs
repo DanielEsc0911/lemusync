@@ -76,8 +76,8 @@ struct RepoMeta {
     check: Vec<u8>,
 }
 
+/// Unknown fields are ignored so a record from a later build still yields its name (D68).
 #[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct DeviceRecord {
     pub format: u32,
     pub id: DeviceId,
@@ -932,6 +932,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn device_json_reads_format_1_and_ignores_future_fields() {
+        let mut v = serde_json::to_value(dev(10, None, 1)).unwrap();
+        let obj = v.as_object_mut().unwrap();
+        obj.remove("last_seen_ms");
+        assert_eq!(
+            serde_json::from_value::<DeviceRecord>(v.clone())
+                .unwrap()
+                .last_seen_ms,
+            None
+        );
+        // A later build may add fields; this build still reads the name (D68).
+        v.as_object_mut().unwrap().insert("future".into(), 1.into());
+        assert_eq!(
+            serde_json::from_value::<DeviceRecord>(v).unwrap().name,
+            "d10"
+        );
+    }
+
     #[tokio::test]
     async fn devices_list_both_formats_and_refresh_overwrites() {
         let (_d, s) = store();
@@ -939,8 +958,7 @@ mod tests {
         let (a, b) = (dev(10, None, 1), dev(20, Some(7), 2));
         repo.put_device(&a).await.unwrap();
         repo.put_device(&b).await.unwrap();
-        let mut got = repo.list_devices().await.unwrap();
-        got.sort_by_key(|r| r.created_at + u64::from(r.format));
+        let got = repo.list_devices().await.unwrap();
         assert_eq!(got.len(), 2);
         assert_eq!(
             got.iter().find(|r| r.id == a.id).unwrap().last_seen_ms,

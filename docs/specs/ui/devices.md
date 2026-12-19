@@ -1,6 +1,6 @@
 # Devices
 
-> **Status:** Draft · **Related:** [rules](../../rules.md) (B1, B3, P2), [navigation](navigation.md#destinations), [sync-model](../sync-model.md#leases), [config-and-cli](../config-and-cli.md#commands), [decisions](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19) · **Code:** —
+> **Status:** Draft · **Related:** [rules](../../rules.md) (B1, B3, P2), [navigation](navigation.md#destinations), [sync-model](../sync-model.md#leases), [config-and-cli](../config-and-cli.md#commands), [decisions](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19) · **Code:** `crates/engine/src/devices.rs` (`Engine::devices`, `refresh_last_seen`), `crates/engine/src/repo.rs` (`DeviceRecord`, `list_devices`, `refresh_device`), refresh guard in `crates/engine/src/service.rs`
 
 ## Purpose
 The Devices destination lists the devices that use this repo and who is playing now. `lemusync devices` shows the same list (P5).
@@ -14,6 +14,8 @@ The Devices destination lists the devices that use this repo and who is playing 
 ## Filters and edge cases
 - A `format: 1` record has no `last_seen_ms`: shown as "unknown", not as an error.
 - A record that cannot be parsed, or comes from a newer format, is skipped or shown as unknown; it never fails the list.
+- A refresh never recreates a missing record and never rewrites an unreadable or newer one.
+- A build from before format 2 shows no name for a device running a newer build (its parse rejects `last_seen_ms`); nothing else degrades.
 - An expired lease is not a session.
 - Offline or no repo: the screen shows the connection states of [app-shell](app-shell.md#connection), with the CLI line `lemusync devices`.
 - This device's own settings (name) are shown on this device's row; renaming is out of 3d unless the CLI already supports it.

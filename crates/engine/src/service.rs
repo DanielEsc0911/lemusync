@@ -235,7 +235,7 @@ struct Core {
     /// its first request, from any state.
     show_syncing: bool,
     /// When we last stamped our device record; in memory, so one write per process start (D68).
-    device_seen_at: Option<u64>,
+    device_seen_at: Option<std::time::Instant>,
     launcher: Arc<dyn Launcher>,
 }
 
@@ -727,29 +727,30 @@ async fn run_sync(
         let _ = w.send(response.clone());
     }
     if matches!(out, Some(Ok(_))) {
-        refresh_device_seen(engine, core, now).await;
+        refresh_device_seen(engine, core).await;
     }
     out
 }
 
 /// Best-effort "last seen" stamp (D68): at most once a minute, after waiters were answered,
 /// bounded in time, errors only logged. It never fails or delays a sync.
-async fn refresh_device_seen(engine: &Engine, core: &mut Core, now: u64) {
+/// Monotonic clock, so a wall-clock jump can't suppress or repeat refreshes.
+async fn refresh_device_seen(engine: &Engine, core: &mut Core) {
     if core
         .device_seen_at
-        .is_some_and(|t| now.saturating_sub(t) < DEVICE_SEEN_EVERY_MS)
+        .is_some_and(|t| t.elapsed() < DEVICE_SEEN_EVERY)
     {
         return;
     }
-    core.device_seen_at = Some(now);
-    match tokio::time::timeout(Duration::from_secs(5), engine.refresh_last_seen()).await {
+    core.device_seen_at = Some(std::time::Instant::now());
+    match tokio::time::timeout(Duration::from_secs(2), engine.refresh_last_seen()).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => tracing::debug!("device refresh skipped ({})", e.code()),
         Err(_) => tracing::debug!("device refresh timed out"),
     }
 }
 
-const DEVICE_SEEN_EVERY_MS: u64 = 60_000;
+const DEVICE_SEEN_EVERY: Duration = Duration::from_secs(60);
 
 /// The `info` line for each finished sync: streams, outcome, duration.
 fn finished_line(out: Option<&Result<SyncReport, EngineError>>, took: Duration) -> String {
