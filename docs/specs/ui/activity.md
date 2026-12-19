@@ -12,9 +12,12 @@ The Activity destination shows what happened on this device: syncs, conflicts, r
 - The list is fetched when the screen opens, after an action and when `last_sync_ms` changes; no polling.
 
 ## As built (Task 4)
-- `ActivityLog` appends to `<data>/activity.jsonl` (5 MiB, 3 old files, via the daemon log's `RotatingFile`); `read(limit, since_ms, kind)` returns `ActivityReport { api_version, entries }` newest first across rotated files. `ActivityReport` lives in the daemon crate until Task 5 decides its wire home.
-- `run` maps `ConflictDetected` to `conflict`, `Error` to `error` (code + redacted message) and a changed `last_sync_ms` to one `sync` entry per finished run. `restore` and `resolve` have no event yet and are not written; `TransferProgress` is not logged.
-- All text goes through `redact`; V-3D-1 holds by construction: the writer is the daemon's event loop and the engine has no log I/O. Tests: append/read/limit, kind and since filters, rotation (3 old files), read-only dir dropped, malformed/unknown/newer lines skipped, event to entry; mutating the kind filter or the rotation check fails a test.
+- `ActivityLog` hands each entry to a dedicated writer thread through a bounded queue (256, `try_send`): the daemon's event loop does no file I/O, and a full queue drops the entry (debug log). The writer appends to `<data>/activity.jsonl` (5 MiB, 3 old files, via the daemon log's `RotatingFile`); on unix the files are created with mode 0600 (this is in the shared `RotatingFile` open, so the text log gets it too). Dropping the log drains the queue and joins the thread.
+- `read(limit, since_ms, kind)` returns `ActivityReport { api_version, entries }` newest first. It reads `activity.jsonl`, then `.1` to `.3`, line by line, keeps only the newest matching entries and stops once `limit` is reached. It does blocking I/O, so callers run it in `spawn_blocking` (Task 5). `ActivityReport` lives in the daemon crate until Task 5 decides its wire home.
+- Read race: the reader takes no lock against the writer, so a read that overlaps a rotation may list an entry twice or miss one for that one request. Best effort by design.
+- Sources actually used: `ConflictDetected` (`conflict`), `Error` (`error`: code + redacted message), and `StatusChanged` plus `TransferProgress` for `sync`. A `sync` entry is written when the engine's `last_sync_ms` changes and at least one stream reported an uploading or downloading `TransferProgress` since the previous change; its `ts_ms` is that `last_sync_ms`. Idle runs (only `checking`) log nothing, and a persisted `last_sync_ms` at startup logs nothing. With exactly one transferring stream the entry carries its player, emulator and game. `restore` and `resolve` have no event yet and are not written; `SessionChanged` is not logged. A lagged event bus loses entries (debug log with the count).
+- Text hygiene: every text field goes through `redact` and is capped at 256 chars; in `detail`, tokens that start with `/`, `~/` or a drive letter (`C:\`, `C:/`) become `<path>` (`redact` does not strip paths).
+- V-3D-1 holds by construction: the writer is the daemon's activity thread, fed from the event loop, and the engine has no log I/O. Tests: append/read/limit, limit with kind filter, since filter, rotation (3 old files), unwritable path dropped then recovered, malformed/unknown/newer lines skipped, redaction of all fields, path scrub and cap, 0600, full queue, event to entry (idle vs transfer sync, startup). The 0600 test and the transfer-phase check were mutated and fail a test.
 
 ## Filters and edge cases
 - Filters: by `kind` and by time (`--since <dur>`, as `1h`, `30m`, `7d`); the UI offers the same two.
@@ -29,4 +32,4 @@ The Activity destination shows what happened on this device: syncs, conflicts, r
 - A log with a corrupt line and a newer `format` entry still lists the rest.
 
 ## Open questions
-- Whether `TransferProgress` is summarized as one `sync` entry per stream or per run.
+- Whether a run with several transferring streams should list them (today: one `sync` entry without game fields).

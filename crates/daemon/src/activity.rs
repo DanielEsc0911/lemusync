@@ -3,8 +3,10 @@
 //! 3 old files (same scheme as the text log). Text is redacted; no paths, no secrets (B2).
 //! Spec: docs/specs/ui/activity.md.
 
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 
@@ -72,12 +74,24 @@ pub struct ActivityReport {
     pub entries: Vec<ActivityEntry>,
 }
 
-/// The log. Cheap to share by reference; appends serialize on a mutex.
+/// Entries the writer queue holds before new ones are dropped.
+const QUEUE: usize = 256;
+/// Longest text field, in chars.
+const FIELD_CAP: usize = 256;
+
+enum Msg {
+    Entry(Vec<u8>),
+    Flush(mpsc::SyncSender<()>),
+}
+
+/// The log. Appends are handed to a dedicated writer thread through a bounded queue, so the
+/// caller (the daemon's event loop) never does file I/O (B3). Dropping the log drains the queue
+/// and joins the thread; the queue is bounded, so that cannot hang.
 pub struct ActivityLog {
     path: PathBuf,
-    max: u64,
     keep: usize,
-    file: Mutex<Option<RotatingFile>>,
+    tx: Option<mpsc::SyncSender<Msg>>,
+    writer: Option<std::thread::JoinHandle<()>>,
 }
 
 impl ActivityLog {
@@ -88,15 +102,22 @@ impl ActivityLog {
     }
 
     fn with_limits(path: PathBuf, max: u64, keep: usize) -> Self {
+        let (tx, rx) = mpsc::sync_channel::<Msg>(QUEUE);
+        let p = path.clone();
+        let writer = std::thread::Builder::new()
+            .name("activity-log".into())
+            .spawn(move || write_loop(&rx, &p, max, keep))
+            .ok();
         Self {
             path,
-            max,
             keep,
-            file: Mutex::new(None),
+            tx: writer.as_ref().and(Some(tx)),
+            writer,
         }
     }
 
-    /// Appends one entry. Best effort: any failure is logged at debug and dropped (B3).
+    /// Queues one entry. Never blocks and never does I/O: a full queue (or a dead writer) drops
+    /// the entry with a debug log; the writer drops it too if the disk refuses it (B3).
     pub fn append(&self, mut entry: ActivityEntry) {
         entry.format = FORMAT;
         for f in [
@@ -104,36 +125,43 @@ impl ActivityLog {
             &mut entry.emulator,
             &mut entry.player,
             &mut entry.device,
-            &mut entry.detail,
             &mut entry.code,
         ]
         .into_iter()
         .flatten()
         {
-            *f = lemusync_engine::redact(f);
+            *f = cap(&lemusync_engine::redact(f));
+        }
+        if let Some(d) = &mut entry.detail {
+            *d = cap(&scrub_paths(&lemusync_engine::redact(d)));
         }
         let Ok(mut line) = serde_json::to_vec(&entry) else {
             return;
         };
         line.push(b'\n');
-        let mut slot = self.file.lock().unwrap_or_else(PoisonError::into_inner);
-        let result = (|| {
-            if slot.is_none() {
-                *slot = Some(RotatingFile::open(&self.path, self.max, self.keep)?);
-            }
-            match slot.as_mut() {
-                Some(f) => f.write_record(&line),
-                None => Ok(()),
-            }
-        })();
-        if let Err(e) = result {
-            *slot = None;
-            tracing::debug!("activity entry dropped: {e}");
+        let Some(tx) = &self.tx else { return };
+        if tx.try_send(Msg::Entry(line)).is_err() {
+            tracing::debug!("activity entry dropped: writer queue full or closed");
+        }
+    }
+
+    /// Waits until everything queued so far is written (or dropped). For tests and shutdown.
+    pub fn flush(&self) {
+        let Some(tx) = &self.tx else { return };
+        let (ack_tx, ack_rx) = mpsc::sync_channel(1);
+        if tx.send(Msg::Flush(ack_tx)).is_ok() {
+            let _ = ack_rx.recv();
         }
     }
 
     /// Entries newest first, at most `limit`, with `ts_ms >= since_ms` and of `kind` when given.
-    /// Reads the rotated files too; lines that do not parse, or a newer `format`, are skipped.
+    /// Reads `activity.jsonl`, then `.1`, `.2`, `.3`, line by line, keeping only the newest
+    /// matching entries and stopping once `limit` is reached; lines that do not parse, or a
+    /// newer `format`, are skipped.
+    ///
+    /// This does blocking file I/O: callers must run it off the async runtime
+    /// (`spawn_blocking`). It takes no lock against the writer thread, so a read that overlaps
+    /// a rotation may list an entry twice or miss one for that one request (best effort).
     #[must_use]
     pub fn read(
         &self,
@@ -150,13 +178,25 @@ impl ActivityLog {
             .collect();
         files.insert(0, self.path.clone());
         // `files` is newest file first; within a file, lines are oldest first.
-        let mut entries = Vec::new();
-        'files: for f in &files {
-            let Ok(text) = std::fs::read_to_string(f) else {
+        let mut entries: Vec<ActivityEntry> = Vec::new();
+        for f in &files {
+            let want = limit.saturating_sub(entries.len());
+            if want == 0 {
+                break;
+            }
+            let Ok(file) = std::fs::File::open(f) else {
                 continue;
             };
-            for line in text.lines().rev() {
-                let Ok(e) = serde_json::from_str::<ActivityEntry>(line) else {
+            let mut reader = BufReader::new(file);
+            let mut tail: VecDeque<ActivityEntry> = VecDeque::with_capacity(want.min(1024));
+            let mut line = Vec::new();
+            loop {
+                line.clear();
+                match reader.read_until(b'\n', &mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                let Ok(e) = serde_json::from_slice::<ActivityEntry>(&line) else {
                     continue;
                 };
                 if e.format > FORMAT
@@ -165,17 +205,77 @@ impl ActivityLog {
                 {
                     continue;
                 }
-                entries.push(e);
-                if entries.len() >= limit {
-                    break 'files;
+                if tail.len() == want {
+                    tail.pop_front();
                 }
+                tail.push_back(e);
             }
+            entries.extend(tail.into_iter().rev());
         }
         ActivityReport {
             api_version: lemusync_api::API_VERSION,
             entries,
         }
     }
+}
+
+impl Drop for ActivityLog {
+    fn drop(&mut self) {
+        self.tx = None;
+        if let Some(w) = self.writer.take() {
+            let _ = w.join();
+        }
+    }
+}
+
+fn write_loop(rx: &mpsc::Receiver<Msg>, path: &Path, max: u64, keep: usize) {
+    let mut file: Option<RotatingFile> = None;
+    while let Ok(msg) = rx.recv() {
+        match msg {
+            Msg::Flush(ack) => {
+                let _ = ack.send(());
+            }
+            Msg::Entry(line) => {
+                let result = (|| {
+                    if file.is_none() {
+                        file = Some(RotatingFile::open(path, max, keep)?);
+                    }
+                    match file.as_mut() {
+                        Some(f) => f.write_record(&line),
+                        None => Ok(()),
+                    }
+                })();
+                if let Err(e) = result {
+                    file = None;
+                    tracing::debug!("activity entry dropped: {e}");
+                }
+            }
+        }
+    }
+}
+
+/// At most `FIELD_CAP` chars, cut on a char boundary.
+fn cap(s: &str) -> String {
+    s.chars().take(FIELD_CAP).collect()
+}
+
+/// Replaces tokens that look like absolute paths (`/x`, `~/x`, `C:\x`, `C:/x`) with `<path>`
+/// (B2: the log never carries paths).
+fn scrub_paths(s: &str) -> String {
+    fn is_path(tok: &str) -> bool {
+        let t = tok.trim_start_matches(['"', '\'', '(', '[', '=', '<']);
+        let b = t.as_bytes();
+        t.starts_with('/')
+            || t.starts_with("~/")
+            || (b.len() >= 3
+                && b[0].is_ascii_alphabetic()
+                && b[1] == b':'
+                && matches!(b[2], b'\\' | b'/'))
+    }
+    s.split_whitespace()
+        .map(|t| if is_path(t) { "<path>" } else { t })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -185,6 +285,16 @@ mod tests {
 
     fn log(dir: &Path) -> ActivityLog {
         ActivityLog::new(dir)
+    }
+
+    fn read(
+        l: &ActivityLog,
+        limit: usize,
+        since: Option<u64>,
+        kind: Option<ActivityKind>,
+    ) -> ActivityReport {
+        l.flush();
+        l.read(limit, since, kind)
     }
 
     fn e(kind: ActivityKind, ts: u64) -> ActivityEntry {
@@ -198,7 +308,7 @@ mod tests {
         for i in 1..=5 {
             l.append(e(ActivityKind::Sync, i));
         }
-        let r = l.read(3, None, None);
+        let r = read(&l, 3, None, None);
         assert_eq!(r.api_version, lemusync_api::API_VERSION);
         let ts: Vec<_> = r.entries.iter().map(|x| x.ts_ms).collect();
         assert_eq!(ts, [5, 4, 3]);
@@ -212,10 +322,10 @@ mod tests {
         l.append(e(ActivityKind::Conflict, 2));
         l.append(e(ActivityKind::Error, 3));
         l.append(e(ActivityKind::Conflict, 4));
-        let c = l.read(10, None, Some(ActivityKind::Conflict));
+        let c = read(&l, 10, None, Some(ActivityKind::Conflict));
         assert_eq!(c.entries.len(), 2);
         assert!(c.entries.iter().all(|x| x.kind == ActivityKind::Conflict));
-        let s = l.read(10, Some(3), None);
+        let s = read(&l, 10, Some(3), None);
         assert_eq!(
             s.entries.iter().map(|x| x.ts_ms).collect::<Vec<_>>(),
             [4, 3]
@@ -230,30 +340,115 @@ mod tests {
         for i in 1..=40 {
             l.append(e(ActivityKind::Sync, i));
         }
+        l.flush();
         assert!(path.exists());
         for n in 1..=3 {
             assert!(d.path().join(format!("{FILE_NAME}.{n}")).exists());
         }
         assert!(!d.path().join(format!("{FILE_NAME}.4")).exists());
-        let r = l.read(100, None, None);
+        let r = read(&l, 100, None, None);
         assert_eq!(r.entries[0].ts_ms, 40);
         assert!(r.entries.len() > 5 && r.entries.len() < 40);
         let ts: Vec<_> = r.entries.iter().map(|x| x.ts_ms).collect();
         assert!(ts.windows(2).all(|w| w[0] > w[1]), "{ts:?}");
     }
 
+    #[test]
+    fn unwritable_dir_drops_the_entry_then_recovers() {
+        let d = tempfile::tempdir().unwrap();
+        let blocker = d.path().join("file");
+        std::fs::write(&blocker, b"x").unwrap();
+        let l = ActivityLog::new(&blocker.join("sub"));
+        l.append(e(ActivityKind::Error, 1));
+        assert_eq!(read(&l, 10, None, None).entries.len(), 0);
+        // A good path still works for a fresh log (and the dropped write did not panic the writer).
+        let good = log(d.path());
+        good.append(e(ActivityKind::Error, 2));
+        assert_eq!(read(&good, 10, None, None).entries.len(), 1);
+        // The same log recovers once the path becomes usable.
+        std::fs::remove_file(&blocker).unwrap();
+        l.append(e(ActivityKind::Error, 3));
+        assert_eq!(read(&l, 10, None, None).entries.len(), 1);
+    }
+
+    #[test]
+    fn limit_combines_with_kind_filter() {
+        let d = tempfile::tempdir().unwrap();
+        let l = log(d.path());
+        for i in 1..=6 {
+            let k = if i % 2 == 0 {
+                ActivityKind::Error
+            } else {
+                ActivityKind::Sync
+            };
+            l.append(e(k, i));
+        }
+        let r = read(&l, 2, None, Some(ActivityKind::Error));
+        assert_eq!(
+            r.entries.iter().map(|x| x.ts_ms).collect::<Vec<_>>(),
+            [6, 4]
+        );
+    }
+
+    #[test]
+    fn all_text_fields_are_redacted() {
+        let d = tempfile::tempdir().unwrap();
+        let l = log(d.path());
+        let mut entry = e(ActivityKind::Error, 1);
+        let secret = Some("password=hunter2zz".to_owned());
+        entry.game = secret.clone();
+        entry.player = secret.clone();
+        entry.emulator = secret.clone();
+        entry.detail = secret;
+        l.append(entry);
+        let r = read(&l, 1, None, None);
+        let got = &r.entries[0];
+        for f in [&got.game, &got.player, &got.emulator, &got.detail] {
+            assert!(!f.as_deref().unwrap().contains("hunter2zz"));
+        }
+    }
+
+    #[test]
+    fn paths_are_scrubbed_and_fields_capped() {
+        let d = tempfile::tempdir().unwrap();
+        let l = log(d.path());
+        let mut entry = e(ActivityKind::Error, 1);
+        entry.detail =
+            Some("cannot read /home/me/saves/a.sav or ~/x and C:\\Users\\me\\s ok".into());
+        entry.game = Some("é".repeat(1000));
+        l.append(entry);
+        let r = read(&l, 1, None, None);
+        assert_eq!(
+            r.entries[0].detail.as_deref(),
+            Some("cannot read <path> or <path> and <path> ok")
+        );
+        assert_eq!(
+            r.entries[0].game.as_ref().unwrap().chars().count(),
+            FIELD_CAP
+        );
+    }
+
     #[cfg(unix)]
     #[test]
-    fn unwritable_dir_drops_the_entry() {
+    fn log_file_is_private() {
         use std::os::unix::fs::PermissionsExt;
         let d = tempfile::tempdir().unwrap();
-        let ro = d.path().join("ro");
-        std::fs::create_dir(&ro).unwrap();
-        std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o500)).unwrap();
-        let l = log(&ro);
-        l.append(e(ActivityKind::Error, 1));
-        assert_eq!(l.read(10, None, None).entries.len(), 0);
-        std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let l = log(d.path());
+        l.append(e(ActivityKind::Sync, 1));
+        l.flush();
+        let m = std::fs::metadata(d.path().join(FILE_NAME)).unwrap();
+        assert_eq!(m.permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn full_queue_drops_without_blocking() {
+        let d = tempfile::tempdir().unwrap();
+        let l = log(d.path());
+        for i in 0..5000 {
+            l.append(e(ActivityKind::Sync, i));
+        }
+        l.flush();
+        assert!(l.read(10_000, None, None).entries.len() <= 5000);
     }
 
     #[test]
@@ -261,6 +456,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let l = log(d.path());
         l.append(e(ActivityKind::Sync, 1));
+        l.flush();
         let mut f = std::fs::OpenOptions::new()
             .append(true)
             .open(d.path().join(FILE_NAME))
@@ -286,7 +482,7 @@ mod tests {
         let mut x = e(ActivityKind::Error, 1);
         x.detail = Some("failed refresh_token=abc123secret".into());
         l.append(x);
-        let r = l.read(1, None, None);
+        let r = read(&l, 1, None, None);
         assert!(
             !r.entries[0]
                 .detail
