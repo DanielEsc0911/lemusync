@@ -229,10 +229,10 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Files:** Create `packaging/flatpak/<app-id>.yml` (manifest: the app + bundled daemon, document/FileChooser portals per [D41](../../decisions.md#d41-a-flatpak-lemusync-reaches-emulator-folders-through-the-document-portal-2026-11-01), no per-emulator `--filesystem`), `packaging/flatpak/<app-id>.metainfo.xml` (AppStream), `.desktop` file, `packaging/store/{en,es}/` listings ([i18n](../../specs/i18n.md)); Modify `.github/workflows/release.yml` + [release §Artifacts](../../specs/release.md#artifacts) note; Test: build the Flatpak here (`flatpak-builder`), `appstreamcli validate` the metainfo, and smoke-test the three V-DESK-2 claims that this machine can prove.
 
-- [ ] **Step 1:** Write the manifest, metainfo, `.desktop`; `appstreamcli validate` passes.
-- [ ] **Step 2:** `flatpak-builder` builds the bundle on this CachyOS host; the app launches sandboxed.
-- [ ] **Step 3:** SP11 smoke test (what this host proves): the FileChooser portal grants a folder under another app's `~/.var/app/<id>` (e.g. a Cemu/Dolphin folder); the grant survives an app restart; a background `lemusyncd` in the sandbox watches a granted folder through `/run/user/<uid>/doc/`. Record results under [desktop V-DESK-2](../../specs/platforms/desktop.md#verify); move any proven fact into the body with its evidence (W3), leave session-restart/other-machine items as Verify.
-- [ ] **Step 4:** release.yml packaging note (Flatpak is a "later" artifact; keep `.deb`/`.rpm`/`.AppImage`/`.tar.gz` as now).
+- [x] **Step 1:** Write the manifest, metainfo, `.desktop`; `appstreamcli validate` passes.
+- [ ] **Step 2 (not done: `flatpak-builder` is not installed on this host, and a build needs the Freedesktop SDK download):** `flatpak-builder` builds the bundle on this CachyOS host; the app launches sandboxed.
+- [ ] **Step 3 (not done: needs Step 2):** SP11 smoke test (what this host proves): the FileChooser portal grants a folder under another app's `~/.var/app/<id>` (e.g. a Cemu/Dolphin folder); the grant survives an app restart; a background `lemusyncd` in the sandbox watches a granted folder through `/run/user/<uid>/doc/`. Record results under [desktop V-DESK-2](../../specs/platforms/desktop.md#verify); move any proven fact into the body with its evidence (W3), leave session-restart/other-machine items as Verify.
+- [x] **Step 4:** release.yml packaging note (Flatpak is a "later" artifact; keep `.deb`/`.rpm`/`.AppImage`/`.tar.gz` as now).
 - [ ] **Step 5:** `just check`; commit; tick; board. `lemusync-security` reviews the sandbox permission set (minimal, portal-first, B2) and the supply chain ([security §Supply chain](../../specs/security.md#supply-chain)).
 
 ### Task 16: performance + accessibility pass + goldens + M3 gate

@@ -35,6 +35,8 @@ Every desktop package contains the Flutter app plus the `lemusync` CLI and `lemu
 | `.apk` (one per ABI: arm64-v8a, armeabi-v7a, x86_64) | Android | `ubuntu-latest` | `flutter build apk --split-per-abi` |
 | `SHA256SUMS` | all | release job | `sha256sum` |
 
+Flatpak is a later artifact, not built by `release.yml` yet. Its manifest, AppStream metainfo and desktop entry are in `packaging/flatpak/`; the manifest installs the release `.tar.gz`, so its `sha256` is set from `SHA256SUMS` at release time. Store listing texts (en, es) are in `packaging/store/`. Folder access is [desktop V-DESK-2](platforms/desktop.md#verify).
+
 - Manual and PR runs use the version `0.0.0-dev.<run number>` in file names. Pre-release versions sort before the final release: nfpm writes `0.0.1-alpha.1` as `0.0.1~alpha.1` in both `.deb` and `.rpm` (checked locally with nfpm 2.47.0: `rpm.vercmp("0.0.1~alpha.1", "0.0.1")` = -1).
 - The `.msi` `Version` is the numeric `X.Y.Z` (MSI rejects pre-release suffixes). The pre-release only appears in the file name.
 - Linux builds run on the oldest supported Ubuntu runner (22.04), so the glibc baseline works on Fedora, Arch/CachyOS, Debian and Ubuntu.

@@ -1,5 +1,6 @@
 # Builds every release artifact. Spec: docs/specs/release.md.
 # Tag v*: version check, every artifact, SHA256SUMS, attestations, draft GitHub Release.
+# Flatpak is a later artifact (packaging/flatpak/, docs/specs/release.md#artifacts); no job builds it yet.
 # Manual run: same, but uploads one workflow artifact instead of a release.
 # PR touching this file or packaging/**: dry run with read-only permissions, workflow
 # artifacts only, no attestation, and APKs always debug-signed (never the release key).

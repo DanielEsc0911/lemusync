@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.danielesc0911.lemusync</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>LemuSync</name>
+  <summary>Keep your emulator saves in sync on every device</summary>
+  <summary xml:lang="es">Mantén tus partidas guardadas sincronizadas en todos tus dispositivos</summary>
+  <description>
+    <p>LemuSync keeps your emulator saves in sync across your devices, using storage you own. There is no LemuSync server and no account.</p>
+    <p xml:lang="es">LemuSync mantiene sincronizadas las partidas guardadas de tus emuladores en todos tus dispositivos, usando almacenamiento que es tuyo. No hay servidor de LemuSync ni cuentas.</p>
+    <p>Saves are encrypted on your device before they leave it. Two players can play the same game on different machines at the same time, and you can switch machines mid-game without losing progress.</p>
+    <p xml:lang="es">Las partidas se cifran en tu dispositivo antes de salir de él. Dos personas pueden jugar el mismo juego en máquinas distintas al mismo tiempo, y tú puedes cambiar de máquina a mitad de partida sin perder tu progreso.</p>
+    <ul>
+      <li>Works with any emulator and any folder layout</li>
+      <li xml:lang="es">Funciona con cualquier emulador y cualquier estructura de carpetas</li>
+      <li>Your own storage: S3, WebDAV, SFTP, a local folder and more</li>
+      <li xml:lang="es">Tu propio almacenamiento: S3, WebDAV, SFTP, una carpeta local y más</li>
+      <li>Runs quietly in the background and survives sleep and bad networks</li>
+      <li xml:lang="es">Trabaja en segundo plano y resiste la suspensión y las redes inestables</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.danielesc0911.lemusync.desktop</launchable>
+  <url type="homepage">https://github.com/DanielEsc0911/lemusync</url>
+  <url type="bugtracker">https://github.com/DanielEsc0911/lemusync/issues</url>
+  <developer id="io.github.danielesc0911">
+    <name>Daniel Escalona</name>
+  </developer>
+  <categories>
+    <category>Game</category>
+    <category>Utility</category>
+  </categories>
+  <provides>
+    <binary>lemusync-gui</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.0.1-alpha.1" date="2026-10-08"/>
+  </releases>
+</component>
