@@ -248,7 +248,7 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 ## Verify
 
 - **V-3D-1** The activity log never adds a sync failure mode (B3). Proven by the Task 4 test that a failed append returns `Ok` and by the reliability suite staying green.
-- **V-3D-2** Flatpak portal folder access across `~/.var/app/<id>`, grant persistence across app and session restart, background-daemon watch through `/run/user/<uid>/doc/` — SP11, Task 15; see [desktop V-DESK-2](../../specs/platforms/desktop.md#verify). Session-restart and other-machine items may remain Verify if this host can't prove them.
+- **V-3D-2** Flatpak portal folder access across `~/.var/app/<id>`, grant persistence across app and session restart, background-daemon watch through `/run/user/<uid>/doc/` — SP11, Task 15; see [desktop V-DESK-2 and V-DESK-7](../../specs/platforms/desktop.md#verify) (V-DESK-7: daemon autostart, `flatpak run` launches and `/proc` from inside the sandbox). Session-restart and other-machine items may remain Verify if this host can't prove them.
 - **V-3D-3** M3 timing (under 3 minutes) — Task 16 Step 5, the maintainer's run.
 
 ## Self-review
