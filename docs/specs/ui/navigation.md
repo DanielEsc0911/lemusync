@@ -16,7 +16,7 @@ Same order, names and icons everywhere:
 | 4 | **Devices** | Devices in the repo, last seen, sessions; this device's settings |
 | 5 | **Settings** | Players · Storage · Emulators · Notifications · Language · Advanced · About |
 
-Destinations appear only once they work end to end (F2); until Phase 3d the desktop app shows Home and Games ([D44](../../decisions.md#d44-destinations-appear-only-once-they-work-end-to-end-2026-11-01)). As of 3b (planned): Home and Games are built. The order of the five stays this table's; a destination is shown from the phase that builds it. This is a staging order, the same on every platform at any build (F3 holds). See [app-shell](app-shell.md#destinations-as-built-3b).
+Destinations appear only once they work end to end (F2); until Phase 3d the desktop app shows Home and Games ([D44](../../decisions.md#d44-destinations-appear-only-once-they-work-end-to-end-2026-11-01)). As of 3b (planned): Home and Games are built. The order of the five stays this table's; a destination is shown from the phase that builds it. This is a staging order, the same on every platform at any build (F3 holds). Phase 3d builds Activity, Devices and Settings in that order, each when its screen works end to end; Ctrl/Cmd+1–5 select the destinations and Ctrl/Cmd+, opens Settings; the tray's "Open LemuSync" opens `lemusync://settings` ([D70](../../decisions.md#d70-activity-devices-and-settings-are-added-in-navigation-order-each-when-built-end-to-end-2026-12-19)). Specs: [activity](activity.md), [devices](devices.md). See [app-shell](app-shell.md#destinations-as-built-3b).
 
 ## Adaptive containers
 | Size class (width) | Container | Detail views |
@@ -66,7 +66,7 @@ Games → game → History → version → **Restore** (shows "your current save
 Settings → Emulators → emulator → Advanced → path override / extra roots / custom profile → validate (shows resolved paths and grants) → save.
 
 ### Storage change
-Settings → Storage → edit or test → probe → save. Changing provider means migrating the repo (guided copy, verified, then switch).
+Settings → Storage → edit or test → probe → save. Changing provider means migrating the repo (guided copy, verified, then switch). Provider migration is deferred to its own plan: 3d's Storage page views and tests the backend and edits non-destructive fields ([D70](../../decisions.md#d70-activity-devices-and-settings-are-added-in-navigation-order-each-when-built-end-to-end-2026-12-19)).
 
 ## Deep links
 `lemusync://` opens Home, a game, a conflict, or a lease. Links **only navigate**. Every action needs an explicit confirmation ([security](../security.md#profiles-deep-links-launching)). Notifications use these links.

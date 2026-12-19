@@ -67,11 +67,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Files:** this plan; `docs/progress/README.md` (board row); `docs/decisions.md` (D67 activity source, D68 device last-seen, D69 config keys, D70 destinations+shortcuts, each as the proposals above); `docs/specs/config-and-cli.md` §Config file (new `ui.*`, `notifications.*` keys, defaults, validation ranges) and §Commands (`devices`, `activity`); `docs/specs/ui/navigation.md` §Destinations (note the five are built in 3d) and §Flows (Storage change says provider migration is deferred); `docs/specs/ui/app-shell.md` (Destinations/shortcuts/tray plan for 3d); `docs/specs/platforms/desktop.md` (Flatpak as built target, V-DESK-2 pointer); new spec sections for Activity and Devices (either sections under existing UI specs or `docs/specs/ui/activity.md` + `devices.md` with the standard header, added to `docs/index.md`).
 
-- [ ] **Step 1:** Write the four decisions D67–D70 (full text, rationale, rejected alternatives), each dated and ID'd.
-- [ ] **Step 2:** Add the config-and-cli §Config file rows for `ui.theme`, `ui.language`, `notifications.enabled`, `notifications.<class>`, with defaults and valid values; add `lemusync activity [--json] [--since …] [--kind …]` to §Commands beside the existing `lemusync devices` row.
-- [ ] **Step 3:** Write the Activity and Devices spec (purpose, the read model, the fields each entry/record carries, filters, edge cases, Verify). Status: Draft. Fill **Code:** `—` for now. Add any new spec file to `docs/index.md` (row + reading path) so `cargo xtask docs-check` passes.
-- [ ] **Step 4:** Note in navigation §Destinations and app-shell §Destinations as built that 3d builds Activity, Devices, Settings in order; Ctrl/Cmd+1–5 and Ctrl/Cmd+,; tray "Open LemuSync" → `lemusync://settings`.
-- [ ] **Step 5:** `cargo xtask docs-check` green. Commit; tick this task; update the board row.
+- [x] **Step 1:** Write the four decisions D67–D70 (full text, rationale, rejected alternatives), each dated and ID'd.
+- [x] **Step 2:** Add the config-and-cli §Config file rows for `ui.theme`, `ui.language`, `notifications.enabled`, `notifications.<class>`, with defaults and valid values; add `lemusync activity [--json] [--since …] [--kind …]` to §Commands beside the existing `lemusync devices` row.
+- [x] **Step 3:** Write the Activity and Devices spec (purpose, the read model, the fields each entry/record carries, filters, edge cases, Verify). Status: Draft. Fill **Code:** `—` for now. Add any new spec file to `docs/index.md` (row + reading path) so `cargo xtask docs-check` passes.
+- [x] **Step 4:** Note in navigation §Destinations and app-shell §Destinations as built that 3d builds Activity, Devices, Settings in order; Ctrl/Cmd+1–5 and Ctrl/Cmd+,; tray "Open LemuSync" → `lemusync://settings`.
+- [x] **Step 5:** `cargo xtask docs-check` green. Commit; tick this task; update the board row.
 
 ### Task 2: Devices engine read-path
 

@@ -1,0 +1,26 @@
+# Devices
+
+> **Status:** Draft · **Related:** [rules](../../rules.md) (B1, B3, P2), [navigation](navigation.md#destinations), [sync-model](../sync-model.md#leases), [config-and-cli](../config-and-cli.md#commands), [decisions](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19) · **Code:** —
+
+## Purpose
+The Devices destination lists the devices that use this repo and who is playing now. `lemusync devices` shows the same list (P5).
+
+## Read model
+- Source: the repo's device records (written on init and join) plus live leases (`Request::LeaseStatus`) for sessions.
+- Fields per device: `id`, `name`, `last_seen_ms` (optional), `this_device` (matches the local config), and active sessions (game, player, since) from live leases.
+- `last_seen_ms` is refreshed by the daemon after a successful sync, at most once a minute, with an overwrite write ([D68](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19)).
+- The list is fetched when the screen opens, after an action and when `last_sync_ms` changes; no polling.
+
+## Filters and edge cases
+- A `format: 1` record has no `last_seen_ms`: shown as "unknown", not as an error.
+- A record that cannot be parsed, or comes from a newer format, is skipped or shown as unknown; it never fails the list.
+- An expired lease is not a session.
+- Offline or no repo: the screen shows the connection states of [app-shell](app-shell.md#connection), with the CLI line `lemusync devices`.
+- This device's own settings (name) are shown on this device's row; renaming is out of 3d unless the CLI already supports it.
+
+## Verify
+- Two devices on one repo list each other; a live lease shows as a session on its device.
+- A refresh updates `last_seen_ms` (the overwrite path), and an old record still reads.
+
+## Open questions
+- Whether a device that was not seen for a long time is flagged as stale, and after how long.
