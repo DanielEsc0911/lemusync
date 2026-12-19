@@ -80,11 +80,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 **Interfaces:**
 - Produces: `Engine::devices(&self) -> Result<DevicesReport, EngineError>`; `DevicesReport { api_version: u32, devices: Vec<DeviceInfo> }` (carry `api_version` like every existing report); `DeviceInfo { id: String, name: String, last_seen_ms: Option<u64>, this_device: bool, sessions: Vec<DeviceSession> }`; `DeviceSession { stream: String, player: String, game: String, since_ms: u64 }` derived from the live leases behind `Request::LeaseStatus` (`Vec<LeaseInfo>`: `device_id`/`player`/`emulator`/`game`/`renewed_at_ms`/`live`); `since_ms` is approximate (`renewed_at_ms`, not session start — note this). Exact wire struct lands in `crates/api/src/lib.rs` in Task 3; here define the engine-internal shape and a conversion.
 
-- [ ] **Step 1:** Failing test: a repo with two device records (one this device) lists both; a `format: 1` record yields `last_seen_ms: None` via `#[serde(default)]`; `refresh_device` on an existing id overwrites `last_seen_ms` (proving the new Overwrite path, not the no-op `put_device`).
-- [ ] **Step 2:** Run it; confirm it fails (no `list_devices`/`devices`/`refresh_device`).
-- [ ] **Step 3:** Implement the `format: 2` field, newer-tolerance on read (a record from a future build degrades gracefully, not a hard error, for B1), `list_devices`, `refresh_device` (Overwrite), `Engine::devices`; wire `refresh_device` into the daemon's post-sync step behind an **in-memory** timestamp guard (resets to one write per process start — acceptable, state this). `lemusync-security`: reads decrypt with the repo key, AAD unchanged; a record that does not decrypt or parse is skipped (as leases are).
-- [ ] **Step 4:** Run tests; green. Add the crash/skip test (a device object that vanishes between list and read is skipped).
-- [ ] **Step 5:** `just check` green. Commit; tick; update board.
+- [x] **Step 1:** Failing test: a repo with two device records (one this device) lists both; a `format: 1` record yields `last_seen_ms: None` via `#[serde(default)]`; `refresh_device` on an existing id overwrites `last_seen_ms` (proving the new Overwrite path, not the no-op `put_device`).
+- [x] **Step 2:** Run it; confirm it fails (no `list_devices`/`devices`/`refresh_device`).
+- [x] **Step 3:** Implement the `format: 2` field, newer-tolerance on read (a record from a future build degrades gracefully, not a hard error, for B1), `list_devices`, `refresh_device` (Overwrite), `Engine::devices`; wire `refresh_device` into the daemon's post-sync step behind an **in-memory** timestamp guard (resets to one write per process start — acceptable, state this). `lemusync-security`: reads decrypt with the repo key, AAD unchanged; a record that does not decrypt or parse is skipped (as leases are).
+- [x] **Step 4:** Run tests; green. Add the crash/skip test (a device object that vanishes between list and read is skipped).
+- [x] **Step 5:** `just check` green. Commit; tick; update board.
 
 ### Task 3: Devices protocol + CLI
 

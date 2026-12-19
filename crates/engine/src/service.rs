@@ -234,6 +234,8 @@ struct Core {
     /// The next sync was asked for by the user or by new credentials: show `syncing` before
     /// its first request, from any state.
     show_syncing: bool,
+    /// When we last stamped our device record; in memory, so one write per process start (D68).
+    device_seen_at: Option<u64>,
     launcher: Arc<dyn Launcher>,
 }
 
@@ -358,6 +360,7 @@ impl Service {
             renew_at: None,
             refresh: false,
             show_syncing: false,
+            device_seen_at: None,
             launcher,
         };
         refresh_targets(&mut engine, &mut core, &mut inputs, watcher.as_mut()).await;
@@ -723,8 +726,30 @@ async fn run_sync(
     for w in core.sync_waiters.drain(..) {
         let _ = w.send(response.clone());
     }
+    if matches!(out, Some(Ok(_))) {
+        refresh_device_seen(engine, core, now).await;
+    }
     out
 }
+
+/// Best-effort "last seen" stamp (D68): at most once a minute, after waiters were answered,
+/// bounded in time, errors only logged. It never fails or delays a sync.
+async fn refresh_device_seen(engine: &Engine, core: &mut Core, now: u64) {
+    if core
+        .device_seen_at
+        .is_some_and(|t| now.saturating_sub(t) < DEVICE_SEEN_EVERY_MS)
+    {
+        return;
+    }
+    core.device_seen_at = Some(now);
+    match tokio::time::timeout(Duration::from_secs(5), engine.refresh_last_seen()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => tracing::debug!("device refresh skipped ({})", e.code()),
+        Err(_) => tracing::debug!("device refresh timed out"),
+    }
+}
+
+const DEVICE_SEEN_EVERY_MS: u64 = 60_000;
 
 /// The `info` line for each finished sync: streams, outcome, duration.
 fn finished_line(out: Option<&Result<SyncReport, EngineError>>, took: Duration) -> String {

@@ -3,6 +3,7 @@
 
 mod accounts;
 mod config_keys;
+mod devices;
 mod discover;
 mod display_names;
 mod error;
@@ -47,6 +48,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use lemusync_core::DeviceId;
 
 pub use accounts::{MapChoice, MapOutcome};
+pub use devices::{DeviceInfo, DeviceSession, DevicesReport};
 pub use error::EngineError;
 pub use events::EVENT_BUFFER;
 pub use failpoints::Failpoints;
