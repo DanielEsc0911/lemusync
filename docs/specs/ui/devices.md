@@ -7,7 +7,7 @@ The Devices destination lists the devices that use this repo and who is playing 
 
 ## Read model
 - Source: the repo's device records (written on init and join) plus live leases (`Request::LeaseStatus`) for sessions.
-- Fields per device: `id`, `name`, `last_seen_ms` (optional), `this_device` (matches the local config), and active sessions (game, player, since) from live leases.
+- Fields per device: `id`, `name`, `last_seen_ms` (optional), `this_device` (matches the local config), and active sessions (game, player, since) from live leases. A session's `since` is approximate: it is the lease's `renewed_at_ms`, not the true session start.
 - `last_seen_ms` is refreshed by the daemon after a successful sync, at most once a minute, with an overwrite write ([D68](../../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19)).
 - The list is fetched when the screen opens, after an action and when `last_sync_ms` changes; no polling.
 
