@@ -107,11 +107,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 **Interfaces:**
 - Produces: `ActivityEntry { format: u32, ts_ms: u64, kind: ActivityKind, game: Option<String>, emulator: Option<String>, player: Option<String>, device: Option<String>, detail: Option<String>, code: Option<String> }`; `ActivityKind` = `sync | conflict | restore | resolve | error`; a reader `activity(limit, filter) -> Result<ActivityReport, _>` whose `ActivityReport` carries `api_version`. The reader lives with the daemon-owned log; Task 5 dispatches the request to it.
 
-- [ ] **Step 1:** Failing test: appending N entries then reading with `limit` returns the newest N in order; filtering by kind narrows; rotation keeps ≤ 3 old files; an append that fails to write returns `Ok(())` and drops the entry (B3, V-3D-1 true by construction since the writer is the daemon event subscriber, not the engine).
-- [ ] **Step 2:** Run; fails.
-- [ ] **Step 3:** Implement the log + the daemon event subscription + the reader. `lemusync-security`: entries are redacted (no secrets, no full save paths) — reuse `redact` where text is user-derived.
-- [ ] **Step 4:** Tests green; the reliability suite stays green (no new sync failure mode).
-- [ ] **Step 5:** `just check`; commit; tick; board.
+- [x] **Step 1:** Failing test: appending N entries then reading with `limit` returns the newest N in order; filtering by kind narrows; rotation keeps ≤ 3 old files; an append that fails to write returns `Ok(())` and drops the entry (B3, V-3D-1 true by construction since the writer is the daemon event subscriber, not the engine).
+- [x] **Step 2:** Run; fails.
+- [x] **Step 3:** Implement the log + the daemon event subscription + the reader. `lemusync-security`: entries are redacted (no secrets, no full save paths) — reuse `redact` where text is user-derived.
+- [x] **Step 4:** Tests green; the reliability suite stays green (no new sync failure mode).
+- [x] **Step 5:** `just check`; commit; tick; board.
 
 ### Task 5: Activity protocol + CLI
 

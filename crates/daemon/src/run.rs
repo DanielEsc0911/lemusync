@@ -19,6 +19,7 @@ use lemusync_engine::ServiceHandle;
 use lemusync_ipc::Server;
 use tokio::sync::{broadcast, mpsc};
 
+use crate::activity::{ActivityEntry, ActivityKind, ActivityLog};
 use crate::i18n::{I18n, s as fs};
 use crate::notices::{Coalescer, NoticeEvent, notice};
 use crate::platform::{
@@ -128,6 +129,44 @@ pub fn notice_for(e: &Event, last: Option<&Status>) -> Option<(String, &'static 
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// The activity entry an event stands for, if any (D67). `last_sync_ms` is the previous
+/// status' value: a `sync` entry is one finished run, seen as `last_sync_ms` changing.
+/// `restore` and `resolve` have no event today and stay unmapped.
+#[must_use]
+pub fn activity_for(e: &Event, last_sync_ms: Option<u64>, now: u64) -> Option<ActivityEntry> {
+    match e {
+        Event::ConflictDetected(c) => {
+            let mut a = ActivityEntry::new(ActivityKind::Conflict, now);
+            a.game = Some(c.name.clone().unwrap_or_else(|| c.game.clone()));
+            a.emulator = Some(c.emulator.clone());
+            a.player = Some(c.player.clone());
+            Some(a)
+        }
+        Event::Error(b) => {
+            let mut a = ActivityEntry::new(ActivityKind::Error, now);
+            a.code = Some(b.code.clone());
+            a.detail = Some(b.message.clone());
+            Some(a)
+        }
+        Event::StatusChanged(s) if s.last_sync_ms.is_some() && s.last_sync_ms != last_sync_ms => {
+            Some(ActivityEntry::new(
+                ActivityKind::Sync,
+                s.last_sync_ms.unwrap_or(now),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn record_activity(log: &ActivityLog, e: &Event, logged_sync: &mut Option<u64>) {
+    if let Some(a) = activity_for(e, *logged_sync, now_ms()) {
+        log.append(a);
+    }
+    if let Event::StatusChanged(s) = e {
+        *logged_sync = s.last_sync_ms;
     }
 }
 
@@ -462,6 +501,7 @@ pub async fn run(
     server: Server,
     desktop: Option<Desktop>,
     i18n: I18n,
+    activity: ActivityLog,
     shutdown: impl Future<Output = ()>,
 ) {
     let (quit_tx, mut quit_rx) = mpsc::channel(1);
@@ -488,6 +528,7 @@ pub async fn run(
         tokio::spawn(fetch_recent(handle.clone(), lang, recent_tx.clone()));
     }
     let mut last_sync = None;
+    let mut logged_sync = handle.status().last_sync_ms;
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
@@ -495,6 +536,7 @@ pub async fn run(
             _ = quit_rx.recv() => break,
             e = events.recv() => match e {
                 Ok(e) => {
+                    record_activity(&activity, &e, &mut logged_sync);
                     if let Some(p) = &mut presence {
                         p.on_event(&e);
                         // A session ended (launcher mode may have uploaded by now).
@@ -641,6 +683,51 @@ mod tests {
             tray_view(&status_input(&s), None, &t).status_line,
             "Uploading 3 changes"
         );
+    }
+
+    #[test]
+    fn events_become_activity_entries() {
+        use lemusync_api::ErrorBody;
+        let d = tempfile::tempdir().unwrap();
+        let log = ActivityLog::new(d.path());
+        let conflict = Event::ConflictDetected(ConflictInfo {
+            player: "A".into(),
+            emulator: "cemu".into(),
+            game: "g".into(),
+            name: Some("BotW".into()),
+            heads: vec![],
+        });
+        let err = Event::Error(ErrorBody {
+            code: "storage_auth".into(),
+            message: "denied".into(),
+            detail: None,
+        });
+        let synced = Event::StatusChanged(Status::from_facts(&StatusFacts {
+            last_sync_ms: Some(50),
+            ..Default::default()
+        }));
+        for (e, last) in [
+            (&conflict, None),
+            (&err, None),
+            (&synced, None),
+            (&synced, Some(50)),
+        ] {
+            if let Some(a) = activity_for(e, last, 10) {
+                log.append(a);
+            }
+        }
+        let r = log.read(10, None, None);
+        let kinds: Vec<_> = r.entries.iter().map(|x| x.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                ActivityKind::Sync,
+                ActivityKind::Error,
+                ActivityKind::Conflict
+            ]
+        );
+        assert_eq!(r.entries[2].game.as_deref(), Some("BotW"));
+        assert_eq!(r.entries[0].ts_ms, 50);
     }
 
     #[test]

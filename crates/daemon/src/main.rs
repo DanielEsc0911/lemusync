@@ -90,7 +90,15 @@ fn start(headless: bool, t: &I18n) -> Result<(), String> {
         let (service, handle) = Service::new(engine, ServiceConfig::default());
         let thread = service.spawn().map_err(|e| failed(t, &e))?;
         let desktop = (!headless).then(Desktop::start);
-        run(handle, server, desktop, I18n::from_env(), stop).await;
+        run(
+            handle,
+            server,
+            desktop,
+            I18n::from_env(),
+            lemusync_daemon::activity::ActivityLog::new(&data_dir),
+            stop,
+        )
+        .await;
         Ok::<_, String>(thread)
     })?;
     // The engine (and its state lock) goes once the service thread ends.

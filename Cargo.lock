@@ -2256,6 +2256,8 @@ dependencies = [
  "lemusync-host",
  "lemusync-ipc",
  "notify-rust",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "tracing",
