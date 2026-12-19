@@ -35,5 +35,5 @@ async fn refresh_never_recreates_a_missing_record() {
     a.engine.init("pass phrase").await.unwrap();
     std::fs::remove_dir_all(remote.join("lemusync/devices")).unwrap();
     a.engine.refresh_last_seen().await.unwrap();
-    assert!(a.engine.devices().await.unwrap().devices.is_empty());
+    assert_eq!(a.engine.devices().await.unwrap().devices.len(), 0);
 }
