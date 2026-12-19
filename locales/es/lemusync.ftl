@@ -505,5 +505,5 @@ devices-line = { $name } · { $seen }{ $this ->
    *[other] {""}
 }
 devices-session = {"  "}jugando: { $stream } · { $player }
-devices-seen = visto hace { $ago } s
-devices-seen-unknown = última vez visto: desconocido
+devices-seen = visto hace { $ago } { $unit }
+devices-seen-unknown = visto por última vez: desconocido

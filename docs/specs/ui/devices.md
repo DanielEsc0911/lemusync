@@ -12,7 +12,7 @@ The Devices destination lists the devices that use this repo and who is playing 
 - The list is fetched when the screen opens, after an action and when `last_sync_ms` changes; no polling.
 
 ## Protocol and CLI (as built)
-`Request::Devices` (`{"cmd":"devices"}`) answers `Response::Devices(DevicesReport)`. `lemusync devices --json` prints `{"api_version", "devices": [{"id", "name", "last_seen_ms" (null when unknown), "this_device", "sessions": [{"stream", "player", "game", "since_ms"}]}]}`; this device first, then by name. Human output shows one line per device and one indented line per session. The request is additive: `api_version` stays 1.
+`Request::Devices` (`{"cmd":"devices"}`) answers `Response::Devices(DevicesReport)`. `lemusync devices --json` prints `{"api_version", "devices": [{"id", "name", "last_seen_ms" (null when unknown), "this_device", "sessions": [{"stream", "player", "game", "since_ms"}]}]}`; this device first, then by name. Human output shows one line per device (last seen in the largest whole unit: `s`, `min`, `h` or `d`; "unknown" without one) and one indented line per session. The request is additive: `api_version` stays 1.
 
 ## Filters and edge cases
 - A `format: 1` record has no `last_seen_ms`: shown as "unknown", not as an error.

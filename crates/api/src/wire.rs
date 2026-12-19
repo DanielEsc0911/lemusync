@@ -618,6 +618,23 @@ mod tests {
                 r#""player":"A","game":"botw","since_ms":9}]}]}}"#
             ),
         );
+        // A format-1 record has no last-seen: it is `null`, never absent (devices spec).
+        golden(
+            &Response::Devices(DevicesReport {
+                api_version: API_VERSION,
+                devices: vec![DeviceInfo {
+                    id: "d2".into(),
+                    name: "Old".into(),
+                    last_seen_ms: None,
+                    this_device: false,
+                    sessions: vec![],
+                }],
+            }),
+            concat!(
+                r#"{"ok":"devices","data":{"api_version":1,"devices":[{"id":"d2","name":"Old","#,
+                r#""last_seen_ms":null,"this_device":false,"sessions":[]}]}}"#
+            ),
+        );
         golden(
             &Request::History {
                 game: "botw".into(),
