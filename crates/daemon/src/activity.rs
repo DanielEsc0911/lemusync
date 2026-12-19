@@ -85,13 +85,14 @@ enum Msg {
 }
 
 /// The log. Appends are handed to a dedicated writer thread through a bounded queue, so the
-/// caller (the daemon's event loop) never does file I/O (B3). Dropping the log drains the queue
-/// and joins the thread; the queue is bounded, so that cannot hang.
+/// caller (the daemon's event loop) never does file I/O (B3). Dropping the log closes the queue
+/// and detaches the thread: it writes what is queued and ends. It is never joined, so a write
+/// stuck on a stalled disk cannot hold up daemon shutdown; entries still queued at exit may be
+/// lost (best effort, D67).
 pub struct ActivityLog {
     path: PathBuf,
     keep: usize,
     tx: Option<mpsc::SyncSender<Msg>>,
-    writer: Option<std::thread::JoinHandle<()>>,
 }
 
 impl ActivityLog {
@@ -104,15 +105,14 @@ impl ActivityLog {
     fn with_limits(path: PathBuf, max: u64, keep: usize) -> Self {
         let (tx, rx) = mpsc::sync_channel::<Msg>(QUEUE);
         let p = path.clone();
-        let writer = std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("activity-log".into())
             .spawn(move || write_loop(&rx, &p, max, keep))
-            .ok();
+            .is_ok();
         Self {
             path,
             keep,
-            tx: writer.as_ref().and(Some(tx)),
-            writer,
+            tx: spawned.then_some(tx),
         }
     }
 
@@ -215,15 +215,6 @@ impl ActivityLog {
         ActivityReport {
             api_version: lemusync_api::API_VERSION,
             entries,
-        }
-    }
-}
-
-impl Drop for ActivityLog {
-    fn drop(&mut self) {
-        self.tx = None;
-        if let Some(w) = self.writer.take() {
-            let _ = w.join();
         }
     }
 }
@@ -466,6 +457,7 @@ mod tests {
         writeln!(f, r#"{{"format":2,"ts_ms":6,"kind":"sync"}}"#).unwrap();
         drop(f);
         l.append(e(ActivityKind::Sync, 7));
+        l.flush();
         let ts: Vec<_> = l
             .read(10, None, None)
             .entries
