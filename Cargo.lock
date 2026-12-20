@@ -2283,6 +2283,7 @@ dependencies = [
  "lemusync-store",
  "notify",
  "regex",
+ "reqwest",
  "roxmltree",
  "rusqlite",
  "rustix",

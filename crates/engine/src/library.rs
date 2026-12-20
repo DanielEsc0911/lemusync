@@ -200,6 +200,7 @@ mod tests {
             path: path.map(Into::into),
             source: GameSource::Config,
             aliases: vec![],
+            art: None,
         }
     }
 

@@ -2,6 +2,8 @@
 //! Spec: docs/specs/architecture.md (Engine internals), docs/specs/reliability.md.
 
 mod accounts;
+pub mod art;
+mod art_fetch;
 mod config_keys;
 mod devices;
 mod discover;
@@ -60,8 +62,8 @@ pub use lemusync_crypto::KdfParams;
 pub use lemusync_store::redact;
 pub use library::{LibraryEntry, PlayerStream, RECENT_MAX, RecentItem, library, recent};
 pub use local_config::{
-    BackendConfig, ConflictPolicy, DeviceSection, EmulatorOverride, Language, LeaseSettings,
-    LocalConfig, NotificationSettings, Theme, UiSettings,
+    ArtSettings, BackendConfig, ConflictPolicy, DeviceSection, EmulatorOverride, Language,
+    LeaseSettings, LocalConfig, NotificationSettings, Theme, UiSettings,
 };
 pub use locations::Locations;
 pub use play::{LeaseChoice, PlayPrompt};

@@ -33,6 +33,10 @@ enum Key {
     Game(String, String),
     Alias(String),
     Name(String, String),
+    /// `art.download`: unset (ask), `true` or `false`.
+    ArtDownload,
+    /// `art.choice.<emulator>.<game>`: a candidate id or `custom`.
+    ArtChoice(String, String),
 }
 
 impl Key {
@@ -50,6 +54,8 @@ impl Key {
             Self::Game(id, game) => (vec!["emulators", id, "games"], game),
             Self::Alias(alias) => (vec!["aliases"], alias),
             Self::Name(id, game) => (vec!["names", id], game),
+            Self::ArtDownload => (vec!["art"], "download"),
+            Self::ArtChoice(id, game) => (vec!["art", "choice", id], game),
         }
     }
 
@@ -104,6 +110,7 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
         "ui.theme" => return Ok(Key::UiTheme),
         "ui.language" => return Ok(Key::UiLanguage),
         "notifications.enabled" => return Ok(Key::Notification("enabled")),
+        "art.download" => return Ok(Key::ArtDownload),
         _ => {}
     }
     if let Some(class) = key.strip_prefix("notifications.") {
@@ -122,6 +129,12 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
     }
     if let Some(rest) = key.strip_prefix("names.") {
         return parse_name_key(key, rest);
+    }
+    if let Some(rest) = key.strip_prefix("art.choice.") {
+        return match parse_name_key(key, rest)? {
+            Key::Name(id, game) => Ok(Key::ArtChoice(id, game)),
+            other => Ok(other),
+        };
     }
     let parts: Vec<&str> = key.splitn(4, '.').collect();
     let (["emulators", id, _] | ["emulators", id, _, _]) = parts.as_slice() else {
@@ -151,7 +164,8 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
     }
 }
 
-/// `names.<emulator>.<game>`: split on `.` (game keys never hold one), a bundled emulator,
+/// `names.<emulator>.<game>` (and `art.choice.<emulator>.<game>`, which is parsed the same
+/// way and turned into its own key): split on `.` (game keys never hold one), a bundled emulator,
 /// the game key lowercased as `games` keys are.
 fn parse_name_key(key: &str, rest: &str) -> Result<Key, EngineError> {
     let Some((id, game)) = rest.split_once('.') else {
@@ -192,8 +206,9 @@ fn absolute_path(key: &str, value: &str) -> Result<Item, EngineError> {
 fn is_table(key: &str) -> Result<bool, EngineError> {
     let parts: Vec<&str> = key.split('.').collect();
     Ok(match parts.as_slice() {
-        ["leases" | "emulators" | "aliases" | "names" | "ui" | "notifications"] => true,
-        ["emulators" | "names", id] | ["emulators", id, "games"] => {
+        ["leases" | "emulators" | "aliases" | "names" | "ui" | "notifications" | "art"]
+        | ["art", "choice"] => true,
+        ["emulators" | "names", id] | ["emulators", id, "games"] | ["art", "choice", id] => {
             profiles::bundled()?.iter().any(|p| p.id == *id)
         }
         _ => false,
@@ -228,11 +243,19 @@ fn typed_value(key: &Key, raw_key: &str, values: &[String]) -> Result<Item, Engi
                 .map_err(|_| bad_value(raw_key))?;
             Ok(toml_edit::value(v))
         }
-        Key::Notification(_) => match one()? {
+        Key::Notification(_) | Key::ArtDownload => match one()? {
             "true" => Ok(toml_edit::value(true)),
             "false" => Ok(toml_edit::value(false)),
             _ => Err(bad_value(raw_key)),
         },
+        Key::ArtChoice(..) => {
+            let v = one()?;
+            if crate::art::valid_choice(v) {
+                Ok(toml_edit::value(v))
+            } else {
+                Err(bad_value(raw_key))
+            }
+        }
         Key::LeaseTtl => {
             let ttl: i64 = one()?.parse().map_err(|_| bad_value(raw_key))?;
             Ok(toml_edit::value(ttl))
@@ -433,7 +456,7 @@ impl Engine {
     /// `emulators.<id>.games.<alias>` and `names.<id>.<alias>` mean that alias's game key
     /// when the alias is one of `<id>`'s games (config-and-cli §Game references).
     fn with_game_alias(&self, key: Key) -> Key {
-        let (Key::Game(id, game) | Key::Name(id, game)) = &key else {
+        let (Key::Game(id, game) | Key::Name(id, game) | Key::ArtChoice(id, game)) = &key else {
             return key;
         };
         let Some((emu, k)) = self
@@ -450,6 +473,7 @@ impl Engine {
         match key {
             Key::Game(id, _) => Key::Game(id, k.to_owned()),
             Key::Name(id, _) => Key::Name(id, k.to_owned()),
+            Key::ArtChoice(id, _) => Key::ArtChoice(id, k.to_owned()),
             other => other,
         }
     }

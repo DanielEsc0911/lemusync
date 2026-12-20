@@ -119,6 +119,7 @@ pub(crate) fn games_report() -> GamesReport {
         path: Some(format!("/secret/games/{key}.rpx")),
         source: GameSource::Scan,
         aliases: vec![],
+        art: None,
     };
     GamesReport {
         api_version: lemusync_api::API_VERSION,

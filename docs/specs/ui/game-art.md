@@ -1,6 +1,6 @@
 # Game art
 
-> **Status:** Decided · **Related:** [rules](../../rules.md) (F1, F2, F3, B2, B3, P1, P2, P5, P6), [decisions](../../decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20) (D71–D74), [security](../security.md#network), [config-and-cli](../config-and-cli.md#config-file), [emulator-profiles](../emulator-profiles.md#schema-v1), [design-system](design-system.md#components) · **Code:** — (plan: [library-art](../../progress/plans/library-art.md))
+> **Status:** Decided · **Related:** [rules](../../rules.md) (F1, F2, F3, B2, B3, P1, P2, P5, P6), [decisions](../../decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20) (D71–D74), [security](../security.md#network), [config-and-cli](../config-and-cli.md#config-file), [emulator-profiles](../emulator-profiles.md#schema-v1), [design-system](design-system.md#components) · **Code:** `crates/engine/src/art.rs`, `crates/engine/src/art_fetch.rs`, `crates/core/src/art.rs` (plan: [library-art](../../progress/plans/library-art.md))
 
 ## Purpose
 Make the library look like a shelf of cartridges: each game card shows an image on its label, and each card and the game detail show the emulator's icon. The image is downloaded art, another downloaded image the user picks, or the user's own file. Same in the app, the CLI and the config file (P5), on every platform (F1, F3).
@@ -14,7 +14,7 @@ Checked with live requests on 2026-12-20.
 | GameTDB, `art.gametdb.com/<platform>/<kind>/<region>/<id>.<ext>`, platform `wii` (GameCube and Wii) or `wiiu` | `coverfullHQ` (front, spine and back: horizontal), `coverHQ`/`cover` (front, vertical) | Disc ID: GameCube/Wii = the 4-char game code + 2-char maker (`GZ2E01`); Wii U = the product code's last 4 chars + maker (`ALZE01`). Region from the 4th char: `E`→`US`, `J`→`JA`, `P`→`EN`, else `EN` | `wii/coverfullHQ` PNG 1024×680 (1.4 MB); `wiiu/coverfullHQ` JPEG 1632×1080 (0.8 MB); `wii/cover` 160×224 |
 | SteamGridDB | Wide "grids" 920×430 | Needs each user's API key | Not used now (P1, P2: no account). See Open questions |
 
-What our games already carry: a Dolphin key `01-gz2e` gives `GZ2E` + maker `01`. A Cemu game has its save's `meta.xml` with `product_code` `WUP-P-ALZE` and `company_code` (`0001` → maker `01`). A Wii U game found only by its disc image has a product code but no company code: maker `01` is assumed, and a wrong guess is just a 404. The Dolphin profile is GameCube only; Wii is out of scope. The file path's stem is the libretro name when the ROM is named the No-Intro/Redump way.
+What our games already carry: a Dolphin key `01-gz2e` gives `GZ2E` + maker `01`. A Cemu game has its save's `meta.xml` with `product_code` `WUP-P-ALZE` and `company_code` (`0001` → maker `01`); the profile's `games.scan.company` names the element, and the catalog keeps both codes and the file stem, engine-internal. A Wii U game found only by its disc image has a product code but no company code: maker `01` is assumed, and a wrong guess is just a 404. The Dolphin profile is GameCube only; Wii is out of scope. The file path's stem is the libretro name when the ROM is named the No-Intro/Redump way.
 
 Profiles name the sources with an optional `[art]` table ([emulator-profiles §Schema](../emulator-profiles.md#schema-v1)); never a URL (B2).
 
@@ -29,6 +29,7 @@ A candidate is one image a game can have: a source, a kind and a URL, with an id
 The caller, never the engine service ([D71](../../decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20)). The service runs requests one at a time, so a slow art host would delay a sync (B3), and IPC frames are capped at 1 MiB, too small for an 8 MiB image.
 
 - The service answers one fast request, `art_plan`: the download setting, the art root and each game's candidates with URLs, plus what is cached. No network, no writes.
+- In code: `Engine::art_plan` (service), then `lemusync_engine::art::{fetch_plan, listing, import_custom, art_path_for}` (caller). `fetch_plan` returns `art_download_off` unless `art.download` is `true`, takes an `ArtFetcher` (the real one is `HttpFetcher`), and runs at most 2 requests at once.
 - The CLI process, or the app's bridge (on Android the app is the host), downloads the missing candidates or imports a picked file through `lemusync_engine::art`, taking the art root and a plan.
 - `GameInfo.art` is the local file to show, filled by the service from the cache with `stat` calls only: the chosen candidate or custom file, then candidates in automatic order. A games listing never waits on the network and never creates a directory.
 

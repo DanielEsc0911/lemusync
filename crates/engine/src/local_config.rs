@@ -42,6 +42,20 @@ pub struct LocalConfig {
     /// Local to this device, never synced.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub names: BTreeMap<String, BTreeMap<String, String>>,
+    /// `[art]` (D71, D72): the download opt-in and the chosen image per game. Local to this
+    /// device; written only when not the default (B3).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub art: ArtSettings,
+}
+
+/// `[art]`: `download` is unset (ask), `true` or `false`; `choice.<emulator>.<game>` is a
+/// candidate id or `custom` (unset = automatic).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub choice: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// `conflict_policy`: `ask` leaves conflicts for the player; `newest` resolves them to the
@@ -229,6 +243,7 @@ impl LocalConfig {
             ui: UiSettings::default(),
             notifications: NotificationSettings::default(),
             names: BTreeMap::new(),
+            art: ArtSettings::default(),
         }
     }
 

@@ -347,6 +347,10 @@ pub struct GameInfo {
     /// This device's aliases for the game (config-and-cli §Game references).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
+    /// The local image file to show on the game's card, when one is cached or chosen
+    /// (ui/game-art). Found with `stat` only; never fetched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<String>,
 }
 
 /// Result of `lemusync games`.
@@ -688,6 +692,21 @@ pub struct ErrorBody {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_info_art_is_additive() {
+        let old =
+            r#"{"emulator":"dolphin","key":"01-gz2e","name":null,"path":null,"source":"scan"}"#;
+        let g: GameInfo = serde_json::from_str(old).unwrap();
+        assert_eq!(g.art, None);
+        assert!(!serde_json::to_string(&g).unwrap().contains("art"));
+        let g = GameInfo {
+            art: Some("/a/b.png".into()),
+            ..g
+        };
+        let back: GameInfo = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        assert_eq!(back.art.as_deref(), Some("/a/b.png"));
+    }
 
     #[test]
     fn stream_status_last_version_is_additive() {

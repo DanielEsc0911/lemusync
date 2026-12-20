@@ -56,7 +56,7 @@ normalize = ["lowercase"]
 # Linux Flatpak, 2026-11-29.
 [games]
 dirs = { file = "settings.xml", key = "content/GamePaths/Entry" }
-scan = { marker = "meta/meta.xml", key = "menu/title_id", key_last = 8, name = "menu/longname_en", base = "00050000", app = "code/app.xml", app_key = "app/title_id", product = "menu/product_code" }
+scan = { marker = "meta/meta.xml", key = "menu/title_id", key_last = 8, name = "menu/longname_en", base = "00050000", app = "code/app.xml", app_key = "app/title_id", product = "menu/product_code", company = "menu/company_code" }
 language = { file = "settings.xml", key = "content/console_language", codes = ["ja", "en", "fr", "de", "it", "es", "zhs", "ko", "nl", "pt", "ru", "zht"], name = "menu/longname_{lang}" }
 titles = { saves = "{mlc}/usr/save/00050000", installed = "{mlc}/usr/title/00050000" }
 files = { suffixes = [".wua", ".wux", ".wud"], reader = "wiiu" }

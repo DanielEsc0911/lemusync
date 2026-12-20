@@ -61,7 +61,7 @@ pub fn stream_prefix(emulator: &str) -> bool {
 }
 
 /// One game found on disk.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     pub key: String,
     pub name: Option<String>,
@@ -73,6 +73,10 @@ pub struct Found {
     /// The `GameCube` disc number (0 for the first disc); 0 for everything else. Compared
     /// after `source_rank`.
     pub disc: u8,
+    /// The product code (`WUP-P-ALZE`) and company code (`0001`) of a title read from a
+    /// `meta.xml`; they make the game's art ID.
+    pub product: Option<String>,
+    pub company: Option<String>,
 }
 
 impl Found {
@@ -306,6 +310,7 @@ fn disc_in(path: &Path) -> Option<Found> {
         path: Some(path.to_path_buf()),
         source_rank: 0,
         disc: disc.disc,
+        ..Found::default()
     })
 }
 
@@ -341,6 +346,8 @@ fn wiiu_in(path: &Path, ctx: &Context) -> Option<Found> {
         path: Some(path.to_path_buf()),
         source_rank: RANK_WUA,
         disc: 0,
+        product: title.product,
+        company: title.company,
     })
 }
 
@@ -416,6 +423,8 @@ struct Title {
     name: Option<String>,
     /// The product code (`games.scan.product`), uppercased.
     product: Option<String>,
+    /// The company code (`games.scan.company`), as written.
+    company: Option<String>,
     /// The id starts with `games.scan.base` (or there is no `base`): it may be launched.
     base: bool,
 }
@@ -451,6 +460,12 @@ fn read_title(
         .and_then(first)
         .map(|p| p.trim().to_ascii_uppercase())
         .filter(|p| !p.is_empty());
+    let company = scan
+        .company
+        .as_deref()
+        .and_then(first)
+        .map(|c| c.trim().to_owned())
+        .filter(|c| !c.is_empty());
     let app_id = app.zip(scan.app_key.as_deref()).and_then(|(text, key)| {
         let doc = parse(strip_bom(text))?;
         let id = texts(&doc, key)
@@ -467,6 +482,7 @@ fn read_title(
         key,
         name,
         product,
+        company,
         base,
     })
 }
@@ -495,6 +511,8 @@ fn title_found(title: Title, dir: PathBuf) -> Found {
         path: title.base.then_some(dir),
         source_rank: RANK_FOLDER,
         disc: 0,
+        product: title.product,
+        company: title.company,
     }
 }
 
@@ -598,6 +616,8 @@ fn context(
                 path: None,
                 source_rank: u8::MAX,
                 disc: 0,
+                product: title.product.clone(),
+                company: title.company.clone(),
             };
             if title.base
                 && let Some(code) = &title.product
@@ -622,6 +642,11 @@ pub struct GameEntry {
     pub name: Option<String>,
     pub path: Option<PathBuf>,
     pub source: GameSource,
+    /// Art lookup data (ui/game-art): the title's product and company codes, and the game
+    /// file's name without its extension. Engine-internal, never on the wire.
+    pub(crate) product_code: Option<String>,
+    pub(crate) company_code: Option<String>,
+    pub(crate) file_stem: Option<String>,
 }
 
 /// The last catalog built, reused by name and game lookups while it is still current.
@@ -750,6 +775,9 @@ impl Engine {
                             name: None,
                             path: None,
                             source,
+                            product_code: None,
+                            company_code: None,
+                            file_stem: None,
                         },
                         (u8::MAX, u8::MAX),
                     )
@@ -759,9 +787,16 @@ impl Engine {
                 // path and the source as they are.
                 let rank = found.order();
                 e.name = e.name.take().or(found.name);
+                e.product_code = e.product_code.take().or(found.product);
+                e.company_code = e.company_code.take().or(found.company);
                 if let Some(path) = found.path
                     && (e.path.is_none() || e.source != source || rank < *order)
                 {
+                    // A folder's name is not a ROM name: only a file has an extension.
+                    e.file_stem = path
+                        .extension()
+                        .and_then(|_| path.file_stem())
+                        .map(|s| s.to_string_lossy().into_owned());
                     e.path = Some(path);
                     e.source = source;
                     *order = rank;
@@ -801,8 +836,7 @@ impl Engine {
                             key,
                             name: None,
                             path: Some(path.clone()),
-                            source_rank: 0,
-                            disc: 0,
+                            ..Found::default()
                         },
                         GameSource::Config,
                     );
@@ -836,6 +870,7 @@ impl Engine {
     /// # Errors
     /// As [`Engine::games`].
     pub fn games_report(&self) -> Result<GamesReport, EngineError> {
+        let art_root = self.art_root();
         Ok(GamesReport {
             api_version: API_VERSION,
             games: self
@@ -844,6 +879,13 @@ impl Engine {
                 .map(|g| {
                     let target = format!("{}/{}", g.emulator, g.key);
                     let name = self.display_name(&g.emulator, &g.key, g.name);
+                    let art = crate::art::art_path_for(
+                        &art_root,
+                        &g.emulator,
+                        &g.key,
+                        self.art_choice(&g.emulator, &g.key),
+                    )
+                    .map(|p| p.display().to_string());
                     GameInfo {
                         aliases: self
                             .config
@@ -857,6 +899,7 @@ impl Engine {
                         name,
                         path: g.path.map(|p| p.display().to_string()),
                         source: g.source,
+                        art,
                     }
                 })
                 .collect(),
@@ -940,7 +983,28 @@ mod tests {
             app: None,
             app_key: None,
             product: None,
+            company: None,
         }
+    }
+
+    #[test]
+    fn a_title_carries_its_product_and_company_codes_for_art() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("G");
+        meta(
+            &game,
+            "<menu><title_id>000500001FFFFF00</title_id><product_code> wup-p-alze </product_code><company_code>0001</company_code></menu>",
+        );
+        let rule = GameScan {
+            product: Some("menu/product_code".into()),
+            company: Some("menu/company_code".into()),
+            ..scan_rule()
+        };
+        let found = scan_dir(&rule, dir.path(), None);
+        assert_eq!(found[0].product.as_deref(), Some("WUP-P-ALZE"));
+        assert_eq!(found[0].company.as_deref(), Some("0001"));
+        let bare = scan_dir(&scan_rule(), dir.path(), None);
+        assert_eq!((&bare[0].product, &bare[0].company), (&None, &None));
     }
 
     fn meta(dir: &Path, body: &str) {
@@ -1351,6 +1415,7 @@ mod tests {
                     path: Some(a.clone()),
                     source_rank: 0,
                     disc: 0,
+                    ..Found::default()
                 },
                 Found {
                     key: "101ddd00".into(),
@@ -1358,6 +1423,7 @@ mod tests {
                     path: Some(b),
                     source_rank: 0,
                     disc: 0,
+                    ..Found::default()
                 },
             ]
         );
@@ -1420,6 +1486,7 @@ mod tests {
                 path: Some(root.join("games").join("Synthetic Game")),
                 source_rank: 0,
                 disc: 0,
+                ..Found::default()
             }]
         );
     }

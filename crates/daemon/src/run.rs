@@ -972,6 +972,7 @@ mod tests {
             path: path.map(Into::into),
             source: GameSource::Config,
             aliases: vec![],
+            art: None,
         };
         let st = StatusReport {
             api_version: 1,
@@ -1043,6 +1044,7 @@ mod tests {
             path: Some("/roms/tp.rvz".into()),
             source: lemusync_api::GameSource::Config,
             aliases: vec![],
+            art: None,
         }];
         let r = recent_games(&st, &games, &I18n::new("en"));
         assert_eq!(r.len(), 1);

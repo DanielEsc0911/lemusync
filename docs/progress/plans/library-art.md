@@ -223,7 +223,7 @@ Pure: no I/O, no async, no new crate.
   - `pub fn art_path_for(root, emulator, key, choice) -> Option<PathBuf>`, in the stat order of the Global constraints.
   - `ArtFetcher`: `async fn get(&self, url: &str) -> Result<Option<Vec<u8>>, ArtError>`, where `None` is a 404. The reqwest implementation uses `http_client_builder()` plus `redirect::Policy::custom`, which re-checks `url_allowed` and stops after 3 hops, a 10 s connect timeout, a 30 s total timeout and the streamed 8 MiB cap. `fetch_plan` holds a 2-permit semaphore.
 
-- [ ] **Step 1:** Failing tests, all with a temp `data_dir` and a fake `ArtFetcher`:
+- [x] **Step 1:** Failing tests, all with a temp `data_dir` and a fake `ArtFetcher`:
   - **The download setting:** `fetch_plan` refuses while download is unset or false.
   - **The first hit wins:** with download on, the first available automatic candidate is cached, and `games_report` then shows it in `GameInfo.art`.
   - **Misses:** a 404 for every candidate writes `.miss` markers, and a second call within 7 days makes no request (the fake counts calls). A network error writes nothing, and a second call retries.
@@ -233,10 +233,10 @@ Pure: no I/O, no async, no new crate.
   - **Config:** `art.choice.cemu.101c9400` round-trips through `config set/get/unset`; a value `bogus` is refused.
   - **No side effects in listings:** `games_report` makes zero fetcher calls and creates no directory.
   - **The real client:** the redirect policy refuses a hop to a host off the list. Unit-test the policy function.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement. No art call from scan, sync or watch.
-- [ ] **Step 4:** Tests green; the engine and reliability suites stay green; `cargo xtask layers` green.
-- [ ] **Step 5:** `just check`; commit `feat(engine): game art plan, cache, downloads and custom images`; tick.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement. No art call from scan, sync or watch.
+- [x] **Step 4:** Tests green; the engine and reliability suites stay green; `cargo xtask layers` green.
+- [x] **Step 5:** `just check`; commit `feat(engine): game art plan, cache, downloads and custom images`; tick.
 
 ### Task 4: protocol and CLI
 

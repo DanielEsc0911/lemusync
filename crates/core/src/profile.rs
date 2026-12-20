@@ -169,6 +169,8 @@ pub struct GameScan {
     pub app_key: Option<String>,
     /// Element path of the product code a `.wud`/`.wux` is matched by (`menu/product_code`).
     pub product: Option<String>,
+    /// Element path of the company code (`menu/company_code`), the maker of the game's art ID.
+    pub company: Option<String>,
 }
 
 /// `games.language`: the emulator's language setting picks the name element.

@@ -45,6 +45,9 @@ pub enum EngineError {
     /// `shutting_down`, `bad_request`, `api_version_mismatch`).
     #[error("the background service failed: {0}")]
     Daemon(String),
+    /// A game-art problem (ui/game-art): the code names it, the detail is data.
+    #[error("game art: {0}")]
+    Art(crate::art::ArtError),
 }
 
 impl EngineError {
@@ -66,6 +69,7 @@ impl EngineError {
             | Self::NeedsDecision(d)
             | Self::LeaseHeld(d)
             | Self::Daemon(d) => d.clone(),
+            Self::Art(e) => e.detail.clone(),
             Self::Crypto(c) => c.to_string(),
             Self::NotSetUp(d) | Self::Injected(d) => (*d).to_owned(),
             Self::Store(_) | Self::Unlock | Self::NeedsConfirmation => String::new(),
@@ -101,6 +105,7 @@ impl EngineError {
             Self::LeaseHeld(_) => "lease_held",
             Self::Injected(_) => "injected",
             Self::Daemon(_) => "daemon",
+            Self::Art(e) => e.code.as_str(),
         }
     }
 
@@ -147,6 +152,7 @@ impl EngineError {
             | Self::NeedsDecision(d)
             | Self::LeaseHeld(d)
             | Self::Daemon(d) => Some(d.clone()),
+            Self::Art(e) => Some(e.detail.clone()),
             Self::Store(e) => Some(e.message().to_owned()),
             Self::Crypto(c) => Some(c.to_string()),
             Self::NotSetUp(d) | Self::Injected(d) => Some((*d).to_owned()),
@@ -193,7 +199,10 @@ impl EngineError {
             "lease_held" => Self::LeaseHeld(p),
             "injected" => Self::Injected("daemon"),
             "daemon" => Self::Daemon(p),
-            _ => Self::Daemon(b.message.clone()),
+            code => crate::art::ArtCode::from_code(code).map_or_else(
+                || Self::Daemon(b.message.clone()),
+                |code| Self::Art(crate::art::ArtError::new(code, &p)),
+            ),
         }
     }
 }
@@ -237,6 +246,10 @@ mod tests {
             EngineError::NeedsDecision("g".into()),
             EngineError::LeaseHeld("Deck".into()),
             EngineError::Daemon("x".into()),
+            EngineError::Art(crate::art::ArtError::new(
+                crate::art::ArtCode::TooLarge,
+                "x",
+            )),
         ];
         for e in all {
             let back = EngineError::from_body(&e.to_body());
