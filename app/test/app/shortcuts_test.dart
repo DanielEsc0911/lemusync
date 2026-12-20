@@ -21,7 +21,11 @@ void main() {
   late AppController controller;
   late List<Destination> picked;
 
-  Future<void> pump(WidgetTester t, {required bool online}) async {
+  Future<void> pump(
+    WidgetTester t, {
+    required bool online,
+    List<Destination>? built,
+  }) async {
     t.view.physicalSize = const Size(900, 700);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -51,6 +55,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: AppShell(
             current: Destination.home,
+            built: built ?? builtDestinations,
             onSelect: picked.add,
             body: const TextField(),
           ),
@@ -87,6 +92,56 @@ void main() {
       expect(link.syncNowCalls, 0);
     });
   }
+
+  testWidgets('unbuilt destinations: digits 3-5 and Ctrl+, do nothing', (
+    t,
+  ) async {
+    await pump(t, online: true);
+    for (final k in [
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.comma,
+    ]) {
+      await chord(t, LogicalKeyboardKey.controlLeft, k);
+    }
+    expect(picked, isEmpty);
+  });
+
+  testWidgets('built destinations: Ctrl/Cmd+digit and +, resolve', (t) async {
+    await pump(t, online: true, built: Destination.values);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit3);
+    await chord(t, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.digit4);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit5);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.comma);
+    await chord(t, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.comma);
+    expect(picked, [
+      Destination.activity,
+      Destination.devices,
+      Destination.settings,
+      Destination.settings,
+      Destination.settings,
+    ]);
+  });
+
+  testWidgets('F2 gate: the default shell shows exactly Home and Games', (
+    t,
+  ) async {
+    await pump(t, online: true);
+    expect(builtDestinations, [Destination.home, Destination.games]);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Games'), findsOneWidget);
+    for (final other in ['Activity', 'Devices', 'Settings']) {
+      expect(find.text(other), findsNothing);
+    }
+  });
+
+  testWidgets('a shell given all five shows five', (t) async {
+    await pump(t, online: true, built: Destination.values);
+    for (final n in ['Home', 'Games', 'Activity', 'Devices', 'Settings']) {
+      expect(find.text(n), findsOneWidget);
+    }
+  });
 
   testWidgets('plain digits and R in a text field trigger nothing', (t) async {
     await pump(t, online: true);

@@ -26,6 +26,8 @@ Destination destinationForLink(String? link) {
   }
   return switch (uri.host) {
     'games' => Destination.games,
+    // The caller maps it to Home while Settings is not built.
+    'settings' => Destination.settings,
     _ => Destination.home,
   };
 }

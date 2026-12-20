@@ -1,12 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Locale, ThemeMode;
 
 import '../bridge/link/calls.dart';
+import '../bridge/link/config_model.dart' show ConfigValueDto;
 import '../bridge/link/flow_model.dart' show ConflictDto;
 import '../bridge/link/model.dart' as dto;
+import '../design/ls_theme.dart';
 import 'app_state.dart';
 import 'call_result.dart';
+import 'config_value.dart';
 import 'daemon_link.dart';
 import 'play_session.dart';
 
@@ -25,6 +29,47 @@ class AppController extends ChangeNotifier {
   int _conflictsGeneration = 0;
 
   AppState get state => _state;
+
+  LsThemeSetting _theme = lsThemeSystem;
+  Locale? _locale;
+  int _uiGeneration = 0;
+
+  /// `ui.theme` as a mode; `system` follows the platform.
+  ThemeMode get themeMode => _theme.mode;
+
+  /// True for `hc-light` and `hc-dark`.
+  bool get highContrast => _theme.highContrast;
+
+  /// `ui.language` as a locale; null (`system`) follows the platform.
+  Locale? get locale => _locale;
+
+  /// Reads `ui.theme` and `ui.language` again (on connect, resume, and after
+  /// Settings writes one). A failed or odd read means `system`; never throws.
+  Future<void> refreshUiConfig() async {
+    final gen = ++_uiGeneration;
+    final theme = await _readUi('ui.theme');
+    final lang = await _readUi('ui.language');
+    if (_disposed || gen != _uiGeneration) return;
+    final nextTheme = lsThemeSetting(theme);
+    final nextLocale = switch (lang) {
+      'en' => const Locale('en'),
+      'es' => const Locale('es'),
+      _ => null,
+    };
+    if (nextTheme == _theme && nextLocale == _locale) return;
+    _theme = nextTheme;
+    _locale = nextLocale;
+    notifyListeners();
+  }
+
+  Future<Object?> _readUi(String key) async {
+    try {
+      final r = await _link.configGet(key);
+      return r is CallOk<ConfigValueDto> ? r.value.decoded() : null;
+    } on Object {
+      return null;
+    }
+  }
 
   PlayController? _play;
   bool _playResultSeen = false;
@@ -143,6 +188,7 @@ class AppController extends ChangeNotifier {
     _applyEvent(event);
     final now = _state.status;
     final fresh = event is dto.LinkEvent_Snapshot;
+    if (fresh && _state.online) unawaited(refreshUiConfig());
     // Refetch on a snapshot, a changed count, or a finished sync while
     // conflicts exist (one may be resolved elsewhere and another new).
     if (now != null &&

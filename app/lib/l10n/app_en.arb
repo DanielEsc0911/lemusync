@@ -79,6 +79,18 @@
   "@navGames": {
     "description": "Name of the Games destination in the navigation."
   },
+  "navActivity": "Activity",
+  "@navActivity": {
+    "description": "Name of the Activity destination in the navigation."
+  },
+  "navDevices": "Devices",
+  "@navDevices": {
+    "description": "Name of the Devices destination in the navigation."
+  },
+  "navSettings": "Settings",
+  "@navSettings": {
+    "description": "Name of the Settings destination in the navigation."
+  },
   "homePlaying": "Playing {game} · {player}",
   "@homePlaying": {
     "description": "Hero detail while a game session is active.",

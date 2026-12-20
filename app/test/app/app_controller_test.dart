@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
@@ -54,6 +54,7 @@ final session = dto.SessionDto(
 Future<void> pump() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  configTests();
   late FakeDaemonLink link;
   late AppController c;
 
@@ -253,6 +254,82 @@ void main() {
       await tester.pump();
       expect(l.snapshotCalls, 1);
       expect(l.gamesCalls, 1);
+    });
+  });
+}
+
+void configTests() {
+  group('ui config', () {
+    late FakeDaemonLink link;
+    late AppController c;
+    setUp(() {
+      link = FakeDaemonLink();
+      c = AppController(link);
+    });
+    tearDown(() => c.dispose());
+
+    test('defaults to system before any read', () {
+      expect(c.themeMode, ThemeMode.system);
+      expect(c.highContrast, isFalse);
+      expect(c.locale, isNull);
+    });
+
+    for (final (v, mode, hc) in [
+      ('light', ThemeMode.light, false),
+      ('dark', ThemeMode.dark, false),
+      ('hc-light', ThemeMode.light, true),
+      ('hc-dark', ThemeMode.dark, true),
+      ('system', ThemeMode.system, false),
+    ]) {
+      test('ui.theme=$v', () async {
+        link.configValues['ui.theme'] = '"$v"';
+        await c.refreshUiConfig();
+        expect(c.themeMode, mode);
+        expect(c.highContrast, hc);
+      });
+    }
+
+    test('ui.language es / en / system', () async {
+      link.configValues['ui.language'] = '"es"';
+      await c.refreshUiConfig();
+      expect(c.locale, const Locale('es'));
+      link.configValues['ui.language'] = '"en"';
+      await c.refreshUiConfig();
+      expect(c.locale, const Locale('en'));
+      link.configValues['ui.language'] = '"system"';
+      await c.refreshUiConfig();
+      expect(c.locale, isNull);
+    });
+
+    test('a failed read, junk or a bad value falls back to system', () async {
+      link.configValues['ui.theme'] = '"dark"';
+      link.configValues['ui.language'] = '"es"';
+      await c.refreshUiConfig();
+      link.configValues['ui.theme'] = 'not json';
+      link.configValues['ui.language'] = '"xx"';
+      await c.refreshUiConfig();
+      expect(c.themeMode, ThemeMode.system);
+      expect(c.locale, isNull);
+      link.configValues.clear(); // absent: the fake answers not running
+      await c.refreshUiConfig();
+      expect(c.themeMode, ThemeMode.system);
+    });
+
+    test('notifies only on change', () async {
+      var n = 0;
+      c.addListener(() => n++);
+      link.configValues['ui.theme'] = '"dark"';
+      await c.refreshUiConfig();
+      await c.refreshUiConfig();
+      expect(n, 1);
+    });
+
+    test('read on connect (snapshot) and on refresh', () async {
+      link.configValues['ui.theme'] = '"dark"';
+      link.next = const dto.Snapshot(connection: online, players: []);
+      await c.refresh();
+      await Future<void>.delayed(Duration.zero);
+      expect(c.themeMode, ThemeMode.dark);
     });
   });
 }

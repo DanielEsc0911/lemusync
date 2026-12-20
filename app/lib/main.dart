@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app/app_controller.dart';
@@ -10,6 +12,7 @@ import 'app/folder_picker.dart';
 import 'app/folders.dart';
 import 'bridge/frb_generated.dart';
 import 'design/licenses.dart';
+import 'design/ls_theme.dart';
 import 'design/theme.dart';
 import 'design/tokens/colors.g.dart';
 import 'l10n/generated/app_localizations.dart';
@@ -63,18 +66,23 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
       widget.folders ??
       FoldersController(HostFoldersApi(), enabled: _picker.needsApply);
   late final ValueNotifier<Destination> _destination = ValueNotifier(
-    widget.initial,
+    builtOrHome(widget.initial),
   );
 
   @override
   void initState() {
     super.initState();
-    listenForLinks((d) => _destination.value = d);
+    _controller.addListener(_onController);
+    unawaited(_controller.refreshUiConfig());
+    listenForLinks((d) => _destination.value = builtOrHome(d));
   }
+
+  void _onController() => setState(() {});
 
   @override
   void dispose() {
     stopLinks();
+    _controller.removeListener(_onController);
     _destination.dispose();
     _controller.dispose();
     if (widget.folders == null) _folders.dispose();
@@ -83,17 +91,26 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
 
   @override
   Widget build(BuildContext context) {
+    final themes = lsThemesFor((
+      mode: _controller.themeMode,
+      highContrast: _controller.highContrast,
+    ));
     return AppScope(
       controller: _controller,
       folders: _folders,
       picker: _picker,
       child: MaterialApp(
         onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-        locale: widget.locale,
-        theme: lsTheme(LsColors.light),
-        darkTheme: lsTheme(LsColors.dark),
-        highContrastTheme: lsTheme(LsColors.lightHighContrast),
-        highContrastDarkTheme: lsTheme(LsColors.darkHighContrast),
+        locale: widget.locale ?? _controller.locale,
+        themeMode: _controller.themeMode,
+        theme: themes.theme,
+        darkTheme: themes.dark,
+        highContrastTheme: _controller.themeMode == ThemeMode.system
+            ? lsTheme(LsColors.lightHighContrast)
+            : null,
+        highContrastDarkTheme: _controller.themeMode == ThemeMode.system
+            ? lsTheme(LsColors.darkHighContrast)
+            : null,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: ValueListenableBuilder<Destination>(
@@ -102,8 +119,9 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
             current: current,
             onSelect: (d) => _destination.value = d,
             body: switch (current) {
-              Destination.home => const HomeScreen(),
               Destination.games => const GamesScreen(),
+              // Unbuilt destinations never get here (builtOrHome).
+              _ => const HomeScreen(),
             },
           ),
         ),

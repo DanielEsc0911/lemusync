@@ -465,7 +465,7 @@ void main() {
     await t.tap(find.text('Finish setting up'));
     await t.pumpAndSettle();
     expect(find.text("Choose Dolphin's folder"), findsOneWidget);
-    expect(link.calls, ['scan']);
+    expect(link.calls.where((c) => !c.startsWith('config_get')), ['scan']);
     expect(find.text('Join an existing repo'), findsNothing);
 
     await t.binding.handlePopRoute();
@@ -491,6 +491,6 @@ void main() {
     await t.tap(find.text('Dolphin setup'));
     await t.pumpAndSettle();
     expect(find.text('Find emulators'), findsOneWidget);
-    expect(link.calls, ['scan']);
+    expect(link.calls.where((c) => !c.startsWith('config_get')), ['scan']);
   });
 }

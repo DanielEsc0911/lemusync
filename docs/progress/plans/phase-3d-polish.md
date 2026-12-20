@@ -162,13 +162,13 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 - Consumes: Task 6 keys, Task 7 `configGet`.
 - Produces: `Destination` with five values in navigation order; `AppController.themeMode`, `.locale`; and an **explicit `const List<Destination> builtDestinations` in `app_shell.dart`, initialised to `[Destination.home, Destination.games]` only**. `AppShell` renders the bar/rail/sidebar from `builtDestinations`, never from the full enum, so adding the three new enum values here shows nothing new (F2 guaranteed by construction, not by reviewer vigilance). Each screen task (9 → settings, 13 → activity, 14 → devices) appends its value to `builtDestinations` as the final step that lands its screen; these are one-line appends the orchestrator merges across worktrees. Shortcuts Ctrl/Cmd+3/4/5 and Ctrl/Cmd+, resolve to a destination only when it is in `builtDestinations` (a shortcut to an unbuilt destination is a no-op).
 
-- [ ] **Step 0 (F2 gate):** A test that `AppShell` with the default `builtDestinations` shows exactly Home and Games — no empty Settings/Activity/Devices tab exists at this task's commit.
+- [x] **Step 0 (F2 gate):** A test that `AppShell` with the default `builtDestinations` shows exactly Home and Games — no empty Settings/Activity/Devices tab exists at this task's commit.
 
-- [ ] **Step 1:** Failing tests: `ui.theme=dark` → `ThemeMode`/token set is dark; `ui.language=es` → `Locale('es')`; `system` follows the platform; Ctrl/Cmd+, targets Settings.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement enum, shortcuts, theme/locale plumbing, live refresh on config change. Keep `deep_link.dart` pure; add `lemusync://settings` → Settings.
-- [ ] **Step 4:** Tests green; new goldens opened and checked.
-- [ ] **Step 5:** `just check` + `flutter test`; commit; tick; board. As built: app-shell §Destinations, §Desktop window.
+- [x] **Step 1:** Failing tests: `ui.theme=dark` → `ThemeMode`/token set is dark; `ui.language=es` → `Locale('es')`; `system` follows the platform; Ctrl/Cmd+, targets Settings.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement enum, shortcuts, theme/locale plumbing, live refresh on config change. Keep `deep_link.dart` pure; add `lemusync://settings` → Settings.
+- [x] **Step 4:** Tests green; new goldens opened and checked.
+- [x] **Step 5:** `just check` + `flutter test`; commit; tick; board. As built: app-shell §Destinations, §Desktop window.
 
 ### Task 9: Settings shell + Players + Language + About
 

@@ -6,17 +6,33 @@ import 'app_scope.dart';
 import 'destination.dart';
 import 'shortcuts.dart';
 
+/// The destinations the shell shows, in navigation order. A screen task
+/// appends its destination when it lands (F2: no placeholder tab ever).
+const List<Destination> builtDestinations = [
+  Destination.home,
+  Destination.games,
+];
+
+/// [d] if it is built, else Home (links and shortcuts never reach a
+/// destination that is not there).
+Destination builtOrHome(Destination d, [List<Destination>? built]) =>
+    (built ?? builtDestinations).contains(d) ? d : Destination.home;
+
 /// The destinations as bottom bar, rail or sidebar by width (navigation.md,
 /// Adaptive containers). Only the active body is built.
 class AppShell extends StatelessWidget {
   const AppShell({
     super.key,
     required this.current,
+    this.built = builtDestinations,
     required this.onSelect,
     required this.body,
   });
 
   final Destination current;
+
+  /// The destinations to show; the default is [builtDestinations].
+  final List<Destination> built;
   final ValueChanged<Destination> onSelect;
   final Widget body;
 
@@ -24,7 +40,7 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    void select(int i) => onSelect(Destination.values[i]);
+    void select(int i) => onSelect(built[i]);
     final content = FocusTraversalOrder(
       order: const NumericFocusOrder(1),
       child: FocusTraversalGroup(child: body),
@@ -38,10 +54,10 @@ class AppShell extends StatelessWidget {
           FocusTraversalOrder(
             order: const NumericFocusOrder(0),
             child: NavigationBar(
-              selectedIndex: current.index,
+              selectedIndex: built.indexOf(current).clamp(0, built.length - 1),
               onDestinationSelected: select,
               destinations: [
-                for (final d in Destination.values)
+                for (final d in built)
                   NavigationDestination(
                     icon: Icon(d.icon),
                     label: d.label(l10n),
@@ -63,10 +79,10 @@ class AppShell extends StatelessWidget {
               labelType: extended
                   ? NavigationRailLabelType.none
                   : NavigationRailLabelType.all,
-              selectedIndex: current.index,
+              selectedIndex: built.indexOf(current).clamp(0, built.length - 1),
               onDestinationSelected: select,
               destinations: [
-                for (final d in Destination.values)
+                for (final d in built)
                   NavigationRailDestination(
                     icon: Icon(d.icon),
                     label: Text(d.label(l10n)),
@@ -80,7 +96,7 @@ class AppShell extends StatelessWidget {
     }
 
     return Shortcuts(
-      shortcuts: {...destinationShortcuts, ...syncShortcuts},
+      shortcuts: {...destinationShortcuts(built), ...syncShortcuts},
       child: Actions(
         actions: {
           SyncNowIntent: CallbackAction<SyncNowIntent>(
