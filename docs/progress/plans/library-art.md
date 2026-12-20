@@ -187,7 +187,7 @@ Pure: no I/O, no async, no new crate.
     - A Cemu game without a path: GameTDB only.
   - **Sanitizing:** `A: B?` → `A_ B_`.
   - **Allowlist:** every candidate URL passes `url_allowed`. It refuses `http://…`, another host, `https://raw.githubusercontent.com/evil/…`, `https://raw.githubusercontent.com/libretro-thumbnails/../evil`, `%2e%2e`, `https://art.gametdb.com@evil.com/`, `https://art.gametdb.com:444/`, `?` and `#`.
-  - **Image check:** `sniff` accepts tiny real PNG, JPEG and WebP fixtures, generated once and committed under `crates/core/src/golden/art/`, each under 1 KiB. It refuses truncated input, wrong magic, a 4097 px side, an APNG and an animated WebP. A proptest checks that `sniff` never panics on random bytes.
+  - **Image check:** `sniff` accepts tiny real PNG, JPEG and WebP fixtures, generated once and committed under `crates/core/src/golden/art/`, each under 1 KiB. It refuses truncated input, wrong magic, a 4097 px side, an APNG and an animated WebP. A deterministic fuzz loop (20k inputs, no new dependency) replaces the proptest and checks that `sniff` never panics.
   - **Profile validation:** `gametdb_platform = "../x"` or a URL fails.
 - [x] **Step 2:** Run; they fail.
 - [x] **Step 3:** Implement. One responsibility per file (B1).

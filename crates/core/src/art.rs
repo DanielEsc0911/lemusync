@@ -235,11 +235,15 @@ pub fn url_allowed(url: &str) -> bool {
     if path.is_empty()
         || !url.bytes().all(|b| b.is_ascii_graphic())
         || url.contains(['@', '\\', '?', '#'])
-        || path.to_ascii_lowercase().contains("%2e")
     {
         return false;
     }
-    path.split('/').all(|seg| seg != ".." && seg != ".")
+    let low = path.to_ascii_lowercase();
+    if ["%2e", "%2f", "%5c", "%00"].iter().any(|p| low.contains(p)) {
+        return false;
+    }
+    path.split('/')
+        .all(|seg| !seg.is_empty() && seg != ".." && seg != ".")
 }
 
 #[cfg(test)]
@@ -488,6 +492,11 @@ mod tests {
             "https://raw.githubusercontent.com/libretro-thumbnails/a/../../evil",
             "https://raw.githubusercontent.com/libretro-thumbnails/%2e%2e/evil",
             "https://raw.githubusercontent.com/libretro-thumbnails/%2E%2E/evil",
+            "https://raw.githubusercontent.com/libretro-thumbnails/..%2f..%2fevil/x.png",
+            "https://raw.githubusercontent.com/libretro-thumbnails/..%2F..%2Fevil/x.png",
+            "https://raw.githubusercontent.com/libretro-thumbnails/a%5Cb/x.png",
+            "https://raw.githubusercontent.com/libretro-thumbnails/a%00b/x.png",
+            "https://art.gametdb.com//x",
             "https://art.gametdb.com@evil.com/",
             "https://art.gametdb.com:444/x",
             "https://art.gametdb.com/x?y=1",

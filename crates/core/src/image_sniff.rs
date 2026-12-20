@@ -194,6 +194,9 @@ fn webp(b: &[u8]) -> Result<(u32, u32), ImageError> {
             Ok(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1))
         }
         b"VP8 " => {
+            if b.get(d).ok_or(t)? & 1 != 0 {
+                return Err(ImageError::Malformed);
+            }
             if b.get(d + 3..d + 6).ok_or(t)? != [0x9D, 0x01, 0x2A] {
                 return Err(ImageError::Malformed);
             }
@@ -228,6 +231,22 @@ mod tests {
         for f in [PNG, JPG, WEBP, APNG, AWEBP] {
             assert!(f.len() < 1024);
         }
+    }
+
+    #[test]
+    fn vp8_non_keyframe_is_malformed() {
+        // Minimal lossy header: RIFF, "VP8 " chunk, frame tag, start code, 16x8.
+        let mut b = WEBP[..12].to_vec();
+        b.extend_from_slice(b"VP8 ");
+        b.extend_from_slice(&10u32.to_le_bytes());
+        b.extend_from_slice(&[0x10, 0, 0, 0x9D, 0x01, 0x2A, 16, 0, 8, 0]);
+        assert_eq!(
+            sniff(&b),
+            Ok(info(ImageFormat::Webp)),
+            "keyframe control case"
+        );
+        b[20] |= 1;
+        assert_eq!(sniff(&b), Err(ImageError::Malformed));
     }
 
     #[test]
