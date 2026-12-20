@@ -15,6 +15,7 @@ abstract final class LsIcons {
   static const IconData settings = LucideIcons.settings;
   static const IconData home = LucideIcons.house;
   static const IconData games = LucideIcons.gamepad2;
+  static const IconData gamepad = LucideIcons.gamepad2;
   static const IconData activity = LucideIcons.activity;
   static const IconData devices = LucideIcons.monitorSmartphone;
   static const IconData folder = LucideIcons.folder;

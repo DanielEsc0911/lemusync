@@ -44,4 +44,7 @@ flutter:
     - assets/fonts/Inter/OFL.txt
     - assets/fonts/JetBrainsMono/OFL.txt
     - assets/licenses/lucide-ISC.txt
+    - assets/licenses/dolphin-GPL-2.0-or-later.txt
+    - assets/licenses/cemu-MPL-2.0.txt
+    - assets/emulators/
     - assets/brand/
