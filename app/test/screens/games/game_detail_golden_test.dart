@@ -117,6 +117,12 @@ void main() {
     await t.pumpAndSettle();
     if (art != null) {
       await settleFileImages(t);
+      // The hero image is built after the route settles: decode it too.
+      final hero = find.byKey(const ValueKey('game-hero-image'));
+      if (hero.evaluate().isNotEmpty) {
+        final image = t.widget<Image>(hero).image;
+        await t.runAsync(() => precacheImage(image, t.element(hero)));
+      }
       // The shape probe is a second, smaller decode.
       for (var i = 0; i < 10; i++) {
         await t.runAsync(
@@ -124,6 +130,8 @@ void main() {
         );
         await t.pump();
       }
+      // Let the image fade in finish.
+      await t.pumpAndSettle();
     }
     if (android) {
       await t.tap(find.text('Restore').first);

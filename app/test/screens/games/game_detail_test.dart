@@ -422,6 +422,16 @@ void main() {
       );
     });
 
+    testWidgets('with streams the hero has no Play', (t) async {
+      await pump(t, width: 1400, art: art, streams: const [0]);
+      await open(t);
+      expect(find.byType(GameHero), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(GameHero), matching: find.text('Play')),
+        findsNothing,
+      );
+    });
+
     testWidgets('without art the page has no banner', (t) async {
       await pump(t, streams: const []);
       await open(t);

@@ -238,7 +238,11 @@ class _GameHeroState extends State<GameHero> {
         return Stack(
           children: [
             if (!plain)
-              Positioned.fill(
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: h,
                 child: ExcludeSemantics(
                   child: _image(context, c, box.maxWidth),
                 ),

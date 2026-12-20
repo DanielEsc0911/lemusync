@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/design/components/game_hero.dart';
 import 'package:lemusync/design/theme.dart';
 import 'package:lemusync/design/tokens/colors.g.dart';
+import 'package:lemusync/design/tokens/size.g.dart';
 import 'package:lemusync/l10n/generated/app_localizations.dart';
 
 import '../../support/fonts.dart';
@@ -144,6 +145,35 @@ void main() {
     await t.pumpWidget(_app(_hero(_h), reduce: true));
     await t.pump();
     expect(find.byType(AnimatedOpacity), findsNothing);
+  });
+
+  testWidgets('image stays at banner height at 200 % text', (t) async {
+    await t.pumpWidget(
+      _app(
+        _hero(_h, title: 'A very long game title that wraps'),
+        width: 360,
+        scale: 2,
+      ),
+    );
+    await t.pump();
+    final h = GameHero.heightFor(360);
+    expect(t.getSize(find.byKey(const ValueKey('game-hero-image'))).height, h);
+    expect(t.getSize(find.byType(GameHero)).height, greaterThan(h));
+  });
+
+  testWidgets('Play and Change image meet the touch target', (t) async {
+    await t.pumpWidget(_app(_hero(_h)));
+    await t.pump();
+    for (final label in ['Play', 'Change image']) {
+      final size = t.getSize(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        ),
+      );
+      expect(size.height, greaterThanOrEqualTo(LsSize.target));
+      expect(size.width, greaterThanOrEqualTo(LsSize.target));
+    }
   });
 
   testWidgets('200 % text on a narrow banner does not overflow', (t) async {

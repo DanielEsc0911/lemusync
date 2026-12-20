@@ -309,7 +309,8 @@ class _GameDetailState extends State<GameDetail> {
     final restoreError = restore.error;
     final art = game?.art;
     final hero = art != null && art != _failedArt;
-    final canPlayNow = game != null && canPlay(context, game);
+    final canPlayNow =
+        game != null && game.streams.isEmpty && canPlay(context, game);
     return CustomScrollView(
       slivers: [
         if (hero)
