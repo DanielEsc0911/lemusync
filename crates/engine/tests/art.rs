@@ -258,7 +258,7 @@ async fn misses_are_remembered_and_network_errors_are_not() {
         .set_modified(old)
         .unwrap();
     fetch_plan(&plan, &gone, FetchMode::All).await.unwrap();
-    assert_eq!(gone.count(), calls + 1);
+    assert_eq!(gone.count(), calls + 2, "the cover candidate has two URLs");
 }
 
 #[tokio::test]
@@ -319,6 +319,21 @@ async fn a_plan_naming_a_bad_game_fetches_nothing_for_it() {
     assert_eq!(report.failed.len(), 2);
     assert!(report.failed.iter().all(|f| f.code == ArtCode::BadGame));
     assert!(!pc.root.exists());
+}
+
+#[tokio::test]
+async fn a_disk_error_is_a_failure_in_the_report_not_an_abort() {
+    let mut pc = pc();
+    set(&mut pc, "art.download", "true");
+    let mut plan = pc.engine.art_plan(None).unwrap();
+    let blocker = pc.root.parent().unwrap().join("blocker");
+    std::fs::write(&blocker, b"x").unwrap();
+    plan.root = blocker.join("sub");
+    let fake = Fake::new(|_| Reply::Bytes(png(10, 10)));
+    let report = fetch_plan(&plan, &fake, FetchMode::All).await.unwrap();
+    assert_eq!(report.fetched.len(), 0);
+    assert_eq!(report.failed.len(), 5);
+    assert!(report.failed.iter().all(|f| f.code == ArtCode::Io));
 }
 
 #[test]

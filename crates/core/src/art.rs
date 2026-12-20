@@ -200,22 +200,27 @@ pub fn candidates(input: &ArtInput) -> Vec<Candidate> {
             "wiiu" => &["jpg"],
             _ => &["png", "jpg"],
         };
-        let urls = |kind: &str| {
-            exts.iter()
-                .map(|e| format!("{GAMETDB}{platform}/{kind}/{region}/{id}.{e}"))
+        // `kinds` in order of preference; wii has no `coverHQ` for every game, so `cover` follows.
+        let urls = |kinds: &[&str]| {
+            kinds
+                .iter()
+                .flat_map(|k| {
+                    exts.iter()
+                        .map(move |e| format!("{GAMETDB}{platform}/{k}/{region}/{id}.{e}"))
+                })
                 .collect::<Vec<_>>()
         };
         out.push(Candidate {
             id: "gametdb-cover",
             orientation: Orientation::Vertical,
             automatic: true,
-            urls: urls("coverHQ"),
+            urls: urls(&["coverHQ", "cover"]),
         });
         out.push(Candidate {
             id: "gametdb-coverfull",
             orientation: Orientation::Horizontal,
             automatic: false,
-            urls: urls("coverfullHQ"),
+            urls: urls(&["coverfullHQ"]),
         });
     }
     out
@@ -359,7 +364,10 @@ mod tests {
         );
         assert_eq!(
             by_id(&c, "gametdb-cover").urls,
-            ["https://art.gametdb.com/wii/coverHQ/US/GZ2E01.png"]
+            [
+                "https://art.gametdb.com/wii/coverHQ/US/GZ2E01.png",
+                "https://art.gametdb.com/wii/cover/US/GZ2E01.png"
+            ]
         );
         assert_eq!(
             by_id(&c, "gametdb-coverfull").urls,

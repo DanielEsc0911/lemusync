@@ -155,11 +155,13 @@ impl ArtFetchReport {
 }
 
 fn miss_fresh(path: &Path) -> bool {
-    std::fs::symlink_metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| SystemTime::now().duration_since(t).ok())
-        .is_some_and(|age| age < MISS_TTL)
+    // A future mtime (clock skew) counts as fresh.
+    let Ok(t) = std::fs::symlink_metadata(path).and_then(|m| m.modified()) else {
+        return false;
+    };
+    SystemTime::now()
+        .duration_since(t)
+        .map_or(true, |age| age < MISS_TTL)
 }
 
 /// Downloads what the plan's games are missing into `<plan.root>/cache`. Atomic writes, so two
@@ -184,7 +186,7 @@ pub async fn fetch_plan(
         .map(|g| fetch_game(&plan.root, g, fetcher, &permits, mode));
     let mut report = ArtFetchReport::default();
     for part in futures_util::future::join_all(jobs).await {
-        report.merge(part?);
+        report.merge(part);
     }
     Ok(report)
 }
@@ -195,7 +197,7 @@ async fn fetch_game(
     fetcher: &dyn ArtFetcher,
     permits: &Semaphore,
     mode: FetchMode,
-) -> Result<ArtFetchReport, EngineError> {
+) -> ArtFetchReport {
     let mut report = ArtFetchReport::default();
     let target = |candidate: &str| ArtRef {
         emulator: game.emulator.clone(),
@@ -207,7 +209,7 @@ async fn fetch_game(
             target: target(""),
             code: ArtCode::BadGame,
         });
-        return Ok(report);
+        return report;
     }
     let automatic = mode == FetchMode::AutomaticOnly;
     for cand in game.candidates.iter().filter(|c| !automatic || c.automatic) {
@@ -219,7 +221,10 @@ async fn fetch_game(
             }
             continue;
         }
-        match fetch_candidate(root, game, cand, fetcher, permits).await? {
+        let outcome = fetch_candidate(root, game, cand, fetcher, permits)
+            .await
+            .unwrap_or(Outcome::Failed(ArtCode::Io));
+        match outcome {
             Outcome::Fetched => {
                 report.fetched.push(target(cand.id));
                 if automatic {
@@ -233,7 +238,7 @@ async fn fetch_game(
             }),
         }
     }
-    Ok(report)
+    report
 }
 
 enum Outcome {
@@ -307,6 +312,16 @@ mod tests {
     use super::*;
 
     const GOOD: &str = "https://art.gametdb.com/wii/coverHQ/US/GZ2E01.png";
+
+    #[test]
+    fn a_future_miss_marker_is_fresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.miss");
+        let f = std::fs::File::create(&p).unwrap();
+        f.set_modified(SystemTime::now() + Duration::from_hours(48))
+            .unwrap();
+        assert!(miss_fresh(&p));
+    }
 
     #[test]
     fn redirects_stay_on_the_two_hosts_and_stop_after_three_hops() {

@@ -52,6 +52,8 @@ pub enum ArtCode {
     Network,
     /// An unknown emulator, or a game key that isn't one.
     BadGame,
+    /// The cache could not be written.
+    Io,
 }
 
 impl ArtCode {
@@ -64,6 +66,7 @@ impl ArtCode {
             Self::BadImage => "art_bad_image",
             Self::Network => "art_network",
             Self::BadGame => "art_bad_game",
+            Self::Io => "art_io",
         }
     }
 
@@ -76,6 +79,7 @@ impl ArtCode {
             Self::BadImage,
             Self::Network,
             Self::BadGame,
+            Self::Io,
         ]
         .into_iter()
         .find(|c| c.as_str() == code)
@@ -354,7 +358,8 @@ pub fn import_custom(
     for other in EXTS.iter().filter(|e| **e != ext) {
         let old = custom_file(root, emulator, key, other);
         if is_file(&old) {
-            std::fs::remove_file(old)?;
+            // The import already succeeded; a stale file we can't remove is harmless.
+            let _ = std::fs::remove_file(old);
         }
     }
     Ok(dest)
@@ -474,6 +479,7 @@ mod tests {
             ArtCode::BadImage,
             ArtCode::Network,
             ArtCode::BadGame,
+            ArtCode::Io,
         ] {
             assert_eq!(ArtCode::from_code(c.as_str()), Some(c));
         }
