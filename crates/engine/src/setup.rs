@@ -281,10 +281,11 @@ impl Engine {
             .set(&secret_master(repo.id()), &key_to_hex(master))?;
         self.failpoints.hit("init.after_key")?;
         repo.put_device(&DeviceRecord {
-            format: 1,
+            format: crate::repo::DEVICE_FORMAT,
             id: self.device_id(),
             name: self.config.device.name.clone(),
             created_at: now_ms(),
+            last_seen_ms: Some(now_ms()),
         })
         .await?;
         self.config.repo = Some(repo.id().to_owned());

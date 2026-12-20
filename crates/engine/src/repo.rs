@@ -76,14 +76,20 @@ struct RepoMeta {
     check: Vec<u8>,
 }
 
+/// Unknown fields are ignored so a record from a later build still yields its name (D68).
 #[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct DeviceRecord {
     pub format: u32,
     pub id: DeviceId,
     pub name: String,
     pub created_at: u64,
+    /// Last time the device refreshed its record, Unix ms (`format` 2; `None` for `format` 1).
+    #[serde(default)]
+    pub last_seen_ms: Option<u64>,
 }
+
+/// The newest `DeviceRecord` format this build reads; a record above it is skipped (D68).
+pub(crate) const DEVICE_FORMAT: u32 = 2;
 
 pub(crate) enum Unlock<'a> {
     Passphrase(&'a str),
@@ -513,6 +519,59 @@ impl Repo {
         (record.id == *id).then_some(record.name)
     }
 
+    /// Every readable device record. One that vanishes between list and read, does not
+    /// decrypt or parse, names another id than its object, or comes from a newer format is
+    /// skipped (B1, D68).
+    pub(crate) async fn list_devices(&self) -> Result<Vec<DeviceRecord>, EngineError> {
+        let mut out = Vec::new();
+        for entry in self.store.list(DEVICE_DIR).await? {
+            let Some(id) = last_id(&entry.path) else {
+                continue;
+            };
+            match self.read_device(&DeviceId(id)).await {
+                Ok(Some(r)) => out.push(r),
+                Ok(None) => {}
+                Err(EngineError::Store(e)) if e.class() == ErrorClass::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(out)
+    }
+
+    async fn read_device(&self, id: &DeviceId) -> Result<Option<DeviceRecord>, EngineError> {
+        let path = format!("{DEVICE_DIR}{}", lower(&id.0));
+        let plain = match self
+            .get_sealed(&path, &format!("device\0{id}"), MAX_DEVICE)
+            .await
+        {
+            Ok(p) => p,
+            Err(EngineError::Data(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        Ok(serde_json::from_slice::<DeviceRecord>(&plain)
+            .ok()
+            .filter(|r| r.id == *id && r.format <= DEVICE_FORMAT))
+    }
+
+    /// This device's own record, if readable.
+    pub(crate) async fn get_device(&self, id: &DeviceId) -> Option<DeviceRecord> {
+        self.read_device(id).await.ok().flatten()
+    }
+
+    /// Overwrites our own record (the `last_seen_ms` refresh). `put_device` is create-only
+    /// and would silently do nothing here, so this is a separate path, as `put_lease` is.
+    pub(crate) async fn refresh_device(&self, d: &DeviceRecord) -> Result<(), EngineError> {
+        let path = format!("{DEVICE_DIR}{}", lower(&d.id.0));
+        let json = serde_json::to_vec(d).map_err(|_| data(&path))?;
+        let sealed = seal(
+            &self.keys.object,
+            format!("device\0{}", d.id).as_bytes(),
+            &json,
+        )?;
+        self.store.put(&path, sealed, PutMode::Overwrite).await?;
+        Ok(())
+    }
+
     /// Idempotent: a device that joins again keeps its first record.
     pub(crate) async fn put_device(&self, d: &DeviceRecord) -> Result<(), EngineError> {
         let path = format!("{DEVICE_DIR}{}", lower(&d.id.0));
@@ -824,6 +883,7 @@ mod tests {
             id: DeviceId(b.id),
             name: "pc".into(),
             created_at: 1,
+            last_seen_ms: None,
         };
         repo.put_device(&record).await.unwrap();
         repo.put_device(&record).await.unwrap();
@@ -860,5 +920,107 @@ mod tests {
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         );
+    }
+
+    fn dev(n: u64, last: Option<u64>, format: u32) -> DeviceRecord {
+        DeviceRecord {
+            format,
+            id: DeviceId(VersionId::from_parts(n, [10; 10])),
+            name: format!("d{n}"),
+            created_at: 1,
+            last_seen_ms: last,
+        }
+    }
+
+    #[test]
+    fn device_json_reads_format_1_and_ignores_future_fields() {
+        let mut v = serde_json::to_value(dev(10, None, 1)).unwrap();
+        let obj = v.as_object_mut().unwrap();
+        obj.remove("last_seen_ms");
+        assert_eq!(
+            serde_json::from_value::<DeviceRecord>(v.clone())
+                .unwrap()
+                .last_seen_ms,
+            None
+        );
+        // A later build may add fields; this build still reads the name (D68).
+        v.as_object_mut().unwrap().insert("future".into(), 1.into());
+        assert_eq!(
+            serde_json::from_value::<DeviceRecord>(v).unwrap().name,
+            "d10"
+        );
+    }
+
+    #[tokio::test]
+    async fn devices_list_both_formats_and_refresh_overwrites() {
+        let (_d, s) = store();
+        let (repo, _, _) = Repo::create(s.clone(), "p", FAST).await.unwrap();
+        let (a, b) = (dev(10, None, 1), dev(20, Some(7), 2));
+        repo.put_device(&a).await.unwrap();
+        repo.put_device(&b).await.unwrap();
+        let got = repo.list_devices().await.unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(
+            got.iter().find(|r| r.id == a.id).unwrap().last_seen_ms,
+            None
+        );
+        // put_device is a no-op on an existing id; refresh_device overwrites.
+        repo.put_device(&dev(20, Some(99), 2)).await.unwrap();
+        assert_eq!(repo.get_device(&b.id).await.unwrap().last_seen_ms, Some(7));
+        repo.refresh_device(&dev(20, Some(99), 2)).await.unwrap();
+        assert_eq!(repo.get_device(&b.id).await.unwrap().last_seen_ms, Some(99));
+        repo.refresh_device(&dev(20, Some(120), 2)).await.unwrap();
+        assert_eq!(
+            repo.get_device(&b.id).await.unwrap().last_seen_ms,
+            Some(120)
+        );
+    }
+
+    #[tokio::test]
+    async fn bad_future_and_vanished_devices_are_skipped() {
+        let (_d, s) = store();
+        let (repo, _, _) = Repo::create(s.clone(), "p", FAST).await.unwrap();
+        let good = dev(10, Some(1), 2);
+        repo.put_device(&good).await.unwrap();
+        repo.put_device(&dev(20, None, 3)).await.unwrap(); // newer format
+        // Garbage that does not decrypt.
+        let junk = dev(30, None, 2);
+        s.put(
+            &format!("lemusync/devices/{}", lower(&junk.id.0)),
+            b"junk".to_vec(),
+            PutMode::CreateOnly,
+        )
+        .await
+        .unwrap();
+        // A record sealed for another id's name.
+        let other = dev(40, None, 2);
+        repo.put_device(&other).await.unwrap();
+        let bytes = s
+            .get(&format!("lemusync/devices/{}", lower(&other.id.0)))
+            .await
+            .unwrap();
+        s.put(
+            &format!("lemusync/devices/{}", lower(&dev(50, None, 2).id.0)),
+            bytes,
+            PutMode::CreateOnly,
+        )
+        .await
+        .unwrap();
+        // One that vanishes after the listing is read.
+        let gone = dev(60, None, 2);
+        repo.put_device(&gone).await.unwrap();
+        s.delete(&format!("lemusync/devices/{}", lower(&gone.id.0)))
+            .await
+            .unwrap();
+        assert!(repo.read_device(&gone.id).await.is_err()); // list skips this NotFound
+        let ids: Vec<_> = repo
+            .list_devices()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&good.id) && ids.contains(&other.id));
     }
 }

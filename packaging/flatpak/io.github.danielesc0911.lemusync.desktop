@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=LemuSync
+Comment=Keep your emulator saves in sync on every device
+Comment[es]=Mantén tus partidas guardadas sincronizadas en todos tus dispositivos
+Exec=lemusync-gui
+Icon=io.github.danielesc0911.lemusync
+Terminal=false
+Categories=Game;
+Keywords=emulator;saves;sync;backup;
+Keywords[es]=emulador;partidas;guardados;sincronizar;respaldo;

@@ -764,3 +764,52 @@ fn a_custom_name_replaces_the_detected_one() {
         "{out:?}"
     );
 }
+
+#[test]
+fn devices_is_registered_and_needs_a_repo() {
+    let root = tempfile::tempdir().unwrap();
+    let out = run(root.path(), "en_US.UTF-8", &["--json", "devices"]);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "not set up yet is a usage error"
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["error"]["code"], "not_set_up");
+    for (lang, word) in [("en_US.UTF-8", "devices"), ("es_MX.UTF-8", "dispositivos")] {
+        let help =
+            String::from_utf8(run(root.path(), lang, &["devices", "--help"]).stdout).unwrap();
+        assert!(help.to_lowercase().contains(word), "{lang}: {help}");
+    }
+}
+
+#[test]
+fn activity_is_registered_localized_and_needs_the_daemon() {
+    let root = tempfile::tempdir().unwrap();
+    let out = run(root.path(), "en_US.UTF-8", &["--json", "activity"]);
+    assert_eq!(out.status.code(), Some(2), "no daemon is a usage error");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        json["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("daemon"),
+        "{json}"
+    );
+    for (lang, word) in [("en_US.UTF-8", "activity"), ("es_MX.UTF-8", "actividad")] {
+        let help =
+            String::from_utf8(run(root.path(), lang, &["activity", "--help"]).stdout).unwrap();
+        assert!(help.to_lowercase().contains(word), "{lang}: {help}");
+        assert!(help.contains("--since") && help.contains("--kind") && help.contains("--limit"));
+    }
+    let bad = run(root.path(), "en_US.UTF-8", &["activity", "--kind", "nope"]);
+    assert!(!bad.status.success());
+    for limit in ["0", "1001"] {
+        let bad = run(root.path(), "en_US.UTF-8", &["activity", "--limit", limit]);
+        assert_eq!(
+            bad.status.code(),
+            Some(2),
+            "--limit {limit} is out of range"
+        );
+    }
+}

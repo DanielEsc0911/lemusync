@@ -30,3 +30,6 @@ Thumbs.db
 
 # Agent worktrees (local only)
 /.claude/worktrees/
+
+# Golden test failure images (flutter_test writes them next to the test)
+**/test/**/failures/

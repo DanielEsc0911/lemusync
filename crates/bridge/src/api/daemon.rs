@@ -9,11 +9,15 @@ use tokio::sync::Notify;
 
 use crate::frb_generated::StreamSink;
 use crate::link::play::Answerer;
-use crate::link::{Link, calls, flows, play, setup, watch};
+use crate::link::{Link, activity, calls, config, devices, doctor, flows, play, setup, watch};
 use lemusync_api::Secret;
 use zeroize::Zeroizing;
 
+pub use crate::link::activity_model::*;
 pub use crate::link::calls::SyncNow;
+pub use crate::link::config_model::*;
+pub use crate::link::devices_model::*;
+pub use crate::link::doctor_model::HealthCheckDto;
 pub use crate::link::flow_model::*;
 pub use crate::link::model::*;
 pub use crate::link::play::PlayUpdate;
@@ -226,6 +230,68 @@ pub async fn resolve(
 /// As [`history`].
 pub async fn lease_release(game: String) -> Result<u32, ConnectionState> {
     flows::lease_release(&Link::default_socket(), &game).await
+}
+
+/// Every device of the repo, this device first.
+///
+/// # Errors
+/// As [`history`].
+pub async fn devices() -> Result<Vec<DeviceDto>, ConnectionState> {
+    devices::devices(&Link::default_socket()).await
+}
+
+/// The storage health checks (keystore, backend, repo) from the daemon's doctor, for
+/// Settings > Storage's "Test connection". No detail text crosses.
+///
+/// # Errors
+/// As [`history`].
+pub async fn doctor() -> Result<Vec<HealthCheckDto>, ConnectionState> {
+    doctor::doctor(&Link::default_socket()).await
+}
+
+/// The activity log, newest first: at most `limit` entries (clamped to 1..=1000), from
+/// `since_ms` on, of one `kind` when given.
+///
+/// # Errors
+/// As [`history`].
+pub async fn activity(
+    limit: u32,
+    since_ms: Option<u64>,
+    kind: Option<ActivityKindDto>,
+) -> Result<Vec<ActivityEntryDto>, ConnectionState> {
+    activity::activity(&Link::default_socket(), limit, since_ms, kind).await
+}
+
+/// One config value as JSON text.
+///
+/// # Errors
+/// As [`history`].
+pub async fn config_get(key: String) -> Result<ConfigValueDto, ConnectionState> {
+    config::get(&Link::default_socket(), &key).await
+}
+
+/// Every config value.
+///
+/// # Errors
+/// As [`history`].
+pub async fn config_list() -> Result<Vec<ConfigEntryDto>, ConnectionState> {
+    config::list(&Link::default_socket()).await
+}
+
+/// Sets a config key; the daemon validates it.
+///
+/// # Errors
+/// As [`history`].
+pub async fn config_set(key: String, values: Vec<String>) -> Result<(), ConnectionState> {
+    config::set(&Link::default_socket(), &key, values).await
+}
+
+/// Removes a config key (back to its default).
+///
+/// # Errors
+/// As [`history`].
+pub async fn config_unset(key: String) -> Result<(), ConnectionState> {
+    config::unset(&Link::default_socket(), &key).await
 }
 
 fn secret(text: String) -> Secret {

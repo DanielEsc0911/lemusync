@@ -17,6 +17,7 @@ void main() {
     expect(destinationForLink('lemusync://games/'), Destination.games);
     expect(destinationForLink('LEMUSYNC://GAMES'), Destination.games);
     expect(destinationForLink('lemusync://home'), Destination.home);
+    expect(destinationForLink('lemusync://settings'), Destination.settings);
   });
 
   test('anything else opens Home', () {
@@ -25,7 +26,6 @@ void main() {
       '',
       'games',
       'https://games',
-      'lemusync://settings',
       'lemusync://games/123',
       'lemusync:games',
       '--help',
@@ -84,5 +84,17 @@ void main() {
     expect(current(tester), Destination.home);
     await sendLink(tester, 42); // not a string: ignored
     expect(current(tester), Destination.home);
+  });
+
+  testWidgets('settings link opens Settings (built in 3d Task 9)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      LemuSyncApp(link: FakeDaemonLink(), locale: const Locale('en')),
+    );
+    await tester.pumpAndSettle();
+    await sendLink(tester, 'lemusync://games');
+    await sendLink(tester, 'lemusync://settings');
+    expect(current(tester), Destination.settings);
   });
 }

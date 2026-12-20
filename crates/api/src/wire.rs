@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::status::{Session, Status};
 use crate::{
-    AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount, DoctorReport, ErrorBody,
-    GamesReport, HistoryReport, InitReport, LeaseInfo, PlayEvent, PlayReport, ScanReport, Secret,
-    StatusReport, StreamReport, SyncReport, TransferProgress, Warning,
+    ActivityKind, ActivityReport, AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount,
+    DevicesReport, DoctorReport, ErrorBody, GamesReport, HistoryReport, InitReport, LeaseInfo,
+    PlayEvent, PlayReport, ScanReport, Secret, StatusReport, StreamReport, SyncReport,
+    TransferProgress, Warning,
 };
 
 /// First frame a client sends.
@@ -54,6 +55,17 @@ pub enum Request {
     Conflicts,
     /// List installed games.
     Games,
+    /// Devices of the repo with their live sessions.
+    Devices,
+    /// The daemon's local activity log, newest first. Answered by the daemon, not the engine.
+    Activity {
+        /// Most entries to return.
+        limit: u32,
+        /// Only entries at or after this time, ms since the epoch.
+        since_ms: Option<u64>,
+        /// Only entries of this kind.
+        kind: Option<ActivityKind>,
+    },
     /// Versions of one stream.
     History {
         /// Game reference.
@@ -407,6 +419,10 @@ pub enum Response {
     Conflicts(WithWarnings<Vec<ConflictInfo>>),
     /// For `Games`.
     Games(GamesReport),
+    /// For `Devices`.
+    Devices(DevicesReport),
+    /// For `Activity`.
+    Activity(ActivityReport),
     /// For `History`.
     History(HistoryReport),
     /// For `LeaseStatus`.
@@ -509,7 +525,7 @@ pub struct RemoteNewer {
 mod tests {
     use super::*;
     use crate::status::StatusFacts;
-    use crate::{API_VERSION, TransferPhase};
+    use crate::{API_VERSION, ActivityEntry, DeviceInfo, DeviceSession, TransferPhase};
 
     fn golden<T>(v: &T, want: &str)
     where
@@ -591,6 +607,79 @@ mod tests {
         golden(&Request::Resume, r#"{"cmd":"resume"}"#);
         golden(&Request::Conflicts, r#"{"cmd":"conflicts"}"#);
         golden(&Request::Games, r#"{"cmd":"games"}"#);
+        golden(&Request::Devices, r#"{"cmd":"devices"}"#);
+        golden(
+            &Request::Activity {
+                limit: 50,
+                since_ms: Some(7),
+                kind: Some(ActivityKind::Conflict),
+            },
+            r#"{"cmd":"activity","limit":50,"since_ms":7,"kind":"conflict"}"#,
+        );
+        golden(
+            &Request::Activity {
+                limit: 5,
+                since_ms: None,
+                kind: None,
+            },
+            r#"{"cmd":"activity","limit":5,"since_ms":null,"kind":null}"#,
+        );
+        golden(
+            &Response::Activity(ActivityReport {
+                api_version: API_VERSION,
+                entries: vec![ActivityEntry {
+                    format: 1,
+                    ts_ms: 5,
+                    kind: ActivityKind::Sync,
+                    game: Some("botw".into()),
+                    emulator: None,
+                    player: None,
+                    device: None,
+                    detail: None,
+                    code: None,
+                }],
+            }),
+            r#"{"ok":"activity","data":{"api_version":1,"entries":[{"format":1,"ts_ms":5,"kind":"sync","game":"botw"}]}}"#,
+        );
+        golden(
+            &Response::Devices(DevicesReport {
+                api_version: API_VERSION,
+                devices: vec![DeviceInfo {
+                    id: "d1".into(),
+                    name: "Deck".into(),
+                    last_seen_ms: Some(5),
+                    this_device: true,
+                    sessions: vec![DeviceSession {
+                        stream: "cemu/botw".into(),
+                        player: "A".into(),
+                        game: "botw".into(),
+                        since_ms: 9,
+                    }],
+                }],
+            }),
+            concat!(
+                r#"{"ok":"devices","data":{"api_version":1,"devices":[{"id":"d1","name":"Deck","#,
+                r#""last_seen_ms":5,"this_device":true,"sessions":[{"stream":"cemu/botw","#,
+                r#""player":"A","game":"botw","since_ms":9}]}]}}"#
+            ),
+        );
+        // A format-1 record has no last-seen: it is `null`, never absent (devices spec).
+        golden(
+            &Response::Devices(DevicesReport {
+                api_version: API_VERSION,
+                devices: vec![DeviceInfo {
+                    id: "d2".into(),
+                    name: "Old".into(),
+                    last_seen_ms: None,
+                    this_device: false,
+                    sessions: vec![],
+                }],
+            }),
+            concat!(
+                r#"{"ok":"devices","data":{"api_version":1,"devices":[{"id":"d2","name":"Old","#,
+                r#""last_seen_ms":null,"this_device":false,"sessions":[]}]}}"#
+            ),
+        );
         golden(
             &Request::History {
                 game: "botw".into(),

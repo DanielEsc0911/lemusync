@@ -15,17 +15,19 @@ use lemusync_api::{
     ErrorBody, ErrorKind as ApiErrorKind, Event, GamesReport, Request, Response, Session, Status,
     StatusReport, StatusState,
 };
-use lemusync_engine::ServiceHandle;
+use lemusync_engine::{NotificationSettings, ServiceHandle};
 use lemusync_ipc::Server;
 use tokio::sync::{broadcast, mpsc};
 
+use crate::activity::{ActivityLog, new_entry};
 use crate::i18n::{I18n, s as fs};
-use crate::notices::{Coalescer, NoticeEvent, notice};
+use crate::notices::{Coalescer, NoticeEvent, allowed, notice};
 use crate::platform::{
     IdleGuard, NoticeId, Notifier, Power, RecentItem, SleepEdge, Tray, TrayAction, start_notifier,
     start_power, start_tray,
 };
 use crate::view::{ErrorKind, SessionInput, StatusInput, ViewState, tray_view};
+use lemusync_api::{ActivityEntry, ActivityKind, ConfigOp};
 
 /// The whole suspend checkpoint, ack included (reliability §Sleep and resume: logind's
 /// `InhibitDelayMaxUSec` is 5 s by default).
@@ -128,6 +130,79 @@ pub fn notice_for(e: &Event, last: Option<&Status>) -> Option<(String, &'static 
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// What the activity recorder remembers between events (D67).
+#[derive(Default)]
+pub struct ActivityState {
+    /// The last `last_sync_ms` seen; a change means a run finished.
+    logged_sync: Option<u64>,
+    /// Streams that really moved data (uploading or downloading) since that run finished.
+    transfers: Vec<(String, String, String)>,
+}
+
+impl ActivityState {
+    /// Starts from the status at startup: a persisted `last_sync_ms` is not a new sync.
+    #[must_use]
+    pub fn new(last_sync_ms: Option<u64>) -> Self {
+        Self {
+            logged_sync: last_sync_ms,
+            transfers: Vec::new(),
+        }
+    }
+}
+
+/// The activity entry an event stands for, if any (D67). `restore` and `resolve` have no
+/// event today and stay unmapped. A `sync` entry is one finished run (`last_sync_ms` changing)
+/// that transferred something (`st.transfers`); idle runs log nothing. Updates `st`.
+#[must_use]
+pub fn activity_for(e: &Event, st: &mut ActivityState, now: u64) -> Option<ActivityEntry> {
+    match e {
+        Event::ConflictDetected(c) => {
+            let mut a = new_entry(ActivityKind::Conflict, now);
+            a.game = Some(c.name.clone().unwrap_or_else(|| c.game.clone()));
+            a.emulator = Some(c.emulator.clone());
+            a.player = Some(c.player.clone());
+            Some(a)
+        }
+        Event::Error(b) => {
+            let mut a = new_entry(ActivityKind::Error, now);
+            a.code = Some(b.code.clone());
+            a.detail = Some(b.message.clone());
+            Some(a)
+        }
+        Event::TransferProgress(p) => {
+            if p.phase != lemusync_api::TransferPhase::Checking {
+                let k = (p.player.clone(), p.emulator.clone(), p.game.clone());
+                if !st.transfers.contains(&k) {
+                    st.transfers.push(k);
+                }
+            }
+            None
+        }
+        Event::StatusChanged(s) if s.last_sync_ms != st.logged_sync => {
+            st.logged_sync = s.last_sync_ms;
+            let moved = std::mem::take(&mut st.transfers);
+            let ts = s.last_sync_ms?;
+            if moved.is_empty() {
+                return None;
+            }
+            let mut a = new_entry(ActivityKind::Sync, ts);
+            if let [(player, emulator, game)] = moved.as_slice() {
+                a.player = Some(player.clone());
+                a.emulator = Some(emulator.clone());
+                a.game = Some(game.clone());
+            }
+            Some(a)
+        }
+        _ => None,
+    }
+}
+
+fn record_activity(log: &ActivityLog, e: &Event, st: &mut ActivityState) {
+    if let Some(a) = activity_for(e, st, now_ms()) {
+        log.append(a);
     }
 }
 
@@ -268,6 +343,70 @@ async fn wait_for_lease(
     }
 }
 
+/// How long the loop waits for `notifications.*` before using the last known settings. The
+/// service queues requests while it syncs, and a conflict notice arrives mid-sync, so the loop
+/// must never wait for the whole sync (B3).
+const SETTINGS_WAIT: Duration = Duration::from_millis(200);
+
+/// The current `notifications.*` (D69), asked of the service when a notice is about to be
+/// shown (rare), so `config set` applies without a restart and the loop does no file I/O.
+async fn notification_settings(
+    handle: &ServiceHandle,
+    last: &mut NotificationSettings,
+) -> NotificationSettings {
+    let ask = handle.call(Request::Config(ConfigOp::Get {
+        key: "notifications".into(),
+    }));
+    settings_or_last(ask, last).await
+}
+
+/// The answer of `ask` within [`SETTINGS_WAIT`], remembered in `last`; a late or bad answer
+/// gives `last` (the defaults until a read succeeds: a conflict notice is never lost to a
+/// config error, B3).
+async fn settings_or_last(
+    ask: impl std::future::Future<Output = Response>,
+    last: &mut NotificationSettings,
+) -> NotificationSettings {
+    if let Ok(Response::ConfigValue(v)) = tokio::time::timeout(SETTINGS_WAIT, ask).await
+        && let Ok(s) = serde_json::from_value(v)
+    {
+        *last = s;
+    }
+    *last
+}
+
+/// The settings for `e`: read only when `e` would show a notice, else the last known unused.
+async fn settings_for(
+    handle: &ServiceHandle,
+    e: &Event,
+    status: &Status,
+    last: &mut NotificationSettings,
+) -> NotificationSettings {
+    if notice_for(e, Some(status)).is_some() {
+        notification_settings(handle, last).await
+    } else {
+        *last
+    }
+}
+
+/// Shows a notice a background task raised, unless `notifications.*` silences it.
+async fn show_own(
+    presence: Option<&mut Presence>,
+    handle: &ServiceHandle,
+    last: &mut NotificationSettings,
+    ev: NoticeEvent,
+    stream: Option<Stream>,
+) {
+    if let Some(p) = presence
+        && allowed(&notification_settings(handle, last).await, &ev)
+    {
+        let id = p.notifier.notify(notice(&ev, &p.i18n));
+        if let (NoticeEvent::ForeignLease { game, .. }, Some(stream)) = (&ev, stream) {
+            p.waitable.insert(id, (stream, game.clone()));
+        }
+    }
+}
+
 /// Fetches the tray's "Play" items.
 async fn fetch_recent(
     handle: ServiceHandle,
@@ -336,8 +475,10 @@ impl Presence {
         self.tray.show(&view);
     }
 
-    fn on_event(&mut self, e: &Event) {
+    fn on_event(&mut self, e: &Event, settings: NotificationSettings) {
+        // The switch is checked first so a silenced notice doesn't use up the coalescing slot.
         if let Some((stream, kind, ev)) = notice_for(e, Some(&self.status))
+            && allowed(&settings, &ev)
             && self.coalesce.allow(&stream, kind, now_ms())
         {
             let id = self.notifier.notify(notice(&ev, &self.i18n));
@@ -462,13 +603,15 @@ pub async fn run(
     server: Server,
     desktop: Option<Desktop>,
     i18n: I18n,
+    activity: ActivityLog,
     shutdown: impl Future<Output = ()>,
 ) {
+    let activity = std::sync::Arc::new(activity);
     let (quit_tx, mut quit_rx) = mpsc::channel(1);
     let ipc = tokio::spawn(lemusync_host::serve(
         server,
         handle.clone(),
-        std::sync::Arc::new(lemusync_host::NoHooks),
+        std::sync::Arc::new(crate::activity::ActivityHooks::new(activity.clone())),
         quit_tx,
     ));
     let mut events = handle.subscribe();
@@ -488,6 +631,8 @@ pub async fn run(
         tokio::spawn(fetch_recent(handle.clone(), lang, recent_tx.clone()));
     }
     let mut last_sync = None;
+    let mut activity_state = ActivityState::new(handle.status().last_sync_ms);
+    let mut notify_settings = NotificationSettings::default();
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
@@ -495,8 +640,11 @@ pub async fn run(
             _ = quit_rx.recv() => break,
             e = events.recv() => match e {
                 Ok(e) => {
+                    record_activity(&activity, &e, &mut activity_state);
                     if let Some(p) = &mut presence {
-                        p.on_event(&e);
+                        let settings =
+                            settings_for(&handle, &e, &p.status, &mut notify_settings).await;
+                        p.on_event(&e, settings);
                         // A session ended (launcher mode may have uploaded by now).
                         if matches!(e, Event::SessionChanged(None)) {
                             tokio::spawn(fetch_recent(handle.clone(), lang, recent_tx.clone()));
@@ -510,7 +658,9 @@ pub async fn run(
                         }
                     }
                 }
-                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Lagged(n)) => {
+                    tracing::debug!("event bus lagged: {n} events missed (activity entries may be lost)");
+                }
                 Err(broadcast::error::RecvError::Closed) => break,
             },
             Some(a) = recv_opt(tray_rx.as_mut()) => {
@@ -528,14 +678,7 @@ pub async fn run(
                     (other, _) => tracing::info!("notification {} action {other}: nothing to do", id.0),
                 }
             }
-            Some((ev, stream)) = own_rx.recv() => {
-                if let Some(p) = &mut presence {
-                    let id = p.notifier.notify(notice(&ev, &p.i18n));
-                    if let (NoticeEvent::ForeignLease { game, .. }, Some(stream)) = (&ev, stream) {
-                        p.waitable.insert(id, (stream, game.clone()));
-                    }
-                }
-            }
+            Some((ev, stream)) = own_rx.recv() => show_own(presence.as_mut(), &handle, &mut notify_settings, ev, stream).await,
             Some(recent) = recent_rx.recv() => {
                 if let Some(p) = &mut presence {
                     p.recent = recent;
@@ -641,6 +784,92 @@ mod tests {
             tray_view(&status_input(&s), None, &t).status_line,
             "Uploading 3 changes"
         );
+    }
+
+    #[test]
+    fn events_become_activity_entries() {
+        use lemusync_api::ErrorBody;
+        use lemusync_api::TransferPhase::{Checking, Uploading};
+        let d = tempfile::tempdir().unwrap();
+        let log = ActivityLog::new(d.path());
+        let conflict = Event::ConflictDetected(ConflictInfo {
+            player: "A".into(),
+            emulator: "cemu".into(),
+            game: "g".into(),
+            name: Some("BotW".into()),
+            heads: vec![],
+        });
+        let err = Event::Error(ErrorBody {
+            code: "storage_auth".into(),
+            message: "denied".into(),
+            detail: None,
+        });
+        let synced = |ms| {
+            Event::StatusChanged(Status::from_facts(&StatusFacts {
+                last_sync_ms: Some(ms),
+                ..Default::default()
+            }))
+        };
+        let progress = |phase| {
+            Event::TransferProgress(lemusync_api::TransferProgress {
+                player: "A".into(),
+                emulator: "cemu".into(),
+                game: "g".into(),
+                phase,
+                files_done: 0,
+                files_total: 1,
+                bytes_done: 0,
+                bytes_total: 1,
+            })
+        };
+        let mut st = ActivityState::new(Some(10));
+        for e in [
+            &conflict,
+            &err,
+            &synced(10),         // startup value again: nothing
+            &progress(Checking), // idle check
+            &synced(20),         // idle run: nothing
+            &progress(Checking),
+            &progress(Uploading),
+            &progress(Uploading),
+            &synced(50), // run with a transfer: one entry
+            &synced(50),
+        ] {
+            if let Some(a) = activity_for(e, &mut st, 10) {
+                log.append(a);
+            }
+        }
+        log.flush();
+        let r = log.read(10, None, None);
+        let kinds: Vec<_> = r.entries.iter().map(|x| x.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                ActivityKind::Sync,
+                ActivityKind::Error,
+                ActivityKind::Conflict
+            ]
+        );
+        assert_eq!(r.entries[0].game.as_deref(), Some("g"));
+        assert_eq!(r.entries[2].game.as_deref(), Some("BotW"));
+        assert_eq!(r.entries[0].ts_ms, 50);
+    }
+
+    #[test]
+    fn startup_with_persisted_sync_logs_nothing_and_record_activity_drives_state() {
+        let d = tempfile::tempdir().unwrap();
+        let log = ActivityLog::new(d.path());
+        let at = |ms| {
+            Event::StatusChanged(Status::from_facts(&StatusFacts {
+                last_sync_ms: Some(ms),
+                ..Default::default()
+            }))
+        };
+        let mut st = ActivityState::new(Some(7));
+        record_activity(&log, &at(7), &mut st);
+        record_activity(&log, &at(8), &mut st);
+        log.flush();
+        assert_eq!(log.read(10, None, None).entries.len(), 0);
     }
 
     #[test]
@@ -946,6 +1175,57 @@ mod tests {
             I18n::new("en"),
             Status::from_facts(&StatusFacts::default()),
         )
+    }
+
+    #[tokio::test]
+    async fn a_settings_read_that_stalls_falls_back_to_the_last_known() {
+        // The service queues requests during a sync; the loop must not wait for it (B3).
+        let mut last = NotificationSettings {
+            conflict_detected: false,
+            ..NotificationSettings::default()
+        };
+        let got = settings_or_last(std::future::pending(), &mut last).await;
+        assert!(
+            !got.conflict_detected,
+            "the last known settings, not the defaults"
+        );
+        // A good answer replaces the last known.
+        let fresh = serde_json::to_value(NotificationSettings::default()).unwrap();
+        let got = settings_or_last(async { Response::ConfigValue(fresh) }, &mut last).await;
+        assert!(got.conflict_detected && last.conflict_detected);
+        // A bad answer keeps it.
+        last.lease_warning = false;
+        let got = settings_or_last(async { Response::Paused }, &mut last).await;
+        assert!(!got.lease_warning);
+    }
+    #[test]
+    fn a_conflict_notice_follows_notifications_conflict_detected() {
+        let conflict = Event::ConflictDetected(ConflictInfo {
+            player: "A".into(),
+            emulator: "cemu".into(),
+            game: "g".into(),
+            name: Some("BotW".into()),
+            heads: vec![],
+        });
+        let sent = |s: NotificationSettings| {
+            let (tray, notifier) = (FakeTray::default(), FakeNotifier::default());
+            presence_with(&tray, &notifier).on_event(&conflict, s);
+            let sent = notifier.sent.lock().unwrap();
+            sent.len()
+        };
+        assert_eq!(sent(NotificationSettings::default()), 1);
+        let off = NotificationSettings {
+            conflict_detected: false,
+            ..Default::default()
+        };
+        assert_eq!(sent(off), 0);
+        assert_eq!(
+            sent(NotificationSettings {
+                enabled: false,
+                ..Default::default()
+            }),
+            0
+        );
     }
 
     #[test]

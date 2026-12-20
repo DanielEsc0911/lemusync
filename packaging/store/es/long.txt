@@ -1,0 +1,5 @@
+LemuSync mantiene sincronizadas las partidas guardadas de tus emuladores en Windows, macOS, Linux, Raspberry Pi, Android e iOS. Las partidas viajan por almacenamiento que es tuyo: S3, WebDAV o Nextcloud, SFTP, Google Drive y más. No hay servidor de LemuSync ni cuentas.
+
+Dos personas pueden jugar el mismo juego en máquinas distintas al mismo tiempo. Tú también puedes cambiar de máquina a mitad de partida sin perder tu progreso. Las partidas se cifran en tu dispositivo antes de salir de él.
+
+Funciona con cualquier emulador y cualquier estructura de carpetas, y trabaja tranquilo en segundo plano.

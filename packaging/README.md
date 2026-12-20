@@ -8,6 +8,8 @@ Installer and package definitions for every release artifact. The pipeline that 
 | `linux/package.sh` | `.deb`, `.rpm` (nfpm), `.AppImage` (appimagetool), `.tar.gz` |
 | `linux/nfpm.yaml` | nfpm config for `.deb` and `.rpm` |
 | `linux/io.github.danielesc0911.lemusync.desktop` | Desktop entry (en + es) |
+| `flatpak/` | Flatpak manifest, AppStream metainfo and desktop entry (not built by CI yet; SP11) |
+| `store/{en,es}/` | Store listing texts: `short.txt`, `long.txt` |
 | `windows/lemusync.iss` | Inno Setup `.exe` (English/Spanish selectable) |
 | `windows/lemusync.wxs`, `en-us.wxl`, `es-es.wxl` | WiX `.msi`, one per culture |
 | `macos/make-dmg.sh` | `.dmg` with the CLI and daemon in `LemuSync.app/Contents/Helpers/` |

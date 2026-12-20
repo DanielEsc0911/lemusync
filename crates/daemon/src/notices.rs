@@ -8,6 +8,7 @@
 
 use crate::i18n::{I18n, s};
 use crate::platform::{Notice, NoticeKind};
+use lemusync_engine::NotificationSettings;
 
 /// Action id carried back with a click.
 pub const ACTION_WAIT: &str = "wait";
@@ -43,6 +44,46 @@ pub enum NoticeEvent {
     OpenLibraryFailed {
         error: String,
     },
+}
+
+/// The `notifications.<class>` switch that gates a notice (D69).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeClass {
+    ConflictDetected,
+    LeaseWarning,
+    RemoteNewer,
+    /// Errors the player must act on or asked for (auth, quota, a failed "Play" or "Open
+    /// library"): no switch turns them off, not even `notifications.enabled`, so a problem
+    /// is never hidden (B3).
+    Always,
+}
+
+/// Which switch gates `ev`. Exhaustive on purpose: a new notice must pick its class.
+#[must_use]
+pub fn class_of(ev: &NoticeEvent) -> NoticeClass {
+    match ev {
+        NoticeEvent::Conflict { .. } => NoticeClass::ConflictDetected,
+        NoticeEvent::ForeignLease { .. } | NoticeEvent::LeaseFree { .. } => {
+            NoticeClass::LeaseWarning
+        }
+        NoticeEvent::RemoteNewer { .. } => NoticeClass::RemoteNewer,
+        NoticeEvent::AuthError
+        | NoticeEvent::QuotaError
+        | NoticeEvent::PlayFailed { .. }
+        | NoticeEvent::OpenLibraryFailed { .. } => NoticeClass::Always,
+    }
+}
+
+/// Whether `notifications.*` lets `ev` through: the master switch off silences every class
+/// with a switch; each class has its own; [`NoticeClass::Always`] is never silenced.
+#[must_use]
+pub fn allowed(s: &NotificationSettings, ev: &NoticeEvent) -> bool {
+    match class_of(ev) {
+        NoticeClass::Always => true,
+        NoticeClass::ConflictDetected => s.enabled && s.conflict_detected,
+        NoticeClass::LeaseWarning => s.enabled && s.lease_warning,
+        NoticeClass::RemoteNewer => s.enabled && s.remote_newer,
+    }
 }
 
 /// The window in which one stream's notification of one kind is sent once
@@ -145,6 +186,89 @@ pub fn notice(ev: &NoticeEvent, t: &I18n) -> Notice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn all_events() -> Vec<NoticeEvent> {
+        let g = || "BotW".to_owned();
+        vec![
+            NoticeEvent::Conflict { game: g() },
+            NoticeEvent::ForeignLease {
+                game: g(),
+                device: "Deck".into(),
+            },
+            NoticeEvent::AuthError,
+            NoticeEvent::QuotaError,
+            NoticeEvent::RemoteNewer {
+                game: g(),
+                device: "Deck".into(),
+                emulator: "Cemu".into(),
+            },
+            NoticeEvent::LeaseFree { game: g() },
+            NoticeEvent::PlayFailed {
+                game: g(),
+                reason: "x".into(),
+            },
+            NoticeEvent::OpenLibraryFailed { error: "x".into() },
+        ]
+    }
+
+    fn shown(s: NotificationSettings) -> Vec<NoticeClass> {
+        all_events()
+            .iter()
+            .filter(|e| allowed(&s, e))
+            .map(class_of)
+            .collect()
+    }
+
+    #[test]
+    fn defaults_show_everything() {
+        assert_eq!(shown(NotificationSettings::default()).len(), 8);
+    }
+
+    #[test]
+    fn master_off_silences_every_switchable_class_but_never_errors() {
+        let s = NotificationSettings {
+            enabled: false,
+            ..Default::default()
+        };
+        let shown = shown(s);
+        assert_eq!(shown.len(), 4);
+        assert!(shown.iter().all(|c| *c == NoticeClass::Always));
+    }
+
+    #[test]
+    fn each_class_switch_gates_only_its_notices() {
+        let d = NotificationSettings::default();
+        let off = |s: NotificationSettings| {
+            all_events()
+                .into_iter()
+                .filter(|e| !allowed(&s, e))
+                .map(|e| class_of(&e))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            off(NotificationSettings {
+                conflict_detected: false,
+                ..d
+            }),
+            [NoticeClass::ConflictDetected]
+        );
+        assert_eq!(
+            off(NotificationSettings {
+                lease_warning: false,
+                ..d
+            }),
+            [NoticeClass::LeaseWarning; 2]
+        );
+        assert_eq!(
+            off(NotificationSettings {
+                remote_newer: false,
+                ..d
+            }),
+            [NoticeClass::RemoteNewer]
+        );
+        // `synced` has no notice yet: it gates nothing here.
+        assert_eq!(off(NotificationSettings { synced: true, ..d }), []);
+    }
 
     #[test]
     fn every_notice_in_en_and_es() {

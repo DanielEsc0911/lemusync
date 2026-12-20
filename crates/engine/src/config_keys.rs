@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use serde_json::Value as Json;
 use toml_edit::{DocumentMut, Item, TableLike};
 
-use crate::{ConflictPolicy, Engine, EngineError, LocalConfig, fsx, profiles};
+use crate::{
+    ConflictPolicy, Engine, EngineError, Language, LocalConfig, NotificationSettings, Theme, fsx,
+    profiles,
+};
 
 /// A hand-edited config.toml is a few KiB; anything bigger isn't one (B2).
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
@@ -20,6 +23,10 @@ const KEY_ECHO_MAX: usize = 100;
 enum Key {
     ConflictPolicy,
     LeaseTtl,
+    UiTheme,
+    UiLanguage,
+    /// `notifications.enabled` or one class (always from the fixed list).
+    Notification(&'static str),
     Root(String),
     Exe(String),
     GameDirs(String),
@@ -34,6 +41,9 @@ impl Key {
         match self {
             Self::ConflictPolicy => (vec![], "conflict_policy"),
             Self::LeaseTtl => (vec!["leases"], "ttl_secs"),
+            Self::UiTheme => (vec!["ui"], "theme"),
+            Self::UiLanguage => (vec!["ui"], "language"),
+            Self::Notification(k) => (vec!["notifications"], k),
             Self::Root(id) => (vec!["emulators", id], "root"),
             Self::Exe(id) => (vec!["emulators", id], "exe"),
             Self::GameDirs(id) => (vec!["emulators", id], "game_dirs"),
@@ -91,7 +101,17 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
     match key {
         "conflict_policy" => return Ok(Key::ConflictPolicy),
         "leases.ttl_secs" => return Ok(Key::LeaseTtl),
+        "ui.theme" => return Ok(Key::UiTheme),
+        "ui.language" => return Ok(Key::UiLanguage),
+        "notifications.enabled" => return Ok(Key::Notification("enabled")),
         _ => {}
+    }
+    if let Some(class) = key.strip_prefix("notifications.") {
+        return NotificationSettings::CLASSES
+            .iter()
+            .find(|c| **c == class)
+            .map(|c| Key::Notification(c))
+            .ok_or_else(unknown);
     }
     if let Some(alias) = key.strip_prefix("aliases.") {
         return if crate::game_refs::valid_alias(alias) {
@@ -172,7 +192,7 @@ fn absolute_path(key: &str, value: &str) -> Result<Item, EngineError> {
 fn is_table(key: &str) -> Result<bool, EngineError> {
     let parts: Vec<&str> = key.split('.').collect();
     Ok(match parts.as_slice() {
-        ["leases" | "emulators" | "aliases" | "names"] => true,
+        ["leases" | "emulators" | "aliases" | "names" | "ui" | "notifications"] => true,
         ["emulators" | "names", id] | ["emulators", id, "games"] => {
             profiles::bundled()?.iter().any(|p| p.id == *id)
         }
@@ -196,6 +216,23 @@ fn typed_value(key: &Key, raw_key: &str, values: &[String]) -> Result<Item, Engi
                 .map_err(|_| bad_value(raw_key))?;
             Ok(toml_edit::value(v))
         }
+        Key::UiTheme => {
+            let v = one()?;
+            serde_json::from_value::<Theme>(Json::String(v.to_owned()))
+                .map_err(|_| bad_value(raw_key))?;
+            Ok(toml_edit::value(v))
+        }
+        Key::UiLanguage => {
+            let v = one()?;
+            serde_json::from_value::<Language>(Json::String(v.to_owned()))
+                .map_err(|_| bad_value(raw_key))?;
+            Ok(toml_edit::value(v))
+        }
+        Key::Notification(_) => match one()? {
+            "true" => Ok(toml_edit::value(true)),
+            "false" => Ok(toml_edit::value(false)),
+            _ => Err(bad_value(raw_key)),
+        },
         Key::LeaseTtl => {
             let ttl: i64 = one()?.parse().map_err(|_| bad_value(raw_key))?;
             Ok(toml_edit::value(ttl))
@@ -246,7 +283,16 @@ pub(crate) fn set_in(
     item: Item,
 ) -> Option<()> {
     let Some((head, rest)) = path.split_first() else {
-        table.insert(leaf, item);
+        // Replace in place so the user's comment on the key survives.
+        match (table.get_mut(leaf), item) {
+            (Some(Item::Value(old)), Item::Value(mut new)) => {
+                *new.decor_mut() = old.decor().clone();
+                *old = new;
+            }
+            (_, item) => {
+                table.insert(leaf, item);
+            }
+        }
         return Some(());
     };
     if table.get(head).is_none() {
@@ -302,8 +348,20 @@ impl Engine {
     /// # Errors
     /// `Config` if the config can't be turned into values (a bug).
     pub fn config_values(&self) -> Result<BTreeMap<String, Json>, EngineError> {
-        let value =
+        let mut value =
             serde_json::to_value(&self.config).map_err(|e| EngineError::Config(e.to_string()))?;
+        // `[ui]` and `[notifications]` are skipped on save when default; `get` still shows them.
+        if let Some(map) = value.as_object_mut() {
+            for (k, v) in [
+                ("ui", serde_json::to_value(self.config.ui)),
+                (
+                    "notifications",
+                    serde_json::to_value(self.config.notifications),
+                ),
+            ] {
+                map.insert(k.into(), v.map_err(|e| EngineError::Config(e.to_string()))?);
+            }
+        }
         let mut out = BTreeMap::new();
         flatten("", value, &mut out);
         Ok(out)

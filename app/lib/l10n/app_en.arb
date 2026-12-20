@@ -79,6 +79,18 @@
   "@navGames": {
     "description": "Name of the Games destination in the navigation."
   },
+  "navActivity": "Activity",
+  "@navActivity": {
+    "description": "Name of the Activity destination in the navigation."
+  },
+  "navDevices": "Devices",
+  "@navDevices": {
+    "description": "Name of the Devices destination in the navigation."
+  },
+  "navSettings": "Settings",
+  "@navSettings": {
+    "description": "Name of the Settings destination in the navigation."
+  },
   "homePlaying": "Playing {game} · {player}",
   "@homePlaying": {
     "description": "Hero detail while a game session is active.",
@@ -1114,6 +1126,548 @@
     "description": "Banner message when a play session failed.",
     "placeholders": {
       "game": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPlayers": "Players",
+  "@settingsPlayers": {
+    "description": "Settings section: the people who play on this repo."
+  },
+  "settingsStorage": "Storage",
+  "@settingsStorage": {
+    "description": "Settings section: where saves are stored."
+  },
+  "settingsEmulators": "Emulators",
+  "@settingsEmulators": {
+    "description": "Settings section: emulators and their save folders."
+  },
+  "settingsNotifications": "Notifications",
+  "@settingsNotifications": {
+    "description": "Settings section: which notifications to show."
+  },
+  "settingsLanguage": "Language",
+  "@settingsLanguage": {
+    "description": "Settings section: the app language."
+  },
+  "settingsAdvanced": "Advanced",
+  "@settingsAdvanced": {
+    "description": "Settings section: power settings."
+  },
+  "settingsAbout": "About",
+  "@settingsAbout": {
+    "description": "Settings section: version and source."
+  },
+  "settingsPlayersBody": "Players keep their own saves. Add one for each person who plays.",
+  "@settingsPlayersBody": {
+    "description": "Intro of the Players settings page."
+  },
+  "settingsPlayersNone": "No players yet.",
+  "@settingsPlayersNone": {
+    "description": "Players settings page when the list is empty."
+  },
+  "settingsPlayersAdd": "Add player",
+  "@settingsPlayersAdd": {
+    "description": "Button that adds the typed player."
+  },
+  "settingsLanguageBody": "Choose the language of LemuSync. It changes right away.",
+  "@settingsLanguageBody": {
+    "description": "Intro of the Language settings page."
+  },
+  "settingsLanguageSystem": "Same as the system",
+  "@settingsLanguageSystem": {
+    "description": "Language option that follows the system language."
+  },
+  "settingsLanguageEnglish": "English",
+  "@settingsLanguageEnglish": {
+    "description": "Language option, written in its own language."
+  },
+  "settingsLanguageSpanish": "Español",
+  "@settingsLanguageSpanish": {
+    "description": "Language option, written in its own language."
+  },
+  "settingsAboutBody": "LemuSync keeps your emulator saves in sync on every device, in storage you own.",
+  "@settingsAboutBody": {
+    "description": "Intro of the About settings page."
+  },
+  "settingsAboutDaemon": "Daemon version",
+  "@settingsAboutDaemon": {
+    "description": "Label of the background service version."
+  },
+  "settingsAboutSource": "Source code",
+  "@settingsAboutSource": {
+    "description": "Label of the source code address."
+  },
+  "settingsAboutLicense": "License",
+  "@settingsAboutLicense": {
+    "description": "Label of the license name."
+  },
+  "settingsAboutUnknown": "Unknown",
+  "@settingsAboutUnknown": {
+    "description": "Shown when the version cannot be read."
+  },
+  "settingsPlayerSemantics": "Player {name}",
+  "@settingsPlayerSemantics": {
+    "description": "Screen reader label of a player in the list.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesThisDevice": "This device",
+  "@devicesThisDevice": {
+    "description": "Mark on the row of the device the app runs on, beside its name."
+  },
+  "devicesLastSeen": "Last seen {when}",
+  "@devicesLastSeen": {
+    "description": "A device row: when the device last synced. {when} is a relative time such as 5 min ago.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesLastSeenUnknown": "Last seen: unknown",
+  "@devicesLastSeenUnknown": {
+    "description": "A device row when the repo has no last-seen time for it."
+  },
+  "devicesPlaying": "Playing {game} · {player} · {when}",
+  "@devicesPlaying": {
+    "description": "An active session on a device row. {when} is the approximate time of the last lease renewal, such as 2 min ago.",
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "player": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesSettingsLink": "This device's settings",
+  "@devicesSettingsLink": {
+    "description": "Link on this device's row that opens Settings."
+  },
+  "devicesEmptyTitle": "No devices yet",
+  "@devicesEmptyTitle": {
+    "description": "Empty state title of the Devices screen."
+  },
+  "devicesEmptyBody": "Devices appear here once they join your storage. List them with:",
+  "@devicesEmptyBody": {
+    "description": "Empty state body; a CLI command follows."
+  },
+  "devicesErrorTitle": "Couldn't load devices",
+  "@devicesErrorTitle": {
+    "description": "Error title of the Devices screen."
+  },
+  "devicesErrorBody": "Error code: {code}. Try again, or see the details with:",
+  "@devicesErrorBody": {
+    "description": "Error body; a CLI command follows. {code} is the daemon error code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesLoading": "Loading devices…",
+  "@devicesLoading": {
+    "description": "Shown while the device list loads."
+  },
+  "activityFilterAll": "All",
+  "@activityFilterAll": {
+    "description": "Activity filter chip: every kind."
+  },
+  "activityFilterSync": "Sync",
+  "@activityFilterSync": {
+    "description": "Activity filter chip: syncs only."
+  },
+  "activityFilterConflict": "Conflict",
+  "@activityFilterConflict": {
+    "description": "Activity filter chip: conflicts only."
+  },
+  "activityFilterError": "Error",
+  "@activityFilterError": {
+    "description": "Activity filter chip: errors only."
+  },
+  "activityKindSync": "Synced",
+  "@activityKindSync": {
+    "description": "Title of an activity entry for a finished sync."
+  },
+  "activityKindConflict": "Conflict",
+  "@activityKindConflict": {
+    "description": "Title of an activity entry for a detected conflict."
+  },
+  "activityKindRestore": "Restored",
+  "@activityKindRestore": {
+    "description": "Title of an activity entry for a restored version."
+  },
+  "activityKindResolve": "Conflict resolved",
+  "@activityKindResolve": {
+    "description": "Title of an activity entry for a resolved conflict."
+  },
+  "activityErrorOffline": "Storage unreachable",
+  "@activityErrorOffline": {
+    "description": "Activity entry title for the error code backend_offline."
+  },
+  "activityErrorAuth": "Storage sign-in failed",
+  "@activityErrorAuth": {
+    "description": "Activity entry title for the error code backend_auth."
+  },
+  "activityErrorQuota": "Storage is full",
+  "@activityErrorQuota": {
+    "description": "Activity entry title for the error code backend_quota."
+  },
+  "activityErrorBackend": "Storage error",
+  "@activityErrorBackend": {
+    "description": "Activity entry title for the error code backend."
+  },
+  "activityErrorSecrets": "Secure storage unavailable",
+  "@activityErrorSecrets": {
+    "description": "Activity entry title for the error code secrets_unavailable."
+  },
+  "activityErrorEmulatorRunning": "Emulator was still running",
+  "@activityErrorEmulatorRunning": {
+    "description": "Activity entry title for the error code emulator_running."
+  },
+  "activityRefreshFailed": "Couldn't refresh. Showing the last list.",
+  "@activityRefreshFailed": {
+    "description": "Small hint above the Activity list when a refetch failed and the previous list stays."
+  },
+  "activityErrorOther": "Error: {code}",
+  "@activityErrorOther": {
+    "description": "Activity entry title for an error code without its own text. {code} is the stable code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "activityEmptyTitle": "No activity yet",
+  "@activityEmptyTitle": {
+    "description": "Empty Activity screen title."
+  },
+  "activityEmptyBody": "Syncs, conflicts and errors on this device will show up here.",
+  "@activityEmptyBody": {
+    "description": "Empty Activity screen hint."
+  },
+  "activityEmptyFilteredTitle": "Nothing matches this filter",
+  "@activityEmptyFilteredTitle": {
+    "description": "Activity screen title when a filter has no entries."
+  },
+  "activityEmptyFilteredBody": "Pick another filter, or All, to see more.",
+  "@activityEmptyFilteredBody": {
+    "description": "Activity screen hint when a filter has no entries."
+  },
+  "activityLoadFailedTitle": "Couldn't load activity",
+  "@activityLoadFailedTitle": {
+    "description": "Activity screen error title."
+  },
+  "activityListSemantics": "Activity",
+  "@activityListSemantics": {
+    "description": "Screen reader label of the activity list."
+  },
+  "activityFilterSemantics": "Filter activity",
+  "@activityFilterSemantics": {
+    "description": "Screen reader label of the filter chip row."
+  },
+  "settingsNotificationsBody": "Choose which notifications LemuSync shows. Changes apply right away.",
+  "@settingsNotificationsBody": {
+    "description": "Intro of the Notifications settings page."
+  },
+  "settingsNotificationsMaster": "Notifications",
+  "@settingsNotificationsMaster": {
+    "description": "Master switch label for all notifications."
+  },
+  "settingsNotificationsMasterBody": "Turn all notifications on or off.",
+  "@settingsNotificationsMasterBody": {
+    "description": "One-line explanation of the master notifications switch."
+  },
+  "settingsNotificationsConflict": "Conflicts",
+  "@settingsNotificationsConflict": {
+    "description": "Switch label: notify when a save conflict is detected."
+  },
+  "settingsNotificationsConflictBody": "A save changed on two devices and you need to choose.",
+  "@settingsNotificationsConflictBody": {
+    "description": "Explanation of the conflict notification switch."
+  },
+  "settingsNotificationsLease": "Game in use elsewhere",
+  "@settingsNotificationsLease": {
+    "description": "Switch label: notify when another device is playing the same game."
+  },
+  "settingsNotificationsLeaseBody": "Another device is playing a game you are about to play.",
+  "@settingsNotificationsLeaseBody": {
+    "description": "Explanation of the lease warning notification switch."
+  },
+  "settingsNotificationsRemoteNewer": "Newer save available",
+  "@settingsNotificationsRemoteNewer": {
+    "description": "Switch label: notify when a newer save exists on another device."
+  },
+  "settingsNotificationsRemoteNewerBody": "Another device has a newer save; close the emulator and LemuSync updates it.",
+  "@settingsNotificationsRemoteNewerBody": {
+    "description": "Explanation of the remote newer notification switch."
+  },
+  "settingsEmulatorsBody": "Where LemuSync finds each emulator and which folders it may use. Changes are checked and saved on this device.",
+  "@settingsEmulatorsBody": {
+    "description": "Intro of the Emulators settings page."
+  },
+  "settingsEmulatorsNone": "No emulators found yet.",
+  "@settingsEmulatorsNone": {
+    "description": "Emulators page when the scan found none."
+  },
+  "settingsEmulatorsGrants": "Granted folders",
+  "@settingsEmulatorsGrants": {
+    "description": "Heading of the list of folders LemuSync may write to."
+  },
+  "settingsEmulatorsGrantsNone": "No folders granted yet.",
+  "@settingsEmulatorsGrantsNone": {
+    "description": "Shown when no folder is granted."
+  },
+  "settingsEmulatorsInGrant": "Inside a granted folder",
+  "@settingsEmulatorsInGrant": {
+    "description": "Status of an emulator folder that is inside a grant."
+  },
+  "settingsEmulatorsNotGranted": "Needs a grant",
+  "@settingsEmulatorsNotGranted": {
+    "description": "Status of an emulator folder that is not inside a grant."
+  },
+  "settingsEmulatorsRoot": "Folder override (absolute path)",
+  "@settingsEmulatorsRoot": {
+    "description": "Label of the field that overrides the emulator's folder."
+  },
+  "settingsEmulatorsSave": "Save",
+  "@settingsEmulatorsSave": {
+    "description": "Button that saves a path field."
+  },
+  "settingsEmulatorsReset": "Use the detected folder",
+  "@settingsEmulatorsReset": {
+    "description": "Button that removes the folder override."
+  },
+  "settingsEmulatorsBrowse": "Choose a folder",
+  "@settingsEmulatorsBrowse": {
+    "description": "Button that opens the folder picker."
+  },
+  "settingsEmulatorsGameDirs": "Extra game folders",
+  "@settingsEmulatorsGameDirs": {
+    "description": "Heading of the extra folders scanned for games."
+  },
+  "settingsEmulatorsGameDirAdd": "Add folder",
+  "@settingsEmulatorsGameDirAdd": {
+    "description": "Button that adds an extra game folder."
+  },
+  "settingsEmulatorsGameDirRemove": "Remove {path}",
+  "@settingsEmulatorsGameDirRemove": {
+    "description": "Semantics label of the button that removes an extra folder.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsEmulatorsAdd": "Add emulator or folder",
+  "@settingsEmulatorsAdd": {
+    "description": "Button that starts the add emulator flow."
+  },
+  "settingsEmulatorsAddTitle": "Give LemuSync access to this folder?",
+  "@settingsEmulatorsAddTitle": {
+    "description": "Title of the confirmation before granting a folder."
+  },
+  "settingsEmulatorsAddBody": "LemuSync will be able to read and write saves inside {path}. You can see every granted folder on this page.",
+  "@settingsEmulatorsAddBody": {
+    "description": "Body of the grant confirmation.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsEmulatorsAddConfirm": "Grant access",
+  "@settingsEmulatorsAddConfirm": {
+    "description": "Confirm button of the grant confirmation."
+  },
+  "settingsEmulatorsLoading": "Looking for emulators…",
+  "@settingsEmulatorsLoading": {
+    "description": "Shown while the emulator scan runs."
+  },
+  "settingsAdvancedBody": "Power settings for this device. The same keys work with the command line.",
+  "@settingsAdvancedBody": {
+    "description": "Intro of the Advanced settings page."
+  },
+  "settingsAdvancedTheme": "Theme",
+  "@settingsAdvancedTheme": {
+    "description": "Heading of the theme selector."
+  },
+  "settingsAdvancedThemeSystem": "Same as the system",
+  "@settingsAdvancedThemeSystem": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeLight": "Light",
+  "@settingsAdvancedThemeLight": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeDark": "Dark",
+  "@settingsAdvancedThemeDark": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeHcLight": "High contrast light",
+  "@settingsAdvancedThemeHcLight": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeHcDark": "High contrast dark",
+  "@settingsAdvancedThemeHcDark": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedSync": "Sync",
+  "@settingsAdvancedSync": {
+    "description": "Heading of the sync settings."
+  },
+  "settingsAdvancedTtl": "Lease lifetime (seconds)",
+  "@settingsAdvancedTtl": {
+    "description": "Label of the lease lifetime field."
+  },
+  "settingsAdvancedTtlHelp": "Between 120 and 86400.",
+  "@settingsAdvancedTtlHelp": {
+    "description": "Hint of the lease lifetime field."
+  },
+  "settingsAdvancedTtlInvalid": "Enter a whole number from 120 to 86400.",
+  "@settingsAdvancedTtlInvalid": {
+    "description": "Error when the lease lifetime is out of range."
+  },
+  "settingsAdvancedPolicy": "When two devices disagree",
+  "@settingsAdvancedPolicy": {
+    "description": "Heading of the conflict policy options."
+  },
+  "settingsAdvancedPolicyAsk": "Ask me",
+  "@settingsAdvancedPolicyAsk": {
+    "description": "Conflict policy option."
+  },
+  "settingsAdvancedPolicyNewest": "Keep the newest",
+  "@settingsAdvancedPolicyNewest": {
+    "description": "Conflict policy option."
+  },
+  "settingsAdvancedConfirmTitle": "Change a sync setting?",
+  "@settingsAdvancedConfirmTitle": {
+    "description": "Title of the confirmation before a sync setting changes."
+  },
+  "settingsAdvancedConfirmBody": "This changes how this device syncs: {key} will be {value}.",
+  "@settingsAdvancedConfirmBody": {
+    "description": "Body of the sync setting confirmation.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAdvancedConfirm": "Change",
+  "@settingsAdvancedConfirm": {
+    "description": "Confirm button of the sync setting confirmation."
+  },
+  "settingsAdvancedAll": "All settings",
+  "@settingsAdvancedAll": {
+    "description": "Heading of the read-only list of every config value."
+  },
+  "settingsAdvancedAllNone": "No settings could be read.",
+  "@settingsAdvancedAllNone": {
+    "description": "Shown when the config list is empty."
+  },
+  "settingsStorageBody": "Where LemuSync keeps your saves. You own this storage; LemuSync has no server.",
+  "@settingsStorageBody": {
+    "description": "Intro of the Storage settings page."
+  },
+  "settingsStorageProvider": "Provider",
+  "@settingsStorageProvider": {
+    "description": "Label of the storage provider row."
+  },
+  "settingsStorageKindS3": "S3-compatible",
+  "@settingsStorageKindS3": {
+    "description": "Provider name: S3-compatible storage."
+  },
+  "settingsStorageKindGdrive": "Google Drive",
+  "@settingsStorageKindGdrive": {
+    "description": "Provider name: Google Drive."
+  },
+  "settingsStorageKindFs": "Local folder",
+  "@settingsStorageKindFs": {
+    "description": "Provider name: a folder on this device."
+  },
+  "settingsStorageKindOther": "Other ({kind})",
+  "@settingsStorageKindOther": {
+    "description": "Provider name for a kind this version does not know. {kind} is its code.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStorageFieldEndpoint": "Endpoint",
+  "@settingsStorageFieldEndpoint": {
+    "description": "Label of the storage endpoint URL."
+  },
+  "settingsStorageFieldBucket": "Bucket",
+  "@settingsStorageFieldBucket": {
+    "description": "Label of the storage bucket name."
+  },
+  "settingsStorageFieldRegion": "Region",
+  "@settingsStorageFieldRegion": {
+    "description": "Label of the storage region."
+  },
+  "settingsStorageFieldRoot": "Folder in the storage",
+  "@settingsStorageFieldRoot": {
+    "description": "Label of the root folder inside the storage."
+  },
+  "settingsStorageFieldPath": "Folder on this device",
+  "@settingsStorageFieldPath": {
+    "description": "Label of the local folder used as storage."
+  },
+  "settingsStorageNone": "No storage is set up yet.",
+  "@settingsStorageNone": {
+    "description": "Shown when no storage backend is configured."
+  },
+  "settingsStorageHealth": "Status",
+  "@settingsStorageHealth": {
+    "description": "Label of the storage health row."
+  },
+  "settingsStorageChecking": "Checking the connection…",
+  "@settingsStorageChecking": {
+    "description": "Shown while the storage probe runs."
+  },
+  "settingsStorageNotChecked": "Not checked yet.",
+  "@settingsStorageNotChecked": {
+    "description": "Shown before any storage probe."
+  },
+  "settingsStorageHealthy": "The storage answers and your repo is readable.",
+  "@settingsStorageHealthy": {
+    "description": "Shown when the storage probe passed."
+  },
+  "settingsStorageTest": "Test connection",
+  "@settingsStorageTest": {
+    "description": "Button that probes the storage."
+  },
+  "settingsStorageReadOnly": "These details are read only here. To change them, use the command line:",
+  "@settingsStorageReadOnly": {
+    "description": "Explains that storage fields are edited from the CLI."
+  },
+  "settingsStorageChange": "Change provider",
+  "@settingsStorageChange": {
+    "description": "Title of the change-provider note."
+  },
+  "settingsStorageChangeNote": "Moving your saves to another provider will arrive in a later version. Your saves stay where they are until then.",
+  "@settingsStorageChangeNote": {
+    "description": "Explains that provider migration is not built yet."
+  },
+  "settingsStorageFieldSemantics": "{label}: {value}",
+  "@settingsStorageFieldSemantics": {
+    "description": "Screen reader text of a storage detail. {label} is its name, {value} its value.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
         "type": "String"
       }
     }

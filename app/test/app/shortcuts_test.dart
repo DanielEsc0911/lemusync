@@ -21,7 +21,11 @@ void main() {
   late AppController controller;
   late List<Destination> picked;
 
-  Future<void> pump(WidgetTester t, {required bool online}) async {
+  Future<void> pump(
+    WidgetTester t, {
+    required bool online,
+    List<Destination>? built,
+  }) async {
     t.view.physicalSize = const Size(900, 700);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -51,6 +55,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: AppShell(
             current: Destination.home,
+            built: built ?? builtDestinations,
             onSelect: picked.add,
             body: const TextField(),
           ),
@@ -87,6 +92,79 @@ void main() {
       expect(link.syncNowCalls, 0);
     });
   }
+
+  testWidgets(
+    'default shell: Ctrl+3 Activity, 4 Devices, 5 and Ctrl+, Settings',
+    (t) async {
+      await pump(t, online: true);
+      await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit3);
+      await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit4);
+      await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit5);
+      await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.comma);
+      await chord(t, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.comma);
+      expect(picked, [
+        Destination.activity,
+        Destination.devices,
+        Destination.settings,
+        Destination.settings,
+        Destination.settings,
+      ]);
+    },
+  );
+
+  testWidgets('built destinations: Ctrl/Cmd+digit and +, resolve', (t) async {
+    await pump(t, online: true, built: Destination.values);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit3);
+    await chord(t, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.digit4);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit5);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.comma);
+    await chord(t, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.comma);
+    expect(picked, [
+      Destination.activity,
+      Destination.devices,
+      Destination.settings,
+      Destination.settings,
+      Destination.settings,
+    ]);
+  });
+
+  testWidgets('the digit is the navigation place: 5 opens Settings, 3 not', (
+    t,
+  ) async {
+    await pump(
+      t,
+      online: true,
+      built: [Destination.home, Destination.games, Destination.settings],
+    );
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit5);
+    expect(picked, [Destination.settings]);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit3);
+    expect(picked, [Destination.settings]);
+  });
+
+  testWidgets(
+    'F2 gate: the default shell shows exactly Home, Games, Activity, Devices and Settings',
+    (t) async {
+      await pump(t, online: true);
+      expect(builtDestinations, [
+        Destination.home,
+        Destination.games,
+        Destination.activity,
+        Destination.devices,
+        Destination.settings,
+      ]);
+      for (final n in ['Home', 'Games', 'Activity', 'Devices', 'Settings']) {
+        expect(find.text(n), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets('a shell given all five shows five', (t) async {
+    await pump(t, online: true, built: Destination.values);
+    for (final n in ['Home', 'Games', 'Activity', 'Devices', 'Settings']) {
+      expect(find.text(n), findsOneWidget);
+    }
+  });
 
   testWidgets('plain digits and R in a text field trigger nothing', (t) async {
     await pump(t, online: true);

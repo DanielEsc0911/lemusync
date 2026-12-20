@@ -46,7 +46,7 @@ With no `base` yet: no local files and one head → fast-forward. Local files an
 
 ## Leases
 Advisory per-stream locks so two devices don't play the same player's save at once ([D6](../decisions.md#d6-leases-are-advisory-divergence-detection-is-the-safety-net-2026-10-07)).
-- Object `locks/<streamId>/<deviceId>` (encrypted, AAD `lease\0<streamId>\0<deviceId>`) holds JSON `{format: 1, device, player, session, acquired_at_ms, renewed_at_ms, ttl_ms}` (device-clock Unix ms; `session` is a random id per acquisition). Each device writes only its own file, and it is the only object besides `repo.json` that is overwritten.
+- Object `locks/<streamId>/<deviceId>` (encrypted, AAD `lease\0<streamId>\0<deviceId>`) holds JSON `{format: 1, device, player, session, acquired_at_ms, renewed_at_ms, ttl_ms}` (device-clock Unix ms; `session` is a random id per acquisition). Each device writes only its own file. Leases, `repo.json` and each device's own `devices/<deviceId>` record (its `last_seen_ms` refresh, [D68](../decisions.md#d68-devices-last-seen-is-a-refreshed-field-of-devicerecord-format-2-2026-12-19)) are the only objects that are overwritten.
 - **Acquire:** list leases. Any live lease from another device → warn ("BotW is in use on Desktop, active 2 min ago"). Otherwise write our lease and list again. If another device's live lease is there now, delete ours and back off, reporting it as the holder (the earliest `(acquired_at, device id)` if several) ([D60](../decisions.md#d60-a-lease-write-that-sees-another-live-lease-backs-off-the-lease-is-held-through-the-upload-2026-11-29)). So a device that already holds the lease is never joined by a slower one; two writing at once may both back off, and a retry settles it.
 - **Renew** every 60 s. **TTL** 5 min (`config.toml` `[leases] ttl_secs`, 120–86400). **Release** at session end by deleting our lease; a forced release deletes only this device's lease.
 - **Liveness:** a lease is live until its last renewal + TTL + 2 min skew. The last renewal is the backend's server-side modified time when the backend reports it (`Entry.modified`), otherwise the holder's `renewed_at_ms`.
@@ -104,7 +104,7 @@ Several heads are merged automatically by union ([D30](../decisions.md#d30-repo-
 <root>/lemusync/
   repo.json                              format version, KDF params, wrapped master keys
   config/versions/<versionId>            repo-config stream
-  devices/<deviceId>                     device record
+  devices/<deviceId>                     device record {format: 2, id, name, created_at, last_seen_ms}; only its own device overwrites it
   streams/<streamId>/versions/<versionId>
   locks/<streamId>/<deviceId>
   blobs/<2 hex>/<blobId>

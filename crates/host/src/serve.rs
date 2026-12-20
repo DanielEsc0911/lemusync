@@ -14,6 +14,9 @@ use tokio::sync::{broadcast, mpsc};
 /// What `after` returns.
 pub type HookFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
+/// What `answer` returns.
+pub type AnswerFuture<'a> = Pin<Box<dyn Future<Output = Option<Response>> + Send + 'a>>;
+
 /// What `before` returns: a ticket (a held lock) or the answer that refuses the request.
 pub type BeforeFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Option<Ticket>, Response>> + Send + 'a>>;
@@ -37,6 +40,11 @@ pub trait Hooks: Send + Sync {
     fn before<'a>(&'a self, req: &'a Request) -> BeforeFuture<'a>;
     /// After the service answered `req`; the ticket is dropped when this returns.
     fn after<'a>(&'a self, req: &'a Request, ticket: Option<Ticket>) -> HookFuture<'a>;
+    /// A host-owned answer for `req`, given instead of running it on the service (the daemon
+    /// answers `Activity` from its own log, D67). `None`: the service runs it.
+    fn answer<'a>(&'a self, _req: &'a Request) -> AnswerFuture<'a> {
+        Box::pin(async { None })
+    }
     /// Whether a client may stop the engine. The daemon yes; the Android host no.
     fn allows_shutdown(&self) -> bool {
         true
@@ -82,6 +90,8 @@ pub fn touches_saves(req: &Request) -> bool {
         | Request::Resume
         | Request::Conflicts
         | Request::Games
+        | Request::Devices
+        | Request::Activity { .. }
         | Request::History { .. }
         | Request::LeaseStatus
         | Request::Doctor
@@ -217,6 +227,16 @@ async fn connection(
                 return;
             }
             other => {
+                // A hook answer is bounded like `before`: a stalled read refuses as busy.
+                let answered = tokio::time::timeout(hook_timeout, hooks.answer(&other))
+                    .await
+                    .unwrap_or_else(|_| Some(refusal("busy", "the host is busy; try again")));
+                if let Some(r) = answered {
+                    if conn.send(&r).await.is_err() {
+                        return;
+                    }
+                    continue;
+                }
                 // Clone only when hooked: unhooked requests may carry secrets (Join, Init).
                 let r = if touches_saves(&other) {
                     match tokio::time::timeout(hook_timeout, hooks.before(&other)).await {
@@ -428,6 +448,42 @@ mod tests {
         }
     }
 
+    /// Answers `Activity` itself (after `delay`); records any `before`/`after`.
+    struct Answering(Mutex<Vec<String>>, Duration);
+
+    impl Hooks for Answering {
+        fn before<'a>(&'a self, _: &'a Request) -> BeforeFuture<'a> {
+            self.0.lock().unwrap().push(st("before"));
+            Box::pin(async { Ok(None) })
+        }
+        fn after<'a>(&'a self, _: &'a Request, _: Option<Ticket>) -> HookFuture<'a> {
+            self.0.lock().unwrap().push(st("after"));
+            Box::pin(async {})
+        }
+        fn answer<'a>(&'a self, req: &'a Request) -> AnswerFuture<'a> {
+            let hit = matches!(req, Request::Activity { .. });
+            let delay = self.1;
+            Box::pin(async move {
+                if !hit {
+                    return None;
+                }
+                tokio::time::sleep(delay).await;
+                Some(Response::Activity(lemusync_api::ActivityReport {
+                    api_version: lemusync_api::API_VERSION,
+                    entries: vec![],
+                }))
+            })
+        }
+    }
+
+    fn activity() -> Request {
+        Request::Activity {
+            limit: 5,
+            since_ms: None,
+            kind: None,
+        }
+    }
+
     type Rig = (
         tempfile::TempDir,
         std::path::PathBuf,
@@ -555,6 +611,39 @@ mod tests {
         s.call(Request::Subscribe).await.unwrap();
         assert_eq!(hooks.0.lock().unwrap().len(), 2);
 
+        task.abort();
+        handle.stop().await;
+        tokio::task::spawn_blocking(move || thread.join())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hook_answer_skips_the_engine_and_the_connection_survives() {
+        let hooks = Arc::new(Answering(Mutex::default(), Duration::ZERO));
+        let (_root, path, handle, task, thread, _q) = rig(hooks.clone(), HOOK_TIMEOUT);
+        let mut c = Client::connect(&path, "test").await.unwrap();
+        let r = c.call(activity()).await.unwrap();
+        assert!(matches!(r, Response::Activity(_)), "{r:?}");
+        let r = c.call(Request::Status).await.unwrap();
+        assert!(matches!(r, Response::Status(_)), "{r:?}");
+        assert!(hooks.0.lock().unwrap().is_empty());
+        task.abort();
+        handle.stop().await;
+        tokio::task::spawn_blocking(move || thread.join())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hook_answer_past_the_timeout_is_busy() {
+        let hooks = Arc::new(Answering(Mutex::default(), Duration::from_secs(5)));
+        let (_root, path, handle, task, thread, _q) = rig(hooks, Duration::from_millis(50));
+        let mut c = Client::connect(&path, "test").await.unwrap();
+        let r = c.call(activity()).await.unwrap();
+        assert_eq!(code(&r), "busy");
         task.abort();
         handle.stop().await;
         tokio::task::spawn_blocking(move || thread.join())

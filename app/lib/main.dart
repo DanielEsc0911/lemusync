@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app/app_controller.dart';
@@ -10,11 +12,13 @@ import 'app/folder_picker.dart';
 import 'app/folders.dart';
 import 'bridge/frb_generated.dart';
 import 'design/licenses.dart';
-import 'design/theme.dart';
-import 'design/tokens/colors.g.dart';
+import 'design/ls_theme.dart';
 import 'l10n/generated/app_localizations.dart';
+import 'screens/activity/activity_screen.dart';
+import 'screens/devices/devices_screen.dart';
 import 'screens/games/games_screen.dart';
 import 'screens/home/home_screen.dart';
+import 'screens/settings/settings_screen.dart';
 
 /// [args] are the Dart entrypoint arguments: the first may be a
 /// `lemusync://` link (the tray's "Open library" passes `lemusync://games`).
@@ -63,13 +67,14 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
       widget.folders ??
       FoldersController(HostFoldersApi(), enabled: _picker.needsApply);
   late final ValueNotifier<Destination> _destination = ValueNotifier(
-    widget.initial,
+    builtOrHome(widget.initial),
   );
 
   @override
   void initState() {
     super.initState();
-    listenForLinks((d) => _destination.value = d);
+    unawaited(_controller.refreshUiConfig());
+    listenForLinks((d) => _destination.value = builtOrHome(d));
   }
 
   @override
@@ -87,26 +92,45 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
       controller: _controller,
       folders: _folders,
       picker: _picker,
-      child: MaterialApp(
-        onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-        locale: widget.locale,
-        theme: lsTheme(LsColors.light),
-        darkTheme: lsTheme(LsColors.dark),
-        highContrastTheme: lsTheme(LsColors.lightHighContrast),
-        highContrastDarkTheme: lsTheme(LsColors.darkHighContrast),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ValueListenableBuilder<Destination>(
-          valueListenable: _destination,
-          builder: (context, current, _) => AppShell(
-            current: current,
-            onSelect: (d) => _destination.value = d,
-            body: switch (current) {
-              Destination.home => const HomeScreen(),
-              Destination.games => const GamesScreen(),
-            },
-          ),
-        ),
+      // Only a theme or language change rebuilds the root (F2).
+      child: ValueListenableBuilder<UiSettings>(
+        valueListenable: _controller.uiSettings,
+        builder: (context, ui, _) {
+          final themes = lsThemesFor(ui.theme);
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+            locale: widget.locale ?? ui.locale,
+            themeMode: ui.theme.mode,
+            theme: themes.theme,
+            darkTheme: themes.dark,
+            highContrastTheme: themes.highContrast,
+            highContrastDarkTheme: themes.highContrastDark,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ValueListenableBuilder<Destination>(
+              valueListenable: _destination,
+              builder: (context, current, _) => AppShell(
+                current: current,
+                onSelect: (d) => _destination.value = d,
+                body: switch (current) {
+                  Destination.games => const GamesScreen(),
+                  Destination.activity => const ActivityScreen(),
+                  Destination.devices => DevicesScreen(
+                    // No link to a Settings that is not built (F2).
+                    onOpenSettings:
+                        builtDestinations.contains(Destination.settings)
+                        ? () => _destination.value = Destination.settings
+                        : null,
+                  ),
+                  Destination.settings => const SettingsScreen(),
+                  // Unbuilt destinations never get here (builtOrHome).
+                  _ => const HomeScreen(),
+                },
+              ),
+            ),
+          );
+        },
       ),
     );
   }

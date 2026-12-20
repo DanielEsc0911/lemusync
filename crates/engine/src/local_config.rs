@@ -30,6 +30,14 @@ pub struct LocalConfig {
     /// references). Local to this device.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub aliases: BTreeMap<String, String>,
+    /// `[ui]` (D69): theme and language, per device. Written only when not the default, so
+    /// an untouched config stays readable by an older build (B3).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub ui: UiSettings,
+    /// `[notifications]` (D69): the master switch and one switch per class. Written only
+    /// when not the default (B3).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub notifications: NotificationSettings,
     /// Custom display names, emulator → game key → name (config-and-cli §Game names, D54).
     /// Local to this device, never synced.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -44,6 +52,82 @@ pub enum ConflictPolicy {
     #[default]
     Ask,
     Newest,
+}
+
+/// `ui.theme`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Theme {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+    #[serde(rename = "hc-light")]
+    HcLight,
+    #[serde(rename = "hc-dark")]
+    HcDark,
+}
+
+/// `ui.language`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    System,
+    En,
+    Es,
+}
+
+/// `[ui]` (config-and-cli §Config file, D69).
+/// Unknown keys are ignored on load so a later build's key never stops syncing after a
+/// downgrade (B3); `config set` still rejects them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiSettings {
+    pub theme: Theme,
+    pub language: Language,
+}
+
+/// `[notifications]` (status-and-notifications §Notification policy, D69). The class
+/// switches only apply while `enabled` is true.
+/// Unknown keys (a later build's class) are ignored on load (B3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // one switch per class, the file format
+pub struct NotificationSettings {
+    pub enabled: bool,
+    pub conflict_detected: bool,
+    pub lease_warning: bool,
+    pub remote_newer: bool,
+    pub synced: bool,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            conflict_detected: true,
+            lease_warning: true,
+            remote_newer: true,
+            synced: false,
+        }
+    }
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+impl NotificationSettings {
+    /// The classes `notifications.<class>` accepts.
+    pub const CLASSES: [&'static str; 4] = [
+        "conflict_detected",
+        "lease_warning",
+        "remote_newer",
+        "synced",
+    ];
 }
 
 /// `[leases]` (sync-model §Leases).
@@ -142,6 +226,8 @@ impl LocalConfig {
             leases: LeaseSettings::default(),
             conflict_policy: ConflictPolicy::Ask,
             aliases: BTreeMap::new(),
+            ui: UiSettings::default(),
+            notifications: NotificationSettings::default(),
             names: BTreeMap::new(),
         }
     }
@@ -283,6 +369,19 @@ fn merge(old: &mut dyn toml_edit::TableLike, new: &dyn toml_edit::TableLike) {
 mod tests {
     use super::*;
     use lemusync_core::VersionId;
+
+    #[test]
+    fn notification_classes_match_the_struct_fields() {
+        let v = serde_json::to_value(NotificationSettings::default()).unwrap();
+        let mut fields: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+        let mut want: Vec<_> = std::iter::once("enabled")
+            .chain(NotificationSettings::CLASSES)
+            .map(str::to_owned)
+            .collect();
+        fields.sort();
+        want.sort();
+        assert_eq!(fields, want);
+    }
 
     #[test]
     fn save_keeps_the_users_comments() {

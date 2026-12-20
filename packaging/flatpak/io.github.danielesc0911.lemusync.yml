@@ -1,0 +1,56 @@
+# Flatpak manifest for LemuSync (spike SP11, D41). Spec: docs/specs/platforms/desktop.md#packaging.
+# The app and the bundled lemusyncd daemon come from the release .tar.gz that
+# release.yml builds, so the Flatpak ships the same binaries as the other Linux packages.
+# Build:  flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.github.danielesc0911.lemusync.yml
+app-id: io.github.danielesc0911.lemusync
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: lemusync-gui
+
+# Portal-first (D41, B2). No --filesystem at all: not home, not host, not ~/.var/app/<id>
+# per emulator. Save folders are granted one by one with the system folder picker
+# (FileChooser + Documents portals) and kept by the portal.
+finish-args:
+  # Window system: Wayland first, X11 only as a fallback (no plain --socket=x11).
+  - --socket=wayland
+  - --socket=fallback-x11
+  # The Flutter engine draws with the GPU.
+  - --device=dri
+  # X11 shared memory; needed only while the X11 fallback is in use.
+  - --share=ipc
+  # Sync to the user's own S3, WebDAV, SFTP or cloud storage (P2). No inbound ports.
+  - --share=network
+  # Sync and conflict notifications from the daemon.
+  - --talk-name=org.freedesktop.Notifications
+  # Daemon tray icon (StatusNotifierItem).
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Storage credentials live in the Secret Service keyring.
+  - --talk-name=org.freedesktop.secrets
+
+modules:
+  - name: lemusync
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lemusync /app/bin
+      - cp -r lemusync/. /app/lemusync/
+      - ln -s /app/lemusync/lemusync-gui /app/bin/lemusync-gui
+      - ln -s /app/lemusync/bin/lemusync /app/bin/lemusync
+      - ln -s /app/lemusync/bin/lemusyncd /app/bin/lemusyncd
+      - install -Dm644 io.github.danielesc0911.lemusync.desktop -t /app/share/applications
+      - install -Dm644 io.github.danielesc0911.lemusync.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 lemusync.png /app/share/icons/hicolor/256x256/apps/io.github.danielesc0911.lemusync.png
+    sources:
+      # Pinned by sha256 (security.md Supply chain). RELEASE STEP: set the URL to the
+      # tagged release asset and sha256 to its entry in SHA256SUMS. The all-zero value
+      # makes flatpak-builder fail on purpose, so an unpinned build can't ship.
+      - type: archive
+        url: https://github.com/DanielEsc0911/lemusync/releases/download/v0.0.1-alpha.1/lemusync-0.0.1-alpha.1-linux-x86_64.tar.gz
+        sha256: '0000000000000000000000000000000000000000000000000000000000000000'
+        strip-components: 0
+      - type: file
+        path: io.github.danielesc0911.lemusync.desktop
+      - type: file
+        path: io.github.danielesc0911.lemusync.metainfo.xml
+      - type: file
+        path: ../icons/lemusync.png

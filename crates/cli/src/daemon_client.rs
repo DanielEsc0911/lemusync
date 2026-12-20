@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use lemusync_api::{
-    AliasesReport, ConfigOp, ConflictInfo, CreatedAccount, DoctorReport, GamesReport,
-    HistoryReport, InitReport, JoinWire, LeaseAnswer, LeaseInfo, MapChoiceWire, MapResult,
-    PlayAnswer, PlayQuestion, PlayReport, Request, Response, ScanReport, Secret, StatusReport,
-    StreamReport, SyncReport, Warning,
+    ActivityKind, ActivityReport, AliasesReport, ConfigOp, ConflictInfo, CreatedAccount,
+    DevicesReport, DoctorReport, GamesReport, HistoryReport, InitReport, JoinWire, LeaseAnswer,
+    LeaseInfo, MapChoiceWire, MapResult, PlayAnswer, PlayQuestion, PlayReport, Request, Response,
+    ScanReport, Secret, StatusReport, StreamReport, SyncReport, Warning,
 };
 use lemusync_engine::{
     ConnectionSink, Engine, EngineError, JoinSecret, LeaseChoice, MapChoice, MapOutcome,
@@ -104,6 +104,23 @@ impl Daemon {
     /// The daemon's error, or the connection's.
     pub async fn pause(&mut self, until_ms: Option<u64>) -> Result<(), EngineError> {
         call!(self, Request::Pause { until_ms }, Response::Paused => ())
+    }
+
+    /// The daemon's activity log, newest first.
+    ///
+    /// # Errors
+    /// The daemon's error, or the connection's.
+    pub async fn activity(
+        &mut self,
+        limit: u32,
+        since_ms: Option<u64>,
+        kind: Option<ActivityKind>,
+    ) -> Result<ActivityReport, EngineError> {
+        call!(
+            self,
+            Request::Activity { limit, since_ms, kind },
+            Response::Activity(r) => r
+        )
     }
 
     /// Ends a pause.
@@ -383,6 +400,13 @@ impl Api {
         match self {
             Api::Local(e) => e.games_report(),
             Api::Daemon(d) => call!(d, Request::Games, Response::Games(r) => r),
+        }
+    }
+
+    pub async fn devices(&mut self) -> Result<DevicesReport, EngineError> {
+        match self {
+            Api::Local(e) => e.devices().await,
+            Api::Daemon(d) => call!(d, Request::Devices, Response::Devices(r) => r),
         }
     }
 

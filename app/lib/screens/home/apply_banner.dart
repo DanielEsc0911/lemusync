@@ -5,6 +5,7 @@ import '../../app/folders.dart';
 import '../../bridge/host/error.dart';
 import '../../design/components/confirm_dialog.dart';
 import '../../design/components/ls_banner.dart';
+import '../../design/components/progress_ring.dart';
 import '../../design/status.dart';
 import '../../design/tokens/colors.g.dart';
 import '../../design/tokens/size.g.dart';
@@ -94,17 +95,11 @@ class _ApplyBannerState extends State<ApplyBanner> {
               ),
             ],
             if (folders.applying)
-              Padding(
-                padding: const EdgeInsets.only(top: LsSpace.sm),
+              const Padding(
+                padding: EdgeInsets.only(top: LsSpace.sm),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: SizedBox.square(
-                    dimension: LsSize.iconMd,
-                    child: CircularProgressIndicator(
-                      strokeWidth: LsSize.focusRing,
-                      color: c.onSurfaceMuted,
-                    ),
-                  ),
+                  child: ProgressRing(size: LsSize.iconMd),
                 ),
               ),
             if (error != null)

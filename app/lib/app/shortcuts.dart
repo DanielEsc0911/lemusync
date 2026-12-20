@@ -21,11 +21,21 @@ const _digits = [
   LogicalKeyboardKey.digit5,
 ];
 
-/// Ctrl+digit and Cmd+digit for every destination.
-final Map<ShortcutActivator, Intent> destinationShortcuts = {
-  for (final d in Destination.values) ...{
+/// Ctrl/Cmd+digit for each of [built] (the digit is the destination's place
+/// in navigation order), and Ctrl/Cmd+, for Settings when it is built. An
+/// unbuilt destination has no shortcut, so the key does nothing.
+Map<ShortcutActivator, Intent> destinationShortcuts(
+  Iterable<Destination> built,
+) => {
+  for (final d in built) ...{
     SingleActivator(_digits[d.index], control: true): DestinationIntent(d),
     SingleActivator(_digits[d.index], meta: true): DestinationIntent(d),
+    if (d == Destination.settings) ...{
+      const SingleActivator(LogicalKeyboardKey.comma, control: true):
+          const DestinationIntent(Destination.settings),
+      const SingleActivator(LogicalKeyboardKey.comma, meta: true):
+          const DestinationIntent(Destination.settings),
+    },
   },
 };
 

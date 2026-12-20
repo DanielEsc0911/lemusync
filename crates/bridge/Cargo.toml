@@ -43,6 +43,7 @@ jni = { version = "0.22", default-features = false }
 # crate is the one exception (docs/specs/architecture.md, Layers). Everything
 # else matches `[workspace.lints]`.
 [dev-dependencies]
+serde_json = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 

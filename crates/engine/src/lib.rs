@@ -3,6 +3,7 @@
 
 mod accounts;
 mod config_keys;
+mod devices;
 mod discover;
 mod display_names;
 mod error;
@@ -59,7 +60,8 @@ pub use lemusync_crypto::KdfParams;
 pub use lemusync_store::redact;
 pub use library::{LibraryEntry, PlayerStream, RECENT_MAX, RecentItem, library, recent};
 pub use local_config::{
-    BackendConfig, ConflictPolicy, DeviceSection, EmulatorOverride, LeaseSettings, LocalConfig,
+    BackendConfig, ConflictPolicy, DeviceSection, EmulatorOverride, Language, LeaseSettings,
+    LocalConfig, NotificationSettings, Theme, UiSettings,
 };
 pub use locations::Locations;
 pub use play::{LeaseChoice, PlayPrompt};

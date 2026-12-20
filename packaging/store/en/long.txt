@@ -1,0 +1,5 @@
+LemuSync keeps your emulator saves in sync across Windows, macOS, Linux, Raspberry Pi, Android and iOS. Saves travel through storage you own: S3, WebDAV or Nextcloud, SFTP, Google Drive and more. There is no LemuSync server and no account.
+
+Two players can play the same game on different machines at the same time. You can also switch machines mid-game without losing progress. Saves are encrypted on your device before they leave it.
+
+It works with any emulator and any folder layout, and it runs quietly in the background.
