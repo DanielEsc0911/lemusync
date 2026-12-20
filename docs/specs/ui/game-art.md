@@ -31,7 +31,13 @@ The caller, never the engine service ([D71](../../decisions.md#d71-game-art-come
 - The service answers one fast request, `art_plan`: the download setting, the art root and each game's candidates with URLs, plus what is cached. No network, no writes.
 - The CLI process, or the app's bridge (on Android the app is the host), downloads the missing candidates or imports a picked file through `lemusync_engine::art`, taking the art root and a plan.
 - `GameInfo.art` is the local file to show, filled by the service from the cache with `stat` calls only: the chosen candidate or custom file, then candidates in automatic order. A games listing never waits on the network and never creates a directory.
-- Work is bounded: at most 2 downloads at a time, a 10 s connect timeout and 30 s total per image, the body streamed with a running 8 MiB cap.
+
+### Network rules
+- URLs must start with exactly `https://art.gametdb.com/` or `https://raw.githubusercontent.com/libretro-thumbnails/`.
+- Refuse a URL with `@`, `\`, `?`, `#`, a port, a `..` segment or `%2e`/`%2E` in the path.
+- Redirects follow only to URLs that pass the same check, at most 3 hops.
+- HTTPS only, rustls through the store's client, a generic `lemusync/<version>` user agent with nothing about the user.
+- At most 2 downloads at a time, a 10 s connect timeout, 30 s per image, and a streamed 8 MiB cap.
 
 ## Cache layout and misses
 Art is local to each device, in `<data_dir>/art/` ([D72](../../decisions.md#d72-art-is-local-to-each-device-in-data_dirart-2026-12-20)); it is not synced.
@@ -55,8 +61,7 @@ The choice is the config key `art.choice.<emulator>.<game>` = `"<candidate id>"`
 - **Recommended in the UI, not enforced:** 1280×720 (16:9) or larger, under 2 MB.
 
 ## Requests and CLI
-- Request `art_plan` (one game or all); errors `art_download_off`, `art_not_found`, `art_too_large`, `art_bad_image`, `art_network`, `art_bad_game`.
-- `lemusync art list|set|fetch`, and the keys `art.download` and `art.choice.*`, in [config-and-cli](../config-and-cli.md#commands).
+- The `art_plan` request, the `lemusync art` commands, the keys `art.download` and `art.choice.*` and the `art_*` error codes are listed only in [config-and-cli](../config-and-cli.md#commands).
 - `art.download` is unset (ask), `true` or `false`, per device.
 
 ## UI
