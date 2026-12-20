@@ -33,5 +33,7 @@ abstract final class LsIcons {
   static const IconData sliders = LucideIcons.slidersHorizontal;
   static const IconData info = LucideIcons.info;
   static const IconData check = LucideIcons.check;
+  static const IconData upload = LucideIcons.upload;
+  static const IconData image = LucideIcons.image;
   static const IconData performance = LucideIcons.gauge;
 }

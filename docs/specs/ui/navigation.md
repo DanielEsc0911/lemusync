@@ -61,6 +61,10 @@ Notification → game detail with lease info → Wait / Play anyway / Take over 
 
 **As built (3c Task 8).** Lease question in the play sheet: "Another device has this game", the `LeaseBadge`, then **Wait** (answers at once), **Play anyway** (confirm: two devices will write the same save; destructive, Cancel first) and, only when the lease is stale (`!live`), **Take over** (confirm). In game detail a lease held elsewhere (`!ours`) shows the badge; this device's own lease that stopped renewing (`ours && !live`) shows "Not renewed from this device" and **Release** (confirm, then `lease_release`; a failure shows its localized text in a snackbar). A live own lease shows nothing. On Android the detail shows the lease with Release only (D64): no Play there.
 
+### Change a game's image
+
+Game detail → **Change image** → picker (a dialog from 600 dp, a bottom sheet below) → a candidate, **Upload image…** or **Use automatic** → the picker closes and the Games list refreshes; Cancel or Esc changes nothing. With downloads off the picker says so, links to Settings → Advanced and still offers Upload. See [game-art](game-art.md#ui).
+
 ### Restore a version
 Games → game → History → version → **Restore** (shows "your current save will be backed up") → confirm → done.
 

@@ -72,7 +72,11 @@ The choice is the config key `art.choice.<emulator>.<game>` = `"<candidate id>"`
 - The Games screen reads `art.download` when it opens: unset shows the banner, `true` runs `art fetch` once in the background and refetches the games when something was fetched. Errors are quiet.
 - The emulator mark (D74): a bundled 256 px PNG per profile id in `app/assets/emulators/`, with its license text in `app/assets/licenses/` and on the license page. An emulator without one gets the Lucide gamepad. Console logos are not shipped.
 - The opt-in banner on the Games screen asks once: "Show game art? It's downloaded from GameTDB and libretro-thumbnails. They see which games you have." (Turn on / Not now). The answer is saved either way. Settings → Advanced has the same switch.
-- The picker in game detail offers Automatic, each candidate that is cached or can be fetched, and Upload your own image, with the recommended size and file size shown.
+- **Picker** (`screens/games/art_picker.dart`, Task 8): game detail has one **Change image** action. It opens a dialog from 600 dp (`LsSize.breakpointMedium`) and a bottom sheet below, the same steps in both. On open it runs `art_fetch` for the game with `all` (a failure with `art_download_off` is a note, not an error), then `art_listing`, with a loading state.
+- Candidates are a grid, horizontal first as the listing orders them. Each tile has a thumbnail (`Image.file` with `cacheWidth`; horizontal cropped, vertical contained), its orientation, `W × H px` and a check when selected. A tile is a button with a semantics label (orientation, size, selected) and at least `LsSize.target` tall. Tapping one calls `art_choose(id)`.
+- **Upload image…** opens `file_selector` `openFile` (PNG, JPEG, WebP) behind an injectable chooser, then `art_import(path)`. **Use automatic** calls `art_choose(None)`. Cancel and Esc close with no change. A successful choose, import or automatic closes the picker and returns true; game detail then refreshes the games.
+- The hint under Upload: "Recommended: 1280 × 720 (16:9) or larger, PNG, JPEG or WebP, under 2 MB. Up to 8 MB and 4096 px work. Other shapes are cropped to fit." These are recommendations, never limits the UI enforces.
+- Errors show localized text by code: `art_too_large`, `art_bad_image`, `art_not_found`, `art_network`, `art_io`, and a generic fallback. With downloads off the picker says so, offers **Open Advanced settings** (Settings → Advanced) and still offers Upload.
 
 ## Edge cases
 - **No path:** a Cemu game known only from its save gets GameTDB candidates only.

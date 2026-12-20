@@ -353,7 +353,7 @@ Branch after Task 7 is merged.
 - Modify `app/lib/screens/games/game_detail.dart`: one "Change image" action that opens the picker, and refetches the games when the picker closes with a change.
 - Modify `app_en.arb` and `app_es.arb`; add tests and goldens.
 
-- [ ] **Step 1:** Failing tests with the fake link:
+- [x] **Step 1:** Failing tests with the fake link:
   - The picker lists candidates, horizontal first.
   - Choosing one calls `artChoose(id)`.
   - Upload with a fake chooser calls `artImport` with the path.
@@ -363,10 +363,10 @@ Branch after Task 7 is merged.
   - Keyboard: the Tab order is right and Esc closes the picker.
   - Each candidate has a semantics label.
   - Goldens: the picker with candidates, empty (download off), and the error state.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cd app && flutter test` green; open every new golden.
-- [ ] **Step 5:** `just check`; commit `feat(app): choose or upload a game image`; tick.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cd app && flutter test` green; open every new golden.
+- [x] **Step 5:** `just check`; commit `feat(app): choose or upload a game image`; tick.
 
 ### Task 9: finish (orchestrator)
 

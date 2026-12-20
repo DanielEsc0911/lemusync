@@ -11,6 +11,7 @@ import '../../design/components/confirm_dialog.dart';
 import '../../design/components/emulator_mark.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/components/progress_ring.dart';
+import '../../design/icons.dart';
 import '../../design/status.dart';
 import '../../design/tokens/colors.g.dart';
 import '../../design/tokens/size.g.dart';
@@ -23,6 +24,7 @@ import '../flows/resolve.dart';
 import '../flows/restore.dart';
 import '../home/home_screen.dart' show Clock;
 import '../home/status_mapper.dart';
+import 'art_picker.dart';
 import 'stream_section.dart';
 
 /// Builds the trailing actions of one player's stream (Resolve, Play and lease
@@ -83,11 +85,15 @@ class GameDetail extends StatefulWidget {
     this.onClose,
     this.showTitle = true,
     this.streamActions,
+    this.artChooser,
   });
 
   final String emulator;
   final String gameKey;
   final Clock clock;
+
+  /// Replaces the system file chooser of the image picker (tests).
+  final ArtFileChooser? artChooser;
   final VoidCallback? onClose;
   final bool showTitle;
   final StreamActionsBuilder? streamActions;
@@ -269,6 +275,17 @@ class _GameDetailState extends State<GameDetail> {
     );
   }
 
+  Future<void> _changeImage() async {
+    final app = AppScope.of(context);
+    final changed = await showArtPicker(
+      context,
+      emulator: widget.emulator,
+      gameKey: widget.gameKey,
+      chooser: widget.artChooser,
+    );
+    if (changed) await app.refresh();
+  }
+
   String? _cli(String player) {
     if (AppScope.pickerOf(context)?.needsApply == true) return null;
     return 'lemusync history ${widget.gameKey} --emu ${widget.emulator} '
@@ -327,6 +344,11 @@ class _GameDetailState extends State<GameDetail> {
                                 ),
                               ),
                             ],
+                          ),
+                          TextButton.icon(
+                            onPressed: _changeImage,
+                            icon: const Icon(LsIcons.image),
+                            label: Text(l.artChange),
                           ),
                         ],
                       ),
