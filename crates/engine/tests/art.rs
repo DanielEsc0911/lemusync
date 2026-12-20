@@ -523,3 +523,26 @@ async fn real_hosts_serve_twilight_princess() {
     println!("{files:?}");
     assert!(files.contains_key("libretro-title") || files.contains_key("gametdb-cover"));
 }
+
+#[tokio::test]
+async fn urls_off_the_allowlist_are_never_requested() {
+    let mut pc = pc();
+    set(&mut pc, "art.download", "true");
+    let mut plan = pc.engine.art_plan(None).unwrap();
+    for g in &mut plan.games {
+        for c in &mut g.candidates {
+            c.urls = vec![
+                "http://art.gametdb.com/x.png".into(),
+                "https://169.254.169.254/x.png".into(),
+                "file:///etc/passwd".into(),
+            ];
+        }
+    }
+    let fake = Fake::new(|_| Reply::Bytes(png(10, 10)));
+    let report = fetch_plan(&plan, &fake, FetchMode::All).await.unwrap();
+    assert_eq!(fake.count(), 0);
+    assert!(report.fetched.is_empty() && report.missing.is_empty());
+    assert_eq!(report.failed.len(), 5);
+    assert!(report.failed.iter().all(|f| f.code == ArtCode::Network));
+    assert!(!pc.root.join("cache").exists(), "no .miss marker");
+}

@@ -378,10 +378,16 @@ fn disc_id(art: &ArtSpec, game: &GameEntry) -> Option<String> {
     }
 }
 
+/// `<data_dir>/art` (D72): the one place the art root is computed.
+#[must_use]
+pub fn art_root_of(locations: &crate::Locations) -> PathBuf {
+    locations.data_dir.join("art")
+}
+
 impl Engine {
     /// `<data_dir>/art` (D72).
     pub(crate) fn art_root(&self) -> PathBuf {
-        self.env.locations.data_dir.join("art")
+        art_root_of(&self.env.locations)
     }
 
     pub(crate) fn art_choice(&self, emulator: &str, key: &str) -> Option<&str> {

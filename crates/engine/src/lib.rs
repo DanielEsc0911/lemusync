@@ -50,6 +50,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use lemusync_core::DeviceId;
 
 pub use accounts::{MapChoice, MapOutcome};
+pub use art::art_root_of;
 pub use error::EngineError;
 pub use events::EVENT_BUFFER;
 pub use failpoints::Failpoints;

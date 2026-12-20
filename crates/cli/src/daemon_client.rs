@@ -414,7 +414,9 @@ impl Api {
             Api::Daemon(d) => {
                 let (emulator, key) = game.unzip();
                 let r = call!(d, Request::ArtPlan { emulator, key }, Response::ArtPlan(r) => r)?;
-                Ok(lemusync_engine::art_plan_from_report(&r))
+                // The cache is written here, so the root is this process's, never the wire's.
+                let root = lemusync_engine::art_root_of(&crate::env()?.locations);
+                Ok(lemusync_engine::art_plan_from_report(&r, root))
             }
         }
     }

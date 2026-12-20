@@ -328,11 +328,15 @@ pub fn art_report(plan: &crate::art::ArtPlan) -> ArtPlanReport {
 /// A candidate id this build doesn't know is dropped, so a newer daemon can't make it fetch
 /// something it can't place in the cache.
 #[must_use]
-pub fn art_plan_from_report(r: &ArtPlanReport) -> crate::art::ArtPlan {
+pub fn art_plan_from_report(
+    r: &ArtPlanReport,
+    local_root: std::path::PathBuf,
+) -> crate::art::ArtPlan {
     use lemusync_core::art::{Candidate, Orientation};
     crate::art::ArtPlan {
         download: r.download,
-        root: r.root.clone().into(),
+        // Never the daemon's root: the cache is written in this process (B2).
+        root: local_root,
         games: r
             .games
             .iter()
@@ -393,7 +397,16 @@ mod tests {
                 }],
             }],
         };
-        assert_eq!(art_plan_from_report(&art_report(&plan)), plan);
+        assert_eq!(
+            art_plan_from_report(&art_report(&plan), "/d/art".into()),
+            plan
+        );
+        let mut hostile = art_report(&plan);
+        hostile.root = "/etc".into();
+        assert_eq!(
+            art_plan_from_report(&hostile, "/d/art".into()).root,
+            std::path::PathBuf::from("/d/art")
+        );
     }
 
     #[test]

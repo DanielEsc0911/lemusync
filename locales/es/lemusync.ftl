@@ -552,3 +552,4 @@ error-art_network = No se pudo conectar con el sitio de las imágenes. Inténtal
 error-art_bad_game = Ese juego no tiene imágenes aquí: { $detail }.
 error-art_io = No se pudo guardar la imagen: { $detail }.
 error-usage-art_set_needs_choice = Indica qué usar: --auto, --candidate <id> o --file <ruta>.
+error-usage-art_plan_needs_both = El plan de imágenes necesita el emulador y la clave del juego, o ninguno.

@@ -553,3 +553,4 @@ error-art_network = Couldn't reach the image host. Try again later.
 error-art_bad_game = That game has no images here: { $detail }.
 error-art_io = Couldn't save the image: { $detail }.
 error-usage-art_set_needs_choice = Say what to use: --auto, --candidate <id> or --file <path>.
+error-usage-art_plan_needs_both = The art plan needs both the emulator and the game key, or neither.
