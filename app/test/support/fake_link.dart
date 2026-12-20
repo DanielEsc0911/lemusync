@@ -7,6 +7,7 @@ import 'package:lemusync/bridge/link/activity_model.dart';
 import 'package:lemusync/bridge/link/calls.dart';
 import 'package:lemusync/bridge/link/config_model.dart';
 import 'package:lemusync/bridge/link/devices_model.dart';
+import 'package:lemusync/bridge/link/doctor_model.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/bridge/link/play.dart';
@@ -102,6 +103,7 @@ class FakeDaemonLink implements DaemonLink {
 
   // Devices, activity and config (3d Task 7), scripted like the flows.
   CallResult<List<DeviceDto>> nextDevices = _notRunning;
+  CallResult<List<HealthCheckDto>> nextDoctor = _notRunning;
   CallResult<List<ActivityEntryDto>> nextActivity = _notRunning;
   CallResult<List<ConfigEntryDto>> nextConfigList = _notRunning;
   CallResult<void> nextConfigSet = _notRunning;
@@ -248,6 +250,12 @@ class FakeDaemonLink implements DaemonLink {
   Future<CallResult<List<DeviceDto>>> devices() async {
     calls.add('devices');
     return nextDevices;
+  }
+
+  @override
+  Future<CallResult<List<HealthCheckDto>>> doctor() async {
+    calls.add('doctor');
+    return nextDoctor;
   }
 
   @override

@@ -5,11 +5,10 @@
 
 import '../frb_generated.dart';
 import '../link/activity_model.dart';
-import '../link/config_model.dart';
-import '../link/devices_model.dart';
 import '../link/calls.dart';
 import '../link/config_model.dart';
 import '../link/devices_model.dart';
+import '../link/doctor_model.dart';
 import '../link/flow_model.dart';
 import '../link/model.dart';
 import '../link/play.dart';
@@ -100,6 +99,14 @@ Future<int> leaseRelease({required String game}) =>
 /// As [`history`].
 Future<List<DeviceDto>> devices() =>
     RustLib.instance.api.crateApiDaemonDevices();
+
+/// The storage health checks (keystore, backend, repo) from the daemon's doctor, for
+/// Settings > Storage's "Test connection". No detail text crosses.
+///
+/// # Errors
+/// As [`history`].
+Future<List<HealthCheckDto>> doctor() =>
+    RustLib.instance.api.crateApiDaemonDoctor();
 
 /// The activity log, newest first: at most `limit` entries (clamped to 1..=1000), from
 /// `since_ms` on, of one `kind` when given.

@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -296648285;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1529963087;
 
 // Section: executor
 
@@ -818,6 +818,41 @@ fn wire__crate__api__daemon__devices_impl(
                 transform_result_sse::<_, crate::link::model::ConnectionState>(
                     (move || async move {
                         let output_ok = crate::api::daemon::devices().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__daemon__doctor_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "doctor",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::link::model::ConnectionState>(
+                    (move || async move {
+                        let output_ok = crate::api::daemon::doctor().await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -1795,6 +1830,20 @@ impl SseDecode for crate::link::flow_model::HeadDto {
     }
 }
 
+impl SseDecode for crate::link::doctor_model::HealthCheckDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_ok = <bool>::sse_decode(deserializer);
+        let mut var_code = <Option<String>>::sse_decode(deserializer);
+        return crate::link::doctor_model::HealthCheckDto {
+            name: var_name,
+            ok: var_ok,
+            code: var_code,
+        };
+    }
+}
+
 impl SseDecode for crate::link::flow_model::HistoryDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2046,6 +2095,20 @@ impl SseDecode for Vec<crate::link::flow_model::HeadDto> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::link::flow_model::HeadDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::link::doctor_model::HealthCheckDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::link::doctor_model::HealthCheckDto>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -2693,23 +2756,24 @@ fn pde_ffi_dispatcher_primary_impl(
         16 => wire__crate__api__daemon__confirm_first_sync_impl(port, ptr, rust_vec_len, data_len),
         17 => wire__crate__api__daemon__conflicts_impl(port, ptr, rust_vec_len, data_len),
         19 => wire__crate__api__daemon__devices_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__host__folders_apply_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__host__folders_pending_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__daemon__games_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__daemon__grant_add_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__daemon__history_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__probe__https_status_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__daemon__init_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__daemon__join_passphrase_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__daemon__join_recovery_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__daemon__lease_release_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__daemon__leases_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__daemon__players_add_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__daemon__resolve_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__daemon__restore_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__daemon__scan_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__daemon__snapshot_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__daemon__sync_now_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__daemon__doctor_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__host__folders_apply_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__host__folders_pending_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__daemon__games_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__daemon__grant_add_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__daemon__history_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__probe__https_status_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__daemon__init_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__daemon__join_passphrase_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__daemon__join_recovery_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__daemon__lease_release_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__daemon__leases_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__daemon__players_add_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__daemon__resolve_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__daemon__restore_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__daemon__scan_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__daemon__snapshot_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__daemon__sync_now_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3089,6 +3153,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::link::flow_model::HeadDto>
     for crate::link::flow_model::HeadDto
 {
     fn into_into_dart(self) -> crate::link::flow_model::HeadDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::link::doctor_model::HealthCheckDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.ok.into_into_dart().into_dart(),
+            self.code.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::link::doctor_model::HealthCheckDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::link::doctor_model::HealthCheckDto>
+    for crate::link::doctor_model::HealthCheckDto
+{
+    fn into_into_dart(self) -> crate::link::doctor_model::HealthCheckDto {
         self
     }
 }
@@ -4008,6 +4094,15 @@ impl SseEncode for crate::link::flow_model::HeadDto {
     }
 }
 
+impl SseEncode for crate::link::doctor_model::HealthCheckDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <bool>::sse_encode(self.ok, serializer);
+        <Option<String>>::sse_encode(self.code, serializer);
+    }
+}
+
 impl SseEncode for crate::link::flow_model::HistoryDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4204,6 +4299,16 @@ impl SseEncode for Vec<crate::link::flow_model::HeadDto> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::link::flow_model::HeadDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::link::doctor_model::HealthCheckDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::link::doctor_model::HealthCheckDto>::sse_encode(item, serializer);
         }
     }
 }

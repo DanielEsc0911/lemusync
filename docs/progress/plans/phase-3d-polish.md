@@ -192,8 +192,8 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Interfaces:** Consumes Task 9 shell; `BackendCard`; `backend_show`/`backend_test` (3c/engine). Secrets (S3) follow 3c's Dart→Rust-once rule; `SecretField`, cleared after the call.
 
-- [ ] **Step 1:** Failing tests: Storage shows the current provider and health; Test runs a probe and shows success/coded failure; editing a non-secret field saves; "Change provider" shows the deferred-migration note.
-- [ ] **Step 2–5:** as the pattern (fail → build → green → `just check` → commit → tick → board). `lemusync-security` on the secret path.
+- [x] **Step 1:** Failing tests: Storage shows the current provider and health; Test runs a probe and shows success/coded failure; editing a non-secret field saves; "Change provider" shows the deferred-migration note. (As built: no edit test, `backend.*` is not settable, so fields are read only with the CLI line; probe is `Request::Doctor` through the new `doctor` bridge call.)
+- [x] **Step 2–5:** as the pattern (fail → build → green → `just check` → commit → tick → board). `lemusync-security` on the secret path.
 
 ### Task 11: Settings → Emulators + Advanced
 

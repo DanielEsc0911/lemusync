@@ -9,7 +9,7 @@ use tokio::sync::Notify;
 
 use crate::frb_generated::StreamSink;
 use crate::link::play::Answerer;
-use crate::link::{Link, activity, calls, config, devices, flows, play, setup, watch};
+use crate::link::{Link, activity, calls, config, devices, doctor, flows, play, setup, watch};
 use lemusync_api::Secret;
 use zeroize::Zeroizing;
 
@@ -17,6 +17,7 @@ pub use crate::link::activity_model::*;
 pub use crate::link::calls::SyncNow;
 pub use crate::link::config_model::*;
 pub use crate::link::devices_model::*;
+pub use crate::link::doctor_model::HealthCheckDto;
 pub use crate::link::flow_model::*;
 pub use crate::link::model::*;
 pub use crate::link::play::PlayUpdate;
@@ -237,6 +238,15 @@ pub async fn lease_release(game: String) -> Result<u32, ConnectionState> {
 /// As [`history`].
 pub async fn devices() -> Result<Vec<DeviceDto>, ConnectionState> {
     devices::devices(&Link::default_socket()).await
+}
+
+/// The storage health checks (keystore, backend, repo) from the daemon's doctor, for
+/// Settings > Storage's "Test connection". No detail text crosses.
+///
+/// # Errors
+/// As [`history`].
+pub async fn doctor() -> Result<Vec<HealthCheckDto>, ConnectionState> {
+    doctor::doctor(&Link::default_socket()).await
 }
 
 /// The activity log, newest first: at most `limit` entries (clamped to 1..=1000), from

@@ -276,6 +276,7 @@ fn cmd(r: &Request) -> &'static str {
         Request::AccountsMap { .. } => "accounts_map",
         Request::ConfirmFirstSync => "confirm_first_sync",
         Request::Devices => "devices",
+        Request::Doctor => "doctor",
         Request::Activity { .. } => "activity",
         Request::Config(ConfigOp::Get { .. }) => "config_get",
         Request::Config(ConfigOp::List) => "config_list",

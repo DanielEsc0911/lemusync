@@ -5,6 +5,7 @@ import '../bridge/link/activity_model.dart';
 import '../bridge/link/calls.dart';
 import '../bridge/link/config_model.dart';
 import '../bridge/link/devices_model.dart';
+import '../bridge/link/doctor_model.dart';
 import '../bridge/link/flow_model.dart';
 import '../bridge/link/model.dart';
 import '../bridge/link/play.dart';
@@ -104,6 +105,10 @@ abstract interface class DaemonLink {
 
   /// Every device of the repo, this device first.
   Future<CallResult<List<DeviceDto>>> devices();
+
+  /// The storage health checks (keystore, backend, repo) of the daemon's
+  /// doctor: name, verdict and a stable code, never detail text.
+  Future<CallResult<List<HealthCheckDto>>> doctor();
 
   /// The activity log, newest first. [limit] defaults to 100 (the CLI uses 50)
   /// and is clamped to 1..1000 by the bridge; [sinceMs] and [kind] narrow it.
@@ -298,6 +303,9 @@ final class FrbDaemonLink implements DaemonLink {
 
   @override
   Future<CallResult<List<DeviceDto>>> devices() => guard(frb.devices);
+
+  @override
+  Future<CallResult<List<HealthCheckDto>>> doctor() => guard(frb.doctor);
 
   @override
   Future<CallResult<List<ActivityEntryDto>>> activity({

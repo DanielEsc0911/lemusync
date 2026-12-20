@@ -1158,14 +1158,6 @@
   "@settingsAbout": {
     "description": "Settings section: version and source."
   },
-  "settingsComingTitle": "Coming in this phase",
-  "@settingsComingTitle": {
-    "description": "Title of a Settings section that is not built yet."
-  },
-  "settingsComingBody": "This section is being built and will arrive in this phase. Until then, use the command line.",
-  "@settingsComingBody": {
-    "description": "Hint of a Settings section that is not built yet."
-  },
   "settingsPlayersBody": "Players keep their own saves. Add one for each person who plays.",
   "@settingsPlayersBody": {
     "description": "Intro of the Players settings page."
@@ -1582,5 +1574,102 @@
   "settingsAdvancedAllNone": "No settings could be read.",
   "@settingsAdvancedAllNone": {
     "description": "Shown when the config list is empty."
+  },
+  "settingsStorageBody": "Where LemuSync keeps your saves. You own this storage; LemuSync has no server.",
+  "@settingsStorageBody": {
+    "description": "Intro of the Storage settings page."
+  },
+  "settingsStorageProvider": "Provider",
+  "@settingsStorageProvider": {
+    "description": "Label of the storage provider row."
+  },
+  "settingsStorageKindS3": "S3-compatible",
+  "@settingsStorageKindS3": {
+    "description": "Provider name: S3-compatible storage."
+  },
+  "settingsStorageKindGdrive": "Google Drive",
+  "@settingsStorageKindGdrive": {
+    "description": "Provider name: Google Drive."
+  },
+  "settingsStorageKindFs": "Local folder",
+  "@settingsStorageKindFs": {
+    "description": "Provider name: a folder on this device."
+  },
+  "settingsStorageKindOther": "Other ({kind})",
+  "@settingsStorageKindOther": {
+    "description": "Provider name for a kind this version does not know. {kind} is its code.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStorageFieldEndpoint": "Endpoint",
+  "@settingsStorageFieldEndpoint": {
+    "description": "Label of the storage endpoint URL."
+  },
+  "settingsStorageFieldBucket": "Bucket",
+  "@settingsStorageFieldBucket": {
+    "description": "Label of the storage bucket name."
+  },
+  "settingsStorageFieldRegion": "Region",
+  "@settingsStorageFieldRegion": {
+    "description": "Label of the storage region."
+  },
+  "settingsStorageFieldRoot": "Folder in the storage",
+  "@settingsStorageFieldRoot": {
+    "description": "Label of the root folder inside the storage."
+  },
+  "settingsStorageFieldPath": "Folder on this device",
+  "@settingsStorageFieldPath": {
+    "description": "Label of the local folder used as storage."
+  },
+  "settingsStorageNone": "No storage is set up yet.",
+  "@settingsStorageNone": {
+    "description": "Shown when no storage backend is configured."
+  },
+  "settingsStorageHealth": "Status",
+  "@settingsStorageHealth": {
+    "description": "Label of the storage health row."
+  },
+  "settingsStorageChecking": "Checking the connection…",
+  "@settingsStorageChecking": {
+    "description": "Shown while the storage probe runs."
+  },
+  "settingsStorageNotChecked": "Not checked yet.",
+  "@settingsStorageNotChecked": {
+    "description": "Shown before any storage probe."
+  },
+  "settingsStorageHealthy": "The storage answers and your repo is readable.",
+  "@settingsStorageHealthy": {
+    "description": "Shown when the storage probe passed."
+  },
+  "settingsStorageTest": "Test connection",
+  "@settingsStorageTest": {
+    "description": "Button that probes the storage."
+  },
+  "settingsStorageReadOnly": "These details are read only here. To change them, use the command line:",
+  "@settingsStorageReadOnly": {
+    "description": "Explains that storage fields are edited from the CLI."
+  },
+  "settingsStorageChange": "Change provider",
+  "@settingsStorageChange": {
+    "description": "Title of the change-provider note."
+  },
+  "settingsStorageChangeNote": "Moving your saves to another provider will arrive in a later version. Your saves stay where they are until then.",
+  "@settingsStorageChangeNote": {
+    "description": "Explains that provider migration is not built yet."
+  },
+  "settingsStorageFieldSemantics": "{label}: {value}",
+  "@settingsStorageFieldSemantics": {
+    "description": "Screen reader text of a storage detail. {label} is its name, {value} its value.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -19,6 +19,7 @@ import 'link/activity_model.dart';
 import 'link/calls.dart';
 import 'link/config_model.dart';
 import 'link/devices_model.dart';
+import 'link/doctor_model.dart';
 import 'link/flow_model.dart';
 import 'link/model.dart';
 import 'link/play.dart';
@@ -175,6 +176,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HeadDto dco_decode_head_dto(dynamic raw);
 
   @protected
+  HealthCheckDto dco_decode_health_check_dto(dynamic raw);
+
+  @protected
   HistoryDto dco_decode_history_dto(dynamic raw);
 
   @protected
@@ -224,6 +228,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeadDto> dco_decode_list_head_dto(dynamic raw);
+
+  @protected
+  List<HealthCheckDto> dco_decode_list_health_check_dto(dynamic raw);
 
   @protected
   List<InstallDto> dco_decode_list_install_dto(dynamic raw);
@@ -494,6 +501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HeadDto sse_decode_head_dto(SseDeserializer deserializer);
 
   @protected
+  HealthCheckDto sse_decode_health_check_dto(SseDeserializer deserializer);
+
+  @protected
   HistoryDto sse_decode_history_dto(SseDeserializer deserializer);
 
   @protected
@@ -549,6 +559,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeadDto> sse_decode_list_head_dto(SseDeserializer deserializer);
+
+  @protected
+  List<HealthCheckDto> sse_decode_list_health_check_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<InstallDto> sse_decode_list_install_dto(SseDeserializer deserializer);
@@ -879,6 +894,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_head_dto(HeadDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_health_check_dto(
+    HealthCheckDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_history_dto(HistoryDto self, SseSerializer serializer);
 
   @protected
@@ -949,6 +970,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_head_dto(List<HeadDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_health_check_dto(
+    List<HealthCheckDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_install_dto(

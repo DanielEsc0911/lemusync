@@ -8,7 +8,6 @@ import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/config_model.dart' show ConfigValueDto;
 import 'package:lemusync/bridge/link/model.dart' as dto;
-import 'package:lemusync/design/components/empty_state.dart';
 import 'package:lemusync/design/icons.dart';
 import 'package:lemusync/main.dart';
 import 'package:lemusync/screens/settings/about_page.dart' show repoUrl;
@@ -82,14 +81,16 @@ void main() {
     }
   });
 
-  for (final (name, section) in [('Storage', SettingsSection.storage)]) {
-    testWidgets('$name renders an EmptyState, not a broken page', (t) async {
+  // Every section is built and opens cleanly; the placeholder strings are
+  // gone, so none can fall back to a stub (F2).
+  for (final section in SettingsSection.values) {
+    testWidgets('${section.name} opens without an error', (t) async {
       await pump(t);
-      await t.tap(find.text(name));
+      await t.tap(
+        find.text(section.name[0].toUpperCase() + section.name.substring(1)),
+      );
       await t.pumpAndSettle();
-      expect(find.byType(EmptyState), findsOneWidget);
-      expect(find.text('Coming in this phase'), findsOneWidget);
-      expect(section.name, name.toLowerCase());
+      expect(t.takeException(), isNull);
     });
   }
 
