@@ -21,11 +21,15 @@ class PlayersController extends ChangeNotifier {
   bool get busy => _busy;
 
   /// [known] plus the players added here, without repeats, in order.
-  List<String> merged(List<String> known) => [
-    ...known,
-    for (final a in _added)
-      if (!known.contains(a)) a,
-  ];
+  List<String> merged(List<String> known) {
+    // Once the snapshot has a name, it is the app state's: forget our copy.
+    _added.removeWhere(known.contains);
+    return [
+      ...known,
+      for (final a in _added)
+        if (!known.contains(a)) a,
+    ];
+  }
 
   /// Adds [raw] (trimmed). Returns true when it was added; errors are values.
   Future<bool> add(String raw, List<String> known) async {

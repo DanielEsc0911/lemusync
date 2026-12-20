@@ -91,6 +91,12 @@ class FakeDaemonLink implements DaemonLink {
   CallResult<String> nextGrantAdd = _notRunning;
   CallResult<ScanDto> nextScan = _notRunning;
   CallResult<void> nextPlayersAdd = _notRunning;
+
+  /// When set, `playersAdd` waits for it.
+  Completer<CallResult<void>>? playersAddGate;
+
+  /// When set, `configGet` waits for it.
+  Completer<CallResult<ConfigValueDto>>? configGetGate;
   CallResult<MapOutcomeDto> nextAccountsMap = _notRunning;
   CallResult<void> nextConfirmFirstSync = _notRunning;
 
@@ -216,6 +222,8 @@ class FakeDaemonLink implements DaemonLink {
   @override
   Future<CallResult<void>> playersAdd(String name) async {
     calls.add('players_add $name');
+    final gate = playersAddGate;
+    if (gate != null) return gate.future;
     return nextPlayersAdd;
   }
 
@@ -265,6 +273,8 @@ class FakeDaemonLink implements DaemonLink {
   @override
   Future<CallResult<ConfigValueDto>> configGet(String key) async {
     calls.add('config_get $key');
+    final gate = configGetGate;
+    if (gate != null) return gate.future;
     final json = configValues[key];
     return json == null
         ? nextConfigGetMissing

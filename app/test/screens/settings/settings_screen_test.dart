@@ -1,10 +1,18 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/call_result.dart';
+import 'package:lemusync/bridge/link/config_model.dart' show ConfigValueDto;
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/empty_state.dart';
+import 'package:lemusync/design/icons.dart';
 import 'package:lemusync/main.dart';
+import 'package:lemusync/screens/settings/about_page.dart' show repoUrl;
+import 'package:lemusync/screens/settings/players_controller.dart';
 import 'package:lemusync/screens/settings/settings_screen.dart';
 import 'package:lemusync/screens/settings/settings_section.dart';
 
@@ -38,6 +46,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final link = FakeDaemonLink();
+    link.configValues['ui.language'] = '"system"';
     final c = AppController(link)..start();
     addTearDown(c.dispose);
     await t.pumpWidget(
@@ -165,14 +174,111 @@ void main() {
     expect(c.locale, const Locale('en'));
   });
 
-  testWidgets('Language shows the current choice as selected', (t) async {
-    final (link, c) = await pump(t);
+  testWidgets('Language: nothing selected until the read finishes', (t) async {
+    final (link, _) = await pump(t);
     link.configValues['ui.language'] = '"es"';
-    await c.refreshUiConfig();
+    final gate = Completer<CallResult<ConfigValueDto>>();
+    link.configGetGate = gate;
     await t.tap(find.text('Language'));
     await t.pumpAndSettle();
-    final sel = t.getSemantics(find.text('Español'));
-    expect(sel.getSemanticsData().flagsCollection.isSelected.index, isNot(0));
+    expect(find.byIcon(LsIcons.check), findsNothing);
+    await t.tap(find.text('English'));
+    await t.pump();
+    expect(link.calls.where((c) => c.startsWith('config_set')), isEmpty);
+    gate.complete(const CallOk(ConfigValueDto(json: '"es"')));
+    await t.pumpAndSettle();
+    expect(isSel(t, 'Español'), isTrue);
+    expect(isSel(t, 'Same as the system'), isFalse);
+    expect(find.byIcon(LsIcons.check), findsOneWidget);
+  });
+
+  testWidgets('Language: a failed read shows the error and Retry', (t) async {
+    final (link, _) = await pump(t);
+    link.configValues.remove('ui.language');
+    link.nextConfigGetMissing = const CallFailed(
+      dto.ConnectionState.failed(code: 'config', message: 'x'),
+    );
+    await t.tap(find.text('Language'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('settings or folders'), findsOneWidget);
+    link.configValues['ui.language'] = '"es"';
+    await t.tap(find.text('Try again'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('settings or folders'), findsNothing);
+    expect(isSel(t, 'Español'), isTrue);
+  });
+
+  testWidgets('Language: a failed write keeps the previous selection', (
+    t,
+  ) async {
+    final (link, _) = await pump(t);
+    link.configValues['ui.language'] = '"en"';
+    link.nextConfigSet = const CallFailed(
+      dto.ConnectionState.failed(code: 'config', message: 'x'),
+    );
+    await t.tap(find.text('Language'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Español'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('settings or folders'), findsOneWidget);
+    expect(isSel(t, 'English'), isTrue);
+    expect(isSel(t, 'Español'), isFalse);
+  });
+
+  testWidgets('offline: the list and About stay, Players shows the gate', (
+    t,
+  ) async {
+    await pump(t, connection: const dto.ConnectionState.notRunning());
+    expect(find.text('Players'), findsOneWidget);
+    expect(find.text('About'), findsOneWidget);
+    await t.tap(find.text('Players'));
+    await t.pumpAndSettle();
+    expect(find.text('Add player'), findsNothing);
+    expect(find.text('lemusync service start'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('About'));
+    await t.pumpAndSettle();
+    expect(find.text('Daemon version'), findsOneWidget);
+    expect(find.text('Unknown'), findsOneWidget);
+  });
+
+  test('PlayersController: a name in the snapshot is pruned', () async {
+    final link = FakeDaemonLink()..nextPlayersAdd = const CallOk(null);
+    final p = PlayersController(link);
+    await p.add('Luis', ['Daniel']);
+    expect(p.added, ['Luis']);
+    expect(p.merged(['Daniel']), ['Daniel', 'Luis']);
+    expect(p.merged(['Daniel', 'Luis']), ['Daniel', 'Luis']);
+    expect(p.added, isEmpty);
+  });
+
+  test('PlayersController: coded failure and dispose during an add', () async {
+    final link = FakeDaemonLink();
+    link.nextPlayersAdd = const CallFailed(
+      dto.ConnectionState.failed(code: 'backend_offline', message: 'x'),
+    );
+    final p = PlayersController(link);
+    expect(await p.add('Luis', const []), isFalse);
+    expect(p.error, isA<dto.ConnectionState_Failed>());
+    expect(p.added, isEmpty);
+
+    link.nextPlayersAdd = const CallOk(null);
+    final gate = Completer<CallResult<void>>();
+    link.playersAddGate = gate;
+    var notified = 0;
+    final q = PlayersController(link)..addListener(() => notified++);
+    final f = q.add('Ana', const []);
+    final before = notified;
+    q.dispose();
+    gate.complete(const CallOk(null));
+    expect(await f, isTrue);
+    expect(notified, before);
+  });
+
+  test('About repoUrl matches the workspace Cargo.toml', () {
+    final toml = File('../Cargo.toml').readAsStringSync();
+    expect(toml, contains('repository = "$repoUrl"'));
   });
 
   testWidgets('Language: a failed write shows the code and keeps the locale', (
@@ -238,6 +344,14 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 }
+
+bool isSel(WidgetTester t, String n) =>
+    t
+        .getSemantics(find.text(n))
+        .getSemanticsData()
+        .flagsCollection
+        .isSelected ==
+    Tristate.isTrue;
 
 Future<void> feed2(WidgetTester t, FakeDaemonLink link) async {
   link.emit(

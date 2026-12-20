@@ -17,32 +17,49 @@ class LanguageController extends ChangeNotifier {
   final AppController _app;
   UiLanguage _current = UiLanguage.system;
   dto.ConnectionState? _error;
+  dto.ConnectionState? _loadError;
+  bool _loaded = false;
   bool _busy = false;
   bool _disposed = false;
 
   UiLanguage get current => _current;
   dto.ConnectionState? get error => _error;
+  dto.ConnectionState? get loadError => _loadError;
+
+  /// True once the stored choice has been read.
+  bool get loaded => _loaded;
   bool get busy => _busy;
 
-  /// Reads the stored choice; a failed or unknown read means `system`.
+  /// Reads the stored choice. Until it finishes (or when it fails) nothing
+  /// is selected and the page does not pretend the answer is `system`.
   Future<void> load() async {
+    _loadError = null;
+    _loaded = false;
+    notifyListeners();
+    CallResult<ConfigValueDto> r;
     try {
-      final r = await _app.link.configGet('ui.language');
-      if (r is CallOk<ConfigValueDto> && !_disposed) {
-        final v = r.value.decoded();
+      r = await _app.link.configGet('ui.language');
+    } on Object {
+      r = const CallFailed(
+        dto.ConnectionState.failed(code: 'bridge', message: ''),
+      );
+    }
+    switch (r) {
+      case CallOk<ConfigValueDto>(:final value):
+        final v = value.decoded();
         _current = UiLanguage.values.firstWhere(
           (l) => l.name == v,
           orElse: () => UiLanguage.system,
         );
-        notifyListeners();
-      }
-    } on Object {
-      // Keep the default; errors on read are not shown.
+        _loaded = true;
+      case CallFailed(:final state):
+        _loadError = state;
     }
+    notifyListeners();
   }
 
   Future<void> choose(UiLanguage language) async {
-    if (_busy) return;
+    if (_busy || !_loaded) return;
     _busy = true;
     _error = null;
     notifyListeners();

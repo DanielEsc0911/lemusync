@@ -20,12 +20,14 @@ void main() {
     ('medium', const Size(900, 800), 'en'),
     ('expanded', const Size(1400, 900), 'en'),
     ('compact', const Size(390, 844), 'es'),
+    ('expanded', const Size(1400, 900), 'es'),
   ]) {
     testWidgets('settings index $name $locale', (t) async {
       t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       final link = FakeDaemonLink();
+      link.configValues['ui.language'] = '"es"';
       final c = AppController(link)..start();
       addTearDown(c.dispose);
       await t.pumpWidget(
@@ -38,6 +40,10 @@ void main() {
         ),
       );
       await feed(t, link, players: ['Daniel', 'Ana']);
+      if (locale == 'es' && size.width > 1200) {
+        await t.tap(find.text('Idioma'));
+        await t.pumpAndSettle();
+      }
       await expectLater(
         find.byType(Scaffold),
         matchesGoldenFile(

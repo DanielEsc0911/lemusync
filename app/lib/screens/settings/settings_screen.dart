@@ -6,7 +6,6 @@ import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../connection_gate.dart';
 import 'settings_section.dart';
 
 /// Settings: the seven sections as a list. A section opens as a pushed
@@ -25,13 +24,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   SettingsSection? _routeSection;
   bool? _wasWide;
 
-  bool _isWide(BuildContext context) =>
+  /// Width class of the last build, for callbacks (never read MediaQuery in
+  /// a tap or post-frame callback).
+  bool _wide = false;
+
+  static bool _isWide(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= LsSize.breakpointExpanded;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final wide = _isWide(context);
+    _wide = wide;
     final was = _wasWide;
     _wasWide = wide;
     if (was == null || was == wide) return;
@@ -39,7 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!wide && was) {
       final section = _selected;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_isWide(context)) _push(section);
+        if (mounted && !_wide) _push(section);
       });
     } else if (wide && _route != null) {
       final route = _route!;
@@ -73,7 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _open(SettingsSection section) {
-    if (_isWide(context)) {
+    if (_wide) {
       setState(() => _selected = section);
     } else {
       _selected = section;
@@ -85,6 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final wide = _isWide(context);
+    _wide = wide;
     final list = ListView(
       padding: const EdgeInsets.all(LsSpace.lg),
       children: [
@@ -92,52 +97,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SectionTile(
             section: s,
             selected: wide && s == _selected,
+            chevron: !wide,
             onTap: () => _open(s),
           ),
       ],
     );
-    return ConnectionGate(
-      child: Row(
-        children: [
-          Expanded(flex: 2, child: list),
-          if (wide) ...[
-            const VerticalDivider(width: LsSize.bevel),
-            Expanded(
-              flex: 3,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      LsSpace.lg,
-                      LsSpace.lg,
-                      LsSpace.lg,
-                      0,
-                    ),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        _selected.label(l),
-                        style: LsType.title.copyWith(
-                          color: Theme.of(context)
-                              .extension<LsColors>()!
-                              .onSurface,
+    // Medium and compact: the list is capped and centred like Home.
+    final index = wide
+        ? list
+        : Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: LsSize.breakpointMedium,
+              ),
+              child: list,
+            ),
+          );
+    return Row(
+      children: [
+        Expanded(flex: 2, child: index),
+        if (wide) ...[
+          const VerticalDivider(width: LsSize.bevel),
+          Expanded(
+            flex: 3,
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: LsSize.breakpointMedium,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        LsSpace.lg,
+                        LsSpace.lg,
+                        LsSpace.lg,
+                        0,
+                      ),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          _selected.label(l),
+                          style: LsType.title.copyWith(
+                            color: Theme.of(context)
+                                .extension<LsColors>()!
+                                .onSurface,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: KeyedSubtree(
-                      key: ValueKey(_selected),
-                      child: settingsPage(_selected),
+                    Expanded(
+                      child: KeyedSubtree(
+                        key: ValueKey(_selected),
+                        child: settingsPage(_selected),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -147,11 +171,13 @@ class _SectionTile extends StatelessWidget {
     required this.section,
     required this.selected,
     required this.onTap,
+    required this.chevron,
   });
 
   final SettingsSection section;
   final bool selected;
   final VoidCallback onTap;
+  final bool chevron;
 
   @override
   Widget build(BuildContext context) {
@@ -188,7 +214,7 @@ class _SectionTile extends StatelessWidget {
               ),
               if (selected)
                 Icon(LsIcons.check, size: LsSize.iconSm, color: c.accent)
-              else
+              else if (chevron)
                 Icon(
                   LsIcons.chevronRight,
                   size: LsSize.iconSm,
