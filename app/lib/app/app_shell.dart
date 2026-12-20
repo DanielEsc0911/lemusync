@@ -40,6 +40,8 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
+    assert(built.contains(current), '$current is not in the built list');
+    final index = built.indexOf(current);
     void select(int i) => onSelect(built[i]);
     final content = FocusTraversalOrder(
       order: const NumericFocusOrder(1),
@@ -54,7 +56,7 @@ class AppShell extends StatelessWidget {
           FocusTraversalOrder(
             order: const NumericFocusOrder(0),
             child: NavigationBar(
-              selectedIndex: built.indexOf(current).clamp(0, built.length - 1),
+              selectedIndex: index,
               onDestinationSelected: select,
               destinations: [
                 for (final d in built)
@@ -79,7 +81,7 @@ class AppShell extends StatelessWidget {
               labelType: extended
                   ? NavigationRailLabelType.none
                   : NavigationRailLabelType.all,
-              selectedIndex: built.indexOf(current).clamp(0, built.length - 1),
+              selectedIndex: index,
               onDestinationSelected: select,
               destinations: [
                 for (final d in built)

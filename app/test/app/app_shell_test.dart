@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lemusync/app/app_scope.dart';
 import 'package:lemusync/app/app_shell.dart';
 import 'package:lemusync/app/destination.dart';
+import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/theme.dart';
 import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/l10n/generated/app_localizations.dart';
@@ -195,6 +197,88 @@ void main() {
     expect(find.text('Connecting…'), findsOneWidget);
     expect(find.text('Games'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a status-only notification does not rebuild the root (F2)', (
+    t,
+  ) async {
+    _size(t, 900);
+    final link = FakeDaemonLink()..configValues['ui.theme'] = '"dark"';
+    await t.pumpWidget(LemuSyncApp(link: link, locale: const Locale('en')));
+    await t.runAsync(() => Future<void>.delayed(Duration.zero));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final app = t.widget<MaterialApp>(find.byType(MaterialApp));
+    final theme = app.darkTheme;
+    link.emit(
+      dto.LinkEvent.status(
+        dto.StatusDto(
+          state: dto.StateDto.syncing,
+          uploads: 0,
+          downloads: 0,
+          bytes: BigInt.zero,
+          queued: 0,
+          conflicts: 0,
+          foreignLeases: 0,
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump();
+    final c = AppScope.maybeRead(t.element(find.byType(AppShell)))!;
+    expect(c.state.status?.state, dto.StateDto.syncing); // it did notify
+    final again = t.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(identical(again, app), isTrue);
+    expect(identical(again.darkTheme, theme), isTrue);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a test-passed locale wins over ui.language', (t) async {
+    _size(t, 900);
+    final link = FakeDaemonLink()..configValues['ui.language'] = '"es"';
+    await t.pumpWidget(LemuSyncApp(link: link, locale: const Locale('en')));
+    await t.runAsync(() => Future<void>.delayed(Duration.zero));
+    await t.pump();
+    expect(find.text('Games'), findsOneWidget);
+    expect(find.text('Juegos'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('system plus the OS high-contrast flag selects the HC sets', (
+    t,
+  ) async {
+    _size(t, 900);
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(highContrast: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await t.pumpWidget(
+      LemuSyncApp(link: FakeDaemonLink(), locale: const Locale('en')),
+    );
+    await t.pump();
+    final ctx = t.element(find.byType(Scaffold).first);
+    expect(
+      Theme.of(ctx).colorScheme.onSurface,
+      lsTheme(LsColors.lightHighContrast).colorScheme.onSurface,
+    );
+    expect(
+      lsTheme(LsColors.light).colorScheme.onSurface,
+      isNot(lsTheme(LsColors.lightHighContrast).colorScheme.onSurface),
+    );
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the debug banner is off', (t) async {
+    _size(t, 900);
+    await t.pumpWidget(
+      LemuSyncApp(link: FakeDaemonLink(), locale: const Locale('en')),
+    );
+    expect(
+      t
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .debugShowCheckedModeBanner,
+      isFalse,
+    );
     await t.pumpWidget(const SizedBox());
   });
 }

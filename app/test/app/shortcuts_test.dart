@@ -124,6 +124,20 @@ void main() {
     ]);
   });
 
+  testWidgets('the digit is the navigation place: 5 opens Settings, 3 not', (
+    t,
+  ) async {
+    await pump(
+      t,
+      online: true,
+      built: [Destination.home, Destination.games, Destination.settings],
+    );
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit5);
+    expect(picked, [Destination.settings]);
+    await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit3);
+    expect(picked, [Destination.settings]);
+  });
+
   testWidgets('F2 gate: the default shell shows exactly Home and Games', (
     t,
   ) async {

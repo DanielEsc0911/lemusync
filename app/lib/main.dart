@@ -13,8 +13,6 @@ import 'app/folders.dart';
 import 'bridge/frb_generated.dart';
 import 'design/licenses.dart';
 import 'design/ls_theme.dart';
-import 'design/theme.dart';
-import 'design/tokens/colors.g.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'screens/games/games_screen.dart';
 import 'screens/home/home_screen.dart';
@@ -72,17 +70,13 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_onController);
     unawaited(_controller.refreshUiConfig());
     listenForLinks((d) => _destination.value = builtOrHome(d));
   }
 
-  void _onController() => setState(() {});
-
   @override
   void dispose() {
     stopLinks();
-    _controller.removeListener(_onController);
     _destination.dispose();
     _controller.dispose();
     if (widget.folders == null) _folders.dispose();
@@ -91,40 +85,40 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
 
   @override
   Widget build(BuildContext context) {
-    final themes = lsThemesFor((
-      mode: _controller.themeMode,
-      highContrast: _controller.highContrast,
-    ));
     return AppScope(
       controller: _controller,
       folders: _folders,
       picker: _picker,
-      child: MaterialApp(
-        onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-        locale: widget.locale ?? _controller.locale,
-        themeMode: _controller.themeMode,
-        theme: themes.theme,
-        darkTheme: themes.dark,
-        highContrastTheme: _controller.themeMode == ThemeMode.system
-            ? lsTheme(LsColors.lightHighContrast)
-            : null,
-        highContrastDarkTheme: _controller.themeMode == ThemeMode.system
-            ? lsTheme(LsColors.darkHighContrast)
-            : null,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ValueListenableBuilder<Destination>(
-          valueListenable: _destination,
-          builder: (context, current, _) => AppShell(
-            current: current,
-            onSelect: (d) => _destination.value = d,
-            body: switch (current) {
-              Destination.games => const GamesScreen(),
-              // Unbuilt destinations never get here (builtOrHome).
-              _ => const HomeScreen(),
-            },
-          ),
-        ),
+      // Only a theme or language change rebuilds the root (F2).
+      child: ValueListenableBuilder<UiSettings>(
+        valueListenable: _controller.uiSettings,
+        builder: (context, ui, _) {
+          final themes = lsThemesFor(ui.theme);
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+            locale: widget.locale ?? ui.locale,
+            themeMode: ui.theme.mode,
+            theme: themes.theme,
+            darkTheme: themes.dark,
+            highContrastTheme: themes.highContrast,
+            highContrastDarkTheme: themes.highContrastDark,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ValueListenableBuilder<Destination>(
+              valueListenable: _destination,
+              builder: (context, current, _) => AppShell(
+                current: current,
+                onSelect: (d) => _destination.value = d,
+                body: switch (current) {
+                  Destination.games => const GamesScreen(),
+                  // Unbuilt destinations never get here (builtOrHome).
+                  _ => const HomeScreen(),
+                },
+              ),
+            ),
+          );
+        },
       ),
     );
   }

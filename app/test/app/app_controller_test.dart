@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
+import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/calls.dart';
+import 'package:lemusync/bridge/link/config_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 
 import '../support/fake_link.dart';
@@ -301,7 +303,7 @@ void configTests() {
       expect(c.locale, isNull);
     });
 
-    test('a failed read, junk or a bad value falls back to system', () async {
+    test('a successful read of junk or a bad value means system', () async {
       link.configValues['ui.theme'] = '"dark"';
       link.configValues['ui.language'] = '"es"';
       await c.refreshUiConfig();
@@ -310,18 +312,35 @@ void configTests() {
       await c.refreshUiConfig();
       expect(c.themeMode, ThemeMode.system);
       expect(c.locale, isNull);
-      link.configValues.clear(); // absent: the fake answers not running
+    });
+
+    test('a successful read of an absent value means system', () async {
+      link.configValues['ui.theme'] = '"dark"';
+      await c.refreshUiConfig();
+      link.configValues.clear();
+      link.nextConfigGetMissing = const CallOk(ConfigValueDto(json: 'null'));
       await c.refreshUiConfig();
       expect(c.themeMode, ThemeMode.system);
     });
 
-    test('notifies only on change', () async {
+    test('a failed read keeps the last applied value', () async {
+      link.configValues['ui.theme'] = '"dark"';
+      link.configValues['ui.language'] = '"es"';
+      await c.refreshUiConfig();
+      link.configValues.clear(); // the fake answers not running (a failure)
+      await c.refreshUiConfig();
+      expect(c.themeMode, ThemeMode.dark);
+      expect(c.locale, const Locale('es'));
+    });
+
+    test('uiSettings has value equality and notifies only on change', () async {
       var n = 0;
-      c.addListener(() => n++);
+      c.uiSettings.addListener(() => n++);
       link.configValues['ui.theme'] = '"dark"';
       await c.refreshUiConfig();
       await c.refreshUiConfig();
       expect(n, 1);
+      expect(c.uiSettings.value, c.uiSettings.value.copyWith());
     });
 
     test('read on connect (snapshot) and on refresh', () async {

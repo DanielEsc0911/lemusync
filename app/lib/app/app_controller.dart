@@ -14,6 +14,31 @@ import 'config_value.dart';
 import 'daemon_link.dart';
 import 'play_session.dart';
 
+/// What the app root reads: theme and language from config. Value equality,
+/// so a listener fires only when one of them really changed.
+@immutable
+class UiSettings {
+  const UiSettings({this.theme = lsThemeSystem, this.locale});
+
+  final LsThemeSetting theme;
+
+  /// Null follows the platform.
+  final Locale? locale;
+
+  UiSettings copyWith({LsThemeSetting? theme, Locale? Function()? locale}) =>
+      UiSettings(
+        theme: theme ?? this.theme,
+        locale: locale != null ? locale() : this.locale,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is UiSettings && other.theme == theme && other.locale == locale;
+
+  @override
+  int get hashCode => Object.hash(theme, locale);
+}
+
 /// Holds the live [AppState], fed by the daemon link (app-shell spec, App
 /// state). Never throws to the UI; notifies only when the state changed.
 class AppController extends ChangeNotifier {
@@ -30,44 +55,52 @@ class AppController extends ChangeNotifier {
 
   AppState get state => _state;
 
-  LsThemeSetting _theme = lsThemeSystem;
-  Locale? _locale;
   int _uiGeneration = 0;
 
+  /// `ui.theme` and `ui.language`, as their own listenable so the app root
+  /// rebuilds only when one of them changes (F2), not on every status event.
+  final ValueNotifier<UiSettings> uiSettings = ValueNotifier(
+    const UiSettings(),
+  );
+
   /// `ui.theme` as a mode; `system` follows the platform.
-  ThemeMode get themeMode => _theme.mode;
+  ThemeMode get themeMode => uiSettings.value.theme.mode;
 
   /// True for `hc-light` and `hc-dark`.
-  bool get highContrast => _theme.highContrast;
+  bool get highContrast => uiSettings.value.theme.highContrast;
 
   /// `ui.language` as a locale; null (`system`) follows the platform.
-  Locale? get locale => _locale;
+  Locale? get locale => uiSettings.value.locale;
 
   /// Reads `ui.theme` and `ui.language` again (on connect, resume, and after
-  /// Settings writes one). A failed or odd read means `system`; never throws.
+  /// Settings writes one). A successful read of an absent or unknown value
+  /// means `system`; a failed read keeps what was applied. Never throws.
   Future<void> refreshUiConfig() async {
     final gen = ++_uiGeneration;
     final theme = await _readUi('ui.theme');
     final lang = await _readUi('ui.language');
     if (_disposed || gen != _uiGeneration) return;
-    final nextTheme = lsThemeSetting(theme);
-    final nextLocale = switch (lang) {
-      'en' => const Locale('en'),
-      'es' => const Locale('es'),
-      _ => null,
-    };
-    if (nextTheme == _theme && nextLocale == _locale) return;
-    _theme = nextTheme;
-    _locale = nextLocale;
-    notifyListeners();
+    final cur = uiSettings.value;
+    uiSettings.value = UiSettings(
+      theme: theme.ok ? lsThemeSetting(theme.value) : cur.theme,
+      locale: lang.ok
+          ? switch (lang.value) {
+              'en' => const Locale('en'),
+              'es' => const Locale('es'),
+              _ => null,
+            }
+          : cur.locale,
+    );
   }
 
-  Future<Object?> _readUi(String key) async {
+  Future<({bool ok, Object? value})> _readUi(String key) async {
     try {
       final r = await _link.configGet(key);
-      return r is CallOk<ConfigValueDto> ? r.value.decoded() : null;
+      return r is CallOk<ConfigValueDto>
+          ? (ok: true, value: r.value.decoded())
+          : (ok: false, value: null);
     } on Object {
-      return null;
+      return (ok: false, value: null);
     }
   }
 
@@ -250,6 +283,7 @@ class AppController extends ChangeNotifier {
     unawaited(_sub?.cancel());
     _sub = null;
     _play?.dispose();
+    uiSettings.dispose();
     super.dispose();
   }
 }
