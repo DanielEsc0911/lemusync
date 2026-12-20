@@ -192,6 +192,9 @@ pub(crate) fn start_global(
     )?;
     // Set before the host: nothing asks `default_socket` until `host_start` returned.
     let _ = link::HOSTED.set(host.socket.clone());
+    let _ = link::HOSTED_ART_ROOT.set(lemusync_engine::art_root_of(&Locations::android(
+        Path::new(files_dir),
+    )));
     let _ = HOST.set(host);
     Ok(())
 }

@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'frb_generated.dart';
 import 'host/error.dart';
 import 'link/activity_model.dart';
+import 'link/art_model.dart';
 import 'link/calls.dart';
 import 'link/config_model.dart';
 import 'link/devices_model.dart';
@@ -101,10 +102,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ActivityKindDto dco_decode_activity_kind_dto(dynamic raw);
 
   @protected
+  ArtFetchDto dco_decode_art_fetch_dto(dynamic raw);
+
+  @protected
+  ArtItemDto dco_decode_art_item_dto(dynamic raw);
+
+  @protected
+  ArtListingDto dco_decode_art_listing_dto(dynamic raw);
+
+  @protected
+  ArtOrientationDto dco_decode_art_orientation_dto(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
   ActivityKindDto dco_decode_box_autoadd_activity_kind_dto(dynamic raw);
+
+  @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
   ConflictDto dco_decode_box_autoadd_conflict_dto(dynamic raw);
@@ -212,6 +228,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ActivityEntryDto> dco_decode_list_activity_entry_dto(dynamic raw);
 
   @protected
+  List<ArtItemDto> dco_decode_list_art_item_dto(dynamic raw);
+
+  @protected
   List<ConfigEntryDto> dco_decode_list_config_entry_dto(dynamic raw);
 
   @protected
@@ -267,6 +286,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ActivityKindDto? dco_decode_opt_box_autoadd_activity_kind_dto(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   ErrorKindDto? dco_decode_opt_box_autoadd_error_kind_dto(dynamic raw);
@@ -414,12 +436,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ActivityKindDto sse_decode_activity_kind_dto(SseDeserializer deserializer);
 
   @protected
+  ArtFetchDto sse_decode_art_fetch_dto(SseDeserializer deserializer);
+
+  @protected
+  ArtItemDto sse_decode_art_item_dto(SseDeserializer deserializer);
+
+  @protected
+  ArtListingDto sse_decode_art_listing_dto(SseDeserializer deserializer);
+
+  @protected
+  ArtOrientationDto sse_decode_art_orientation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
   ActivityKindDto sse_decode_box_autoadd_activity_kind_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   ConflictDto sse_decode_box_autoadd_conflict_dto(SseDeserializer deserializer);
@@ -539,6 +578,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ArtItemDto> sse_decode_list_art_item_dto(SseDeserializer deserializer);
+
+  @protected
   List<ConfigEntryDto> sse_decode_list_config_entry_dto(
     SseDeserializer deserializer,
   );
@@ -604,6 +646,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ActivityKindDto? sse_decode_opt_box_autoadd_activity_kind_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   ErrorKindDto? sse_decode_opt_box_autoadd_error_kind_dto(
@@ -774,6 +819,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_art_fetch_dto(ArtFetchDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_art_item_dto(ArtItemDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_art_listing_dto(ArtListingDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_art_orientation_dto(
+    ArtOrientationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -781,6 +841,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ActivityKindDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_conflict_dto(
@@ -939,6 +1002,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_art_item_dto(
+    List<ArtItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_config_entry_dto(
     List<ConfigEntryDto> self,
     SseSerializer serializer,
@@ -1030,6 +1099,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ActivityKindDto? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_error_kind_dto(

@@ -42,6 +42,9 @@ class GameEntry {
   final String key;
   final String? name;
   final bool launchable;
+
+  /// The card's image: a file in this app's own art cache, else `None`.
+  final String? art;
   final List<PlayerStreamDto> streams;
 
   const GameEntry({
@@ -49,6 +52,7 @@ class GameEntry {
     required this.key,
     this.name,
     required this.launchable,
+    this.art,
     required this.streams,
   });
 
@@ -58,6 +62,7 @@ class GameEntry {
       key.hashCode ^
       name.hashCode ^
       launchable.hashCode ^
+      art.hashCode ^
       streams.hashCode;
 
   @override
@@ -69,6 +74,7 @@ class GameEntry {
           key == other.key &&
           name == other.name &&
           launchable == other.launchable &&
+          art == other.art &&
           streams == other.streams;
 }
 

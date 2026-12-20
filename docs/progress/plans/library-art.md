@@ -297,11 +297,11 @@ Pure: no I/O, no async, no new crate.
 - Modify `app/lib/app/daemon_link.dart`: `artFetch`, `artListing`, `artImport`, `artChoose(id?)` (a config set or unset), each returning `CallResult`.
 - Modify `app/test/support/fake_link.dart`: scripted responses and a call log.
 
-- [ ] **Step 1:** Failing Rust tests against a real `lemusync_ipc::Server` in a temp dir with a fake fetcher, as the existing link tests do. Failing Dart tests that the fake link records the calls and the game model carries `art`.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement; regenerate the bindings.
-- [ ] **Step 4:** Tests green.
-- [ ] **Step 5:** `just check`; commit `feat(bridge): art calls and game art field`; tick.
+- [x] **Step 1:** Failing Rust tests against a real `lemusync_ipc::Server` in a temp dir with a fake fetcher, as the existing link tests do. Failing Dart tests that the fake link records the calls and the game model carries `art`.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement; regenerate the bindings.
+- [x] **Step 4:** Tests green.
+- [x] **Step 5:** `just check`; commit `feat(bridge): art calls and game art field`; tick.
 
 ### Task 7: card art, opt-in and Settings switch
 

@@ -26,6 +26,8 @@ pub struct LibraryEntry {
     pub name: Option<String>,
     /// True when this device has a game file to launch it with.
     pub launchable: bool,
+    /// The card's image file, as the daemon reported it (`GameInfo::art`).
+    pub art: Option<String>,
     /// Newest first; ties keep the order of `StatusReport::streams`.
     pub streams: Vec<PlayerStream>,
 }
@@ -91,6 +93,7 @@ pub fn library(status: &StatusReport, games: &GamesReport) -> Vec<LibraryEntry> 
                 key: g.key.clone(),
                 name: g.name.clone(),
                 launchable: g.path.is_some(),
+                art: g.art.clone(),
                 streams,
             }
         })
@@ -127,6 +130,7 @@ pub fn library(status: &StatusReport, games: &GamesReport) -> Vec<LibraryEntry> 
             key: members[0].game.clone(),
             name: members.iter().find_map(|st| st.name.clone()),
             launchable: false,
+            art: None,
             streams,
         }
     }));

@@ -30,7 +30,7 @@ The caller, never the engine service ([D71](../../decisions.md#d71-game-art-come
 
 - The service answers one fast request, `art_plan`: the download setting, the art root and each game's candidates with URLs, plus what is cached. No network, no writes.
 - In code: `Engine::art_plan` (service), then `lemusync_engine::art::{fetch_plan, listing, import_custom, art_path_for}` (caller). `fetch_plan` returns `art_download_off` unless `art.download` is `true`, takes an `ArtFetcher` (the real one is `HttpFetcher`), and runs at most 2 requests at once.
-- The CLI process, or the app's bridge (on Android the app is the host), downloads the missing candidates or imports a picked file through `lemusync_engine::art`, taking the art root and a plan.
+- The CLI process, or the app's bridge (on Android the app is the host), downloads the missing candidates or imports a picked file through `lemusync_engine::art`, taking the art root and a plan. The bridge's root is its own (`Locations::from_os()`, or the hosted engine's `Locations::android` on Android), never the one in the plan; calls `art_fetch`, `art_listing`, `art_import`, `art_choose` return `art_*` codes as `Failed` values, and the game list's `art` path is shown only when it lies inside that root.
 - `GameInfo.art` is the local file to show, filled by the service from the cache with `stat` calls only: the chosen candidate or custom file, then candidates in automatic order. A games listing never waits on the network and never creates a directory.
 
 ### Network rules
