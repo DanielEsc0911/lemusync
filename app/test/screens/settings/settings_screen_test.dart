@@ -325,6 +325,15 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Players')), findsWidgets);
   });
 
+  testWidgets('wide: the section list is a fixed sidebar, not 40 percent', (
+    t,
+  ) async {
+    await pump(t, width: 1400, height: 900);
+    final w = t.getSize(find.byType(ListView).first).width;
+    expect(w, lessThanOrEqualTo(280));
+    expect(w, greaterThanOrEqualTo(240));
+  });
+
   testWidgets('shortcut and deep link reach Settings in the app root', (
     t,
   ) async {

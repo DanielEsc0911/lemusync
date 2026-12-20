@@ -10,7 +10,8 @@ import 'settings_section.dart';
 
 /// Settings: the seven sections as a list. A section opens as a pushed
 /// full-screen page below `LsSize.breakpointExpanded`, and as a side pane from
-/// it (navigation spec, Adaptive containers). Same sections either way.
+/// it (navigation spec, Adaptive containers); the pane list is
+/// `LsSize.cardMaxWidth` wide (280 dp: "Almacenamiento" fits on one line). Same sections either way.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -116,11 +117,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
     return Row(
       children: [
-        Expanded(flex: 2, child: index),
+        if (wide)
+          SizedBox(width: LsSize.cardMaxWidth, child: index)
+        else
+          Expanded(child: index),
         if (wide) ...[
           const VerticalDivider(width: LsSize.bevel),
           Expanded(
-            flex: 3,
             child: Align(
               alignment: AlignmentDirectional.topStart,
               child: ConstrainedBox(

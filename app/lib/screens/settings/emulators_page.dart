@@ -84,7 +84,7 @@ class _EmulatorsPageState extends State<EmulatorsPage> {
                 l.settingsEmulatorsBody,
                 style: LsType.body.copyWith(color: c.onSurfaceMuted),
               ),
-              const SizedBox(height: LsSpace.md),
+              const SizedBox(height: LsSpace.xl),
               Text(l.settingsEmulatorsGrants, style: LsType.title),
               const SizedBox(height: LsSpace.xs),
               if (em.grants.isEmpty)
@@ -109,7 +109,7 @@ class _EmulatorsPageState extends State<EmulatorsPage> {
                   cli: 'lemusync config set emulators.<id>.root <path>',
                 ),
               ],
-              const SizedBox(height: LsSpace.lg),
+              const SizedBox(height: LsSpace.xl),
               if (!em.loaded)
                 Text(l.settingsEmulatorsLoading, style: LsType.body)
               else if (em.installs.isEmpty)
@@ -134,13 +134,20 @@ class _EmulatorsPageState extends State<EmulatorsPage> {
     final root = _rootField(id, em.rootOf(id));
     final dir = _dirField(id);
     return Padding(
-      padding: const EdgeInsets.only(bottom: LsSpace.lg),
+      padding: const EdgeInsets.only(bottom: LsSpace.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: LsSpace.sm,
         children: [
           Text(id, style: LsType.title),
-          Text(i.base, style: LsType.mono.copyWith(color: c.onSurface)),
+          Text(
+            i.base,
+            style: LsType.mono.copyWith(
+              color: i.granted || !i.needsGrant.contains(i.base)
+                  ? c.onSurface
+                  : c.danger,
+            ),
+          ),
           Text(
             i.granted
                 ? l.settingsEmulatorsInGrant
@@ -149,7 +156,7 @@ class _EmulatorsPageState extends State<EmulatorsPage> {
               color: i.granted ? c.onSurfaceMuted : c.danger,
             ),
           ),
-          for (final g in i.needsGrant)
+          for (final g in i.needsGrant.where((g) => g != i.base))
             Text(g, style: LsType.mono.copyWith(color: c.danger)),
           _pathRow(
             field: TextField(

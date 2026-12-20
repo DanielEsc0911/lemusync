@@ -32,12 +32,13 @@ void main() {
     WidgetTester t,
     Widget page, {
     FolderPicker? picker,
+    InstallDto install = _install,
   }) async {
     t.view.physicalSize = const Size(600, 1400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final link = FakeDaemonLink();
-    link.nextScan = const CallOk(ScanDto(installs: [_install]));
+    link.nextScan = CallOk(ScanDto(installs: [install]));
     link.configValues['grants'] = '["/home/u/.config"]';
     link.nextConfigList = const CallOk([
       ConfigEntryDto(
@@ -69,6 +70,23 @@ void main() {
       expect(find.text('ryujinx'), findsOneWidget);
       expect(find.text('/home/u/.config/Ryujinx'), findsOneWidget);
       expect(find.text('/home/u/.config'), findsOneWidget);
+    });
+
+    testWidgets('a path that needs a grant is shown once', (t) async {
+      await pump(
+        t,
+        const EmulatorsPage(),
+        install: const InstallDto(
+          emulator: 'dolphin',
+          base: '/home/u/.local/share/dolphin-emu',
+          granted: false,
+          needsGrant: ['/home/u/.local/share/dolphin-emu'],
+          accounts: [],
+          saves: [],
+        ),
+      );
+      expect(find.text('/home/u/.local/share/dolphin-emu'), findsOneWidget);
+      expect(find.text('Needs a grant'), findsOneWidget);
     });
 
     testWidgets('override validates, saves and re-scans', (t) async {

@@ -241,10 +241,10 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Files:** `app/test/**` golden + perf + a11y tests across the new screens; Modify any screen the pass finds under budget; Test (golden scope kept to the 3c norm, P1, so every PNG stays hand-reviewable): the **full theme matrix {light, dark, hc-light, hc-dark} on one representative screen** (Settings index) plus a **light / en + es** golden for each other new screen and its empty/error states, size classes {compact, medium, expanded} where layout changes — a handful per screen, not a 24-cell matrix; frame-budget perf tests (≤ 8 ms UI+raster, no frame over budget on navigation/scroll/status animation, [design-system §Performance](../../specs/ui/design-system.md#performance)); a11y: semantics labels, focus order, 200 % text, reduce motion, WCAG AA contrast checked in all four themes (via the representative screen plus contrast assertions, not a full golden per theme per screen).
 
-- [ ] **Step 1:** Add the goldens at the scope above; open and check every new/changed PNG by hand (feasible because the set is bounded, as 3c kept it).
-- [ ] **Step 2:** Add perf tests; fix any screen over budget (list virtualization, const widgets, cached builders).
-- [ ] **Step 3:** a11y sweep; fix gaps.
-- [ ] **Step 4:** `just check` + `flutter test` green.
+- [x] **Step 1:** Add the goldens at the scope above; open and check every new/changed PNG by hand (feasible because the set is bounded, as 3c kept it).
+- [x] **Step 2:** Add perf tests; fix any screen over budget (list virtualization, const widgets, cached builders).
+- [x] **Step 3:** a11y sweep; fix gaps.
+- [x] **Step 4:** `just check` + `flutter test` green.
 - [ ] **Step 5 (maintainer):** M3 timing — a new user, install → first synced save, unaided, under 3 minutes; goldens pass for every size class, theme and locale; frame budgets met. Record the result; this is the gate. Commit; tick; board.
 
 ## Verify

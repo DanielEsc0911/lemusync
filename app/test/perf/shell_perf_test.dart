@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
+import 'package:lemusync/app/call_result.dart';
+import 'package:lemusync/bridge/link/activity_model.dart';
+import 'package:lemusync/bridge/link/devices_model.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/bridge/link/play.dart';
+import 'package:lemusync/design/components/activity_list.dart';
 import 'package:lemusync/design/components/game_card.dart';
 import 'package:lemusync/design/components/status_hero.dart';
+import 'package:lemusync/main.dart';
 import 'package:lemusync/screens/flows/play_sheet.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
 import 'package:lemusync/screens/home/home_screen.dart';
@@ -168,6 +173,101 @@ void main() {
         }
       });
       expect(counts[StatusHero] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+    });
+  });
+
+  group('3d destinations', () {
+    Future<FakeDaemonLink> app(WidgetTester t) async {
+      t.view.physicalSize = const Size(900, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final l = FakeDaemonLink()
+        ..nextActivity = CallOk([
+          for (var i = 0; i < 500; i++)
+            ActivityEntryDto(
+              tsMs: BigInt.from(ago(Duration(minutes: i))),
+              kind: ActivityKindDto.sync_,
+              game: 'Game $i',
+              player: 'Daniel',
+            ),
+        ])
+        ..nextDevices = CallOk([
+          DeviceDto(
+            id: 'deck',
+            name: 'Deck',
+            lastSeenMs: BigInt.from(1),
+            thisDevice: true,
+            sessions: const [],
+          ),
+        ]);
+      l.configValues['ui.language'] = '"en"';
+      await t.pumpWidget(LemuSyncApp(link: l, locale: const Locale('en')));
+      l.emit(
+        dto.LinkEvent.snapshot(
+          dto.Snapshot(
+            connection: online,
+            status: status(dto.StateDto.synced, lastSyncMs: 1),
+            device: 'deck',
+            players: const ['Daniel'],
+          ),
+        ),
+      );
+      await t.pump();
+      return l;
+    }
+
+    testWidgets('navigating to Activity, Devices and Settings stays bounded', (
+      t,
+    ) async {
+      await app(t);
+      final counts = await _count(() async {
+        for (final name in ['Activity', 'Devices', 'Settings', 'Home']) {
+          await t.tap(find.text(name).last);
+          await t.pumpAndSettle();
+        }
+      });
+      expect(t.takeException(), isNull);
+      // Each trip builds a screen once; nothing rebuilds in a loop.
+      expect(
+        counts[ActivityList] ?? 0,
+        lessThanOrEqualTo(4),
+        reason: '$counts',
+      );
+    });
+
+    testWidgets('scrolling a 500 entry Activity list builds a window only', (
+      t,
+    ) async {
+      await app(t);
+      await t.tap(find.text('Activity').last);
+      await t.pumpAndSettle();
+      final rows = find.textContaining('Game ');
+      final first = rows.evaluate().length;
+      expect(first, lessThan(60));
+      final counts = await _count(() async {
+        for (var i = 0; i < 20; i++) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -400));
+          await t.pump();
+        }
+      });
+      expect(rows.evaluate().length, lessThan(60));
+      expect(counts[ActivityList] ?? 0, 0, reason: '$counts');
+    });
+
+    testWidgets('a repeated StatusChanged rebuilds nothing on Activity', (
+      t,
+    ) async {
+      final l = await app(t);
+      await t.tap(find.text('Activity').last);
+      await t.pumpAndSettle();
+      final same = status(dto.StateDto.synced, lastSyncMs: 1);
+      final counts = await _count(() async {
+        for (var i = 0; i < 20; i++) {
+          l.emit(dto.LinkEvent.status(same));
+          await t.pump();
+        }
+      });
+      expect(counts, isEmpty);
     });
   });
 }
