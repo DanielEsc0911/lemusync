@@ -6,7 +6,7 @@
 //! are library functions that take the art root and run in the caller's process (CLI or app
 //! bridge), so a slow host can never delay a sync (B3).
 
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -285,7 +285,7 @@ pub fn listing(root: &Path, game: &ArtGamePlan) -> ArtListing {
 fn open_regular(path: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     let flags = (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits();
-    let file = OpenOptions::new()
+    let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(i32::try_from(flags).map_err(io::Error::other)?)
         .open(path)?;
