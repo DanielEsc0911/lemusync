@@ -15,6 +15,7 @@ import 'design/licenses.dart';
 import 'design/ls_theme.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'screens/devices/devices_screen.dart';
+import 'screens/activity/activity_screen.dart';
 import 'screens/games/games_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/settings/settings_screen.dart';
@@ -114,6 +115,7 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
                 onSelect: (d) => _destination.value = d,
                 body: switch (current) {
                   Destination.games => const GamesScreen(),
+                  Destination.activity => const ActivityScreen(),
                   Destination.devices => DevicesScreen(
                     // No link to a Settings that is not built (F2).
                     onOpenSettings:

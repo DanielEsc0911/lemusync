@@ -1,3 +1,4 @@
+export 'components/activity_list.dart';
 export 'components/cartridge_border.dart';
 export 'components/confirm_dialog.dart';
 export 'components/conflict_compare.dart';

@@ -273,3 +273,36 @@ class DeviceChipSection extends StatelessWidget {
     ],
   );
 }
+
+class ActivitySection extends StatelessWidget {
+  const ActivitySection({super.key});
+
+  static const _list = ActivityList(
+    rows: [
+      ActivityRow(
+        status: LsStatus.synced,
+        icon: LsIcons.synced,
+        title: 'Synced',
+        subtitle: 'Zelda · Daniel',
+        when: '2 min ago',
+      ),
+      ActivityRow(
+        status: LsStatus.attention,
+        icon: LsIcons.attention,
+        title: 'Conflict',
+        subtitle: 'Mario Kart',
+        when: '1 hour ago',
+      ),
+      ActivityRow(
+        status: LsStatus.error,
+        icon: LsIcons.error,
+        title: 'Storage unreachable',
+        when: '3 hours ago',
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox(height: _timeline, child: _list);
+}

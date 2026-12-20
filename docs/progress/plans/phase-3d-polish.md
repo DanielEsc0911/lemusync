@@ -217,7 +217,7 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Interfaces:** Consumes Tasks 7, 8. Fetched on open, after an action, and on `last_sync_ms` change (no polling). Each entry's localized text is chosen by `kind`/`code`.
 
-- [ ] **Steps 1–5:** the pattern. Strings en + es. `lemusync-ui`.
+- [x] **Steps 1–5:** the pattern. Strings en + es. `lemusync-ui`.
 
 ### Task 14: Devices screen
 

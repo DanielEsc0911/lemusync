@@ -98,6 +98,7 @@ class GalleryPage extends StatelessWidget {
       ('Empty and error states', (_) => const StatesSection()),
       ('Wizard step and secret field', (_) => const SetupSection()),
       ('Timeline, lease, compare and confirm', (_) => const FlowSection()),
+      ('Activity list', (_) => const ActivitySection()),
     ];
     return Scaffold(
       body: CustomScrollView(

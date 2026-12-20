@@ -95,20 +95,17 @@ void main() {
   });
 
   for (final w in [390.0, 900.0, 1400.0]) {
-    testWidgets('Home, Games, Devices then Settings at $w', (t) async {
+    testWidgets('Home, Games, Activity, Devices then Settings at $w', (
+      t,
+    ) async {
       await pump(t, w);
-      final home = t.getTopLeft(find.text('Home'));
-      final games = t.getTopLeft(find.text('Games'));
-      final devices = t.getTopLeft(find.text('Devices'));
-      expect(w < 600 ? home.dx < games.dx : home.dy < games.dy, isTrue);
-      expect(w < 600 ? games.dx < devices.dx : games.dy < devices.dy, isTrue);
-      final settings = t.getTopLeft(find.text('Settings'));
-      expect(
-        w < 600 ? devices.dx < settings.dx : devices.dy < settings.dy,
-        isTrue,
-      );
-      for (final other in ['Activity']) {
-        expect(find.text(other), findsNothing);
+      final names = ['Home', 'Games', 'Activity', 'Devices', 'Settings'];
+      final at = [for (final n in names) t.getTopLeft(find.text(n))];
+      for (var k = 0; k < at.length - 1; k++) {
+        expect(
+          w < 600 ? at[k].dx < at[k + 1].dx : at[k].dy < at[k + 1].dy,
+          isTrue,
+        );
       }
     });
 
@@ -120,17 +117,23 @@ void main() {
     });
   }
 
-  testWidgets('Ctrl and Meta digits select; 3 does nothing', (t) async {
+  testWidgets('Ctrl and Meta digits select; 6 does nothing', (t) async {
     final picked = await pump(t, 900);
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyEvent(LogicalKeyboardKey.digit2);
     await t.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await t.sendKeyEvent(LogicalKeyboardKey.digit6);
     await t.sendKeyEvent(LogicalKeyboardKey.digit3);
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await t.sendKeyEvent(LogicalKeyboardKey.digit2);
     await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    expect(picked, [Destination.games, Destination.home, Destination.games]);
+    expect(picked, [
+      Destination.games,
+      Destination.home,
+      Destination.activity,
+      Destination.games,
+    ]);
   });
 
   testWidgets('plain digits in a text field do not select', (t) async {
