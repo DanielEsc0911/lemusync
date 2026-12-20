@@ -513,8 +513,17 @@ async fn real_hosts_serve_twilight_princess() {
     let fetcher = lemusync_engine::art::HttpFetcher::new().unwrap();
     let report = fetch_plan(&plan, &fetcher, FetchMode::All).await.unwrap();
     println!("{report:?}");
-    assert_ne!(report.fetched.len(), 0);
-    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    // libretro must answer. GameTDB may time out on a slow link (its TLS handshake took
+    // about 10 s over a VPN on 2026-12-20); a network failure is retried later, never a miss.
+    for id in ["libretro-title", "libretro-snap", "libretro-boxart"] {
+        assert!(report.fetched.iter().any(|r| r.candidate == id), "{id}: {report:?}");
+    }
+    assert!(
+        report.failed.iter().all(|f| f.target.candidate.starts_with("gametdb")
+            && f.code == lemusync_engine::art::ArtCode::Network),
+        "{:?}",
+        report.failed
+    );
     let files: BTreeMap<_, _> = listing(&pc.root, &game_plan(&pc))
         .items
         .into_iter()

@@ -1,6 +1,6 @@
 # Game art
 
-> **Status:** Decided · **Related:** [rules](../../rules.md) (F1, F2, F3, B2, B3, P1, P2, P5, P6), [decisions](../../decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20) (D71–D74), [security](../security.md#network), [config-and-cli](../config-and-cli.md#config-file), [emulator-profiles](../emulator-profiles.md#schema-v1), [design-system](design-system.md#components) · **Code:** `crates/core/src/art.rs`, `crates/core/src/image_sniff.rs`, `crates/engine/src/art.rs`, `crates/engine/src/art_fetch.rs`, `crates/engine/src/remote.rs` (`art_plan`, wire conversions), `crates/api/src/lib.rs` (`ArtPlanReport`), `crates/api/src/wire.rs`, `crates/cli/src/art_cmd.rs` (plan: [library-art](../../progress/plans/library-art.md))
+> **Status:** Implemented · **Related:** [rules](../../rules.md) (F1, F2, F3, B2, B3, P1, P2, P5, P6), [decisions](../../decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20) (D71–D74), [security](../security.md#network), [config-and-cli](../config-and-cli.md#config-file), [emulator-profiles](../emulator-profiles.md#schema-v1), [design-system](design-system.md#components) · **Code:** `crates/core/src/art.rs`, `crates/core/src/image_sniff.rs`, `crates/engine/src/art.rs`, `crates/engine/src/art_fetch.rs`, `crates/engine/src/remote.rs` (`art_plan`, wire conversions), `crates/api/src/lib.rs` (`ArtPlanReport`), `crates/api/src/wire.rs`, `crates/cli/src/art_cmd.rs`, `crates/bridge/src/link/art.rs`, `app/lib/design/components/game_card.dart`, `app/lib/design/components/emulator_mark.dart`, `app/lib/screens/games/art_picker.dart`, `app/lib/screens/games/games_screen.dart`
 
 ## Purpose
 Make the library look like a shelf of cartridges: each game card shows an image on its label, and each card and the game detail show the emulator's icon. The image is downloaded art, another downloaded image the user picks, or the user's own file. Same in the app, the CLI and the config file (P5), on every platform (F1, F3).
@@ -85,11 +85,11 @@ The choice is the config key `art.choice.<emulator>.<game>` = `"<candidate id>"`
 - **Downloads turned off after being on:** cached and custom images keep showing.
 - **Two callers fetching at once:** atomic writes keep each file whole; the last one wins.
 - **Wrong maker guess for a disc-only Wii U game:** a 404, then a miss marker.
+- **A slow host:** a request past the 30 s cap is a network failure, retried on the next fetch, never a miss. On 2026-12-20 GameTDB took about 10 s for the TLS handshake and 14 s per image over a VPN, so its candidates can time out while libretro answers in under a second. Both hosts answered the generic `lemusync/<version>` user agent the same as curl's: no throttling (was V-ART-3, checked with the ignored real-host test in `crates/engine/tests/art.rs`).
 
 ## Verify
-- **V-ART-1:** the Dolphin icon's license (Dolphin's `COPYING` says most of the repo is GPL-2.0-or-later; the icon's own license is unconfirmed). Spike: before Task 5 of the plan ships.
+- **V-ART-1:** the Dolphin icon's license (Dolphin's `COPYING` says most of the repo is GPL-2.0-or-later; the icon's own license is unconfirmed). Spike: before the first public release; until then the icon ships with Dolphin's GPL-2.0-or-later text.
 - **V-ART-2:** the app and the daemon resolve the same `<data_dir>` under Flatpak and on Android. Spike: Phase 4 device pass.
-- **V-ART-3:** GameTDB and libretro accept the generic `lemusync/<version>` user agent without throttling. Spike: the ignored real-host test in the plan's Task 9.
 
 ## Open questions
 - SteamGridDB with a user-supplied key, for wide art.
