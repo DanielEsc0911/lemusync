@@ -33,6 +33,9 @@ pub fn new_entry(kind: ActivityKind, ts_ms: u64) -> ActivityEntry {
     }
 }
 
+/// The most entries one request returns, so a response stays small (B3).
+pub const MAX_LIMIT: u32 = 1000;
+
 /// Entries the writer queue holds before new ones are dropped.
 const QUEUE: usize = 256;
 /// Longest text field, in chars.
@@ -213,7 +216,7 @@ impl lemusync_host::Hooks for ActivityHooks {
         };
         let (log, limit, since_ms, kind) = (
             Arc::clone(&self.log),
-            usize::try_from(*limit).unwrap_or(usize::MAX),
+            usize::try_from((*limit).min(MAX_LIMIT)).unwrap_or(0),
             *since_ms,
             *kind,
         );
@@ -523,5 +526,31 @@ mod tests {
         let s = got(hooks.answer(&ask(10, Some(2), None)).await);
         assert_eq!(s.entries.len(), 2);
         assert!(hooks.answer(&Request::Status).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_request_never_returns_more_than_max_limit() {
+        use lemusync_api::Request;
+        use lemusync_host::Hooks;
+        let d = tempfile::tempdir().unwrap();
+        let l = std::sync::Arc::new(log(d.path()));
+        for i in 0..u64::from(MAX_LIMIT) + 50 {
+            l.append(e(ActivityKind::Sync, i));
+            if i % 200 == 0 {
+                l.flush(); // keep the bounded queue from dropping entries
+            }
+        }
+        l.flush();
+        let r = ActivityHooks::new(l)
+            .answer(&Request::Activity {
+                limit: u32::MAX,
+                since_ms: None,
+                kind: None,
+            })
+            .await;
+        let Some(lemusync_api::Response::Activity(a)) = r else {
+            panic!("{r:?}")
+        };
+        assert_eq!(a.entries.len(), MAX_LIMIT as usize);
     }
 }

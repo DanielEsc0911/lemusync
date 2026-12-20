@@ -66,7 +66,7 @@ enum Cmd {
         since: Option<String>,
         #[arg(long, value_enum)]
         kind: Option<activity_cmd::KindArg>,
-        #[arg(long, default_value_t = 50)]
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=1000))]
         limit: u32,
     },
     Games {

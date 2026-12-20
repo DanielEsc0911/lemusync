@@ -804,4 +804,12 @@ fn activity_is_registered_localized_and_needs_the_daemon() {
     }
     let bad = run(root.path(), "en_US.UTF-8", &["activity", "--kind", "nope"]);
     assert!(!bad.status.success());
+    for limit in ["0", "1001"] {
+        let bad = run(root.path(), "en_US.UTF-8", &["activity", "--limit", limit]);
+        assert_eq!(
+            bad.status.code(),
+            Some(2),
+            "--limit {limit} is out of range"
+        );
+    }
 }
