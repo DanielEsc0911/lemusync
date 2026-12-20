@@ -159,6 +159,13 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # flutter-action's setup.sh unpacks the SDK with `unzip`, which the
+      # windows-latest image no longer ships in Git Bash.
+      - name: Install unzip if missing
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip -y --no-progress
+          fi
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version-file: app/pubspec.yaml
