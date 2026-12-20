@@ -341,5 +341,10 @@
   "settingsStorageReadOnly": "Estos datos son de solo lectura aquí. Para cambiarlos, usa la línea de comandos:",
   "settingsStorageChange": "Cambiar de proveedor",
   "settingsStorageChangeNote": "Mover tus partidas a otro proveedor llegará en una versión posterior. Mientras tanto, tus partidas se quedan donde están.",
-  "settingsStorageFieldSemantics": "{label}: {value}"
+  "settingsStorageFieldSemantics": "{label}: {value}",
+  "gamesArtBanner": "¿Mostrar las imágenes de los juegos? Se descargan de GameTDB y libretro-thumbnails, que verán qué juegos tienes.",
+  "gamesArtTurnOn": "Activar",
+  "gamesArtNotNow": "Ahora no",
+  "settingsAdvancedArt": "Descargar imágenes de los juegos",
+  "settingsAdvancedArtHelp": "Las imágenes vienen de GameTDB y libretro-thumbnails. Esos sitios ven qué juegos tienes."
 }

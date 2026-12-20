@@ -23,6 +23,10 @@ Future<void> goldenMatrix(
     for (final loc in locales) {
       final locale = loc.languageCode;
       for (final size in sizes) {
+        // Decoded images of an earlier tree must not leak into this one.
+        PaintingBinding.instance.imageCache
+          ..clear()
+          ..clearLiveImages();
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         await tester.pumpWidget(
@@ -62,5 +66,24 @@ Future<void> goldenMatrix(
         );
       }
     }
+  }
+}
+
+/// Lets the file images on screen load for real (outside the fake clock) and
+/// pumps until each has a frame, up to about five seconds.
+Future<void> settleFileImages(WidgetTester tester) async {
+  bool pending() => tester
+      .widgetList<Image>(find.byType(Image))
+      .where((i) => i.image is ResizeImage)
+      .any((i) {
+        final state = tester.state(find.byWidget(i)) as dynamic;
+        // ignore: avoid_dynamic_calls
+        return state.toString().contains('frameNumber: null');
+      });
+  for (var i = 0; i < 50 && (i == 0 || pending()); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
   }
 }

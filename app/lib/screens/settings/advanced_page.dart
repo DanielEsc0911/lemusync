@@ -187,6 +187,39 @@ class _AdvancedPageState extends State<AdvancedPage> {
                   selected: adv.loaded && adv.conflictPolicy == p,
                   onTap: enabled ? () => _policy(p) : null,
                 ),
+              const SizedBox(height: LsSpace.lg),
+              MergeSemantics(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: LsSize.target),
+                  child: Row(
+                    spacing: LsSpace.md,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l.settingsAdvancedArt,
+                              style: LsType.body.copyWith(color: c.onSurface),
+                            ),
+                            Text(
+                              l.settingsAdvancedArtHelp,
+                              style: LsType.body.copyWith(
+                                color: c.onSurfaceMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        key: const ValueKey('art-download'),
+                        value: adv.artDownload,
+                        onChanged: enabled ? adv.setArtDownload : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               if (error != null) ...[
                 const SizedBox(height: LsSpace.md),
                 SetupError(

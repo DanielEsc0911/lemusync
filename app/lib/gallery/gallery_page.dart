@@ -66,7 +66,14 @@ class GalleryPage extends StatelessWidget {
     required this.onLocale,
     required this.overlay,
     required this.onOverlay,
+    this.horizontalArt,
+    this.verticalArt,
   });
+
+  /// Image files for the game card samples; without them those cards show
+  /// the placeholder.
+  final String? horizontalArt;
+  final String? verticalArt;
 
   final LsColors colors;
   final ValueChanged<LsColors> onColors;
@@ -94,7 +101,13 @@ class GalleryPage extends StatelessWidget {
       ('Status hero', (_) => const HeroesSection()),
       ('Banner', (_) => const BannersSection()),
       ('Device chip', (_) => const DeviceChipSection()),
-      ('Game card', (_) => const CardsSection()),
+      (
+        'Game card',
+        (_) => CardsSection(
+          horizontalArt: horizontalArt,
+          verticalArt: verticalArt,
+        ),
+      ),
       ('Empty and error states', (_) => const StatesSection()),
       ('Wizard step and secret field', (_) => const SetupSection()),
       ('Timeline, lease, compare and confirm', (_) => const FlowSection()),

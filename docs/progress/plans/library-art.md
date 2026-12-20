@@ -324,7 +324,7 @@ Branch after Tasks 5 and 6 are merged.
 - Modify `app/lib/gallery/component_sections.dart`: cards with horizontal art, vertical art and no art.
 - Modify `app_en.arb` and `app_es.arb`; add tests and goldens under `app/test/`.
 
-- [ ] **Step 1:** Failing tests:
+- [x] **Step 1:** Failing tests:
   - A card with art shows an `Image` with `cacheWidth` set.
   - A card without art shows the placeholder, and its height equals that of a card with art in the same grid.
   - The banner appears only when `art.download` is unset, and each button writes its value.
@@ -332,10 +332,10 @@ Branch after Tasks 5 and 6 are merged.
   - The Settings switch writes `art.download`.
   - Goldens for the three card variants in light and dark, with small fixture images under `app/test/fixtures/art/`.
   - The existing perf test still meets the frame budget with art on every card.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cd app && flutter test` green; open every new or changed golden.
-- [ ] **Step 5:** `just check`; commit `feat(app): game art on library cards, opt-in and setting`; tick.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cd app && flutter test` green; open every new or changed golden.
+- [x] **Step 5:** `just check`; commit `feat(app): game art on library cards, opt-in and setting`; tick.
 
 ### Task 8: image picker and custom upload
 

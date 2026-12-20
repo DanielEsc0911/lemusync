@@ -1671,5 +1671,25 @@
         "type": "String"
       }
     }
+  },
+  "gamesArtBanner": "Show game art? It's downloaded from GameTDB and libretro-thumbnails. They see which games you have.",
+  "@gamesArtBanner": {
+    "description": "Games screen banner asking once whether to download game images."
+  },
+  "gamesArtTurnOn": "Turn on",
+  "@gamesArtTurnOn": {
+    "description": "Banner button that allows downloading game art."
+  },
+  "gamesArtNotNow": "Not now",
+  "@gamesArtNotNow": {
+    "description": "Banner button that declines downloading game art."
+  },
+  "settingsAdvancedArt": "Download game art",
+  "@settingsAdvancedArt": {
+    "description": "Label of the switch that allows downloading game images."
+  },
+  "settingsAdvancedArtHelp": "Images come from GameTDB and libretro-thumbnails. Those sites see which games you have.",
+  "@settingsAdvancedArtHelp": {
+    "description": "Help line under the game art switch, naming both hosts."
   }
 }

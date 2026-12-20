@@ -109,17 +109,22 @@ class BannersSection extends StatelessWidget {
 }
 
 class CardsSection extends StatelessWidget {
-  const CardsSection({super.key});
+  const CardsSection({super.key, this.horizontalArt, this.verticalArt});
+
+  final String? horizontalArt;
+  final String? verticalArt;
 
   GameCard _game(
     LsStatus s, {
     bool selected = false,
     String emulator = 'Ryujinx',
     String? id,
+    String? art,
   }) => GameCard(
     title: 'Mario Kart 8 Deluxe',
     emulator: emulator,
     emulatorId: id,
+    art: art,
     status: s,
     selected: selected,
     lastSynced: '2 min ago',
@@ -133,6 +138,24 @@ class CardsSection extends StatelessWidget {
     spacing: LsSpace.md,
     runSpacing: LsSpace.md,
     children: [
+      SizedBox(
+        width: _card,
+        child: _game(
+          LsStatus.synced,
+          emulator: 'Dolphin',
+          id: 'dolphin',
+          art: horizontalArt,
+        ),
+      ),
+      SizedBox(
+        width: _card,
+        child: _game(
+          LsStatus.synced,
+          emulator: 'Cemu',
+          id: 'cemu',
+          art: verticalArt,
+        ),
+      ),
       for (final s in LsStatus.values) SizedBox(width: _card, child: _game(s)),
       SizedBox(width: _card, child: _game(LsStatus.synced, selected: true)),
       SizedBox(

@@ -23,11 +23,13 @@ dto.GameEntry entry(
   String emulator = 'ryujinx',
   bool launchable = true,
   List<int?> streams = const [],
+  String? art,
 }) => dto.GameEntry(
   emulator: emulator,
   key: key,
   name: name,
   launchable: launchable,
+  art: art,
   streams: [
     for (var i = 0; i < streams.length; i++)
       dto.PlayerStreamDto(

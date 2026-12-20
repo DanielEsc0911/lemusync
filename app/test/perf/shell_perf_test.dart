@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
@@ -68,7 +70,19 @@ void main() {
     link.emit(
       dto.LinkEvent.games(
         dto.GamesDto(
-          games: [for (var i = 0; i < 40; i++) entry('g$i', name: 'Game $i')],
+          // Art on every card: the budget below holds with images.
+          games: [
+            for (var i = 0; i < 40; i++)
+              entry(
+                'g$i',
+                name: 'Game $i',
+                art: File(
+                  i.isEven
+                      ? 'test/fixtures/art/horizontal.png'
+                      : 'test/fixtures/art/vertical.png',
+                ).absolute.path,
+              ),
+          ],
           recent: [for (var i = 0; i < 8; i++) recentGame('g$i', name: 'G$i')],
         ),
       ),

@@ -68,7 +68,8 @@ The choice is the config key `art.choice.<emulator>.<game>` = `"<candidate id>"`
 ## UI
 - The card's label recess holds a 2:1 image area, always reserved, so card heights stay equal with or without art. Horizontal images are cropped to fill it; vertical images are contained whole.
 - The image is `Image.file` with `cacheWidth` set to logical width × device pixel ratio, `gaplessPlayback` and an error builder showing the placeholder. The fade-in uses the motion tokens and is skipped under reduced motion.
-- The placeholder is the emulator mark on the sunken surface.
+- The placeholder is the emulator mark (`LsSize.iconLg`) centred on the sunken surface, shown with no art or when the file fails to load. The image is decorative (`ExcludeSemantics`); the card's label is unchanged.
+- The Games screen reads `art.download` when it opens: unset shows the banner, `true` runs `art fetch` once in the background and refetches the games when something was fetched. Errors are quiet.
 - The emulator mark (D74): a bundled 256 px PNG per profile id in `app/assets/emulators/`, with its license text in `app/assets/licenses/` and on the license page. An emulator without one gets the Lucide gamepad. Console logos are not shipped.
 - The opt-in banner on the Games screen asks once: "Show game art? It's downloaded from GameTDB and libretro-thumbnails. They see which games you have." (Turn on / Not now). The answer is saved either way. Settings → Advanced has the same switch.
 - The picker in game detail offers Automatic, each candidate that is cached or can be fetched, and Upload your own image, with the recommended size and file size shown.

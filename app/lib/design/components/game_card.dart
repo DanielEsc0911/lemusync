@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../icons.dart';
 import '../status.dart';
 import '../tokens/colors.g.dart';
+import '../tokens/motion.g.dart';
 import '../tokens/shape.g.dart';
 import '../tokens/size.g.dart';
 import '../tokens/space.g.dart';
@@ -21,6 +24,7 @@ class GameCard extends StatelessWidget {
     required this.title,
     required this.emulator,
     this.emulatorId,
+    this.art,
     this.status = LsStatus.synced,
     this.lastSynced,
     this.lease,
@@ -36,6 +40,11 @@ class GameCard extends StatelessWidget {
 
   /// The profile id, for the emulator icon. Without it the gamepad shows.
   final String? emulatorId;
+
+  /// A file in the app's art cache for the 2:1 image area; without it, or
+  /// when it can't be read, the emulator mark shows. The area is always
+  /// reserved, so cards keep one height.
+  final String? art;
   final LsStatus status;
 
   /// Preformatted time, for example "2 min ago".
@@ -94,6 +103,14 @@ class GameCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: LsSpace.xs,
               children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: _CardArt(
+                    key: const ValueKey('game-card-art'),
+                    path: art,
+                    emulatorId: emulatorId ?? '',
+                  ),
+                ),
                 // Two title lines are always reserved, so every card in a list
                 // is as tall as the next one, whatever the title length.
                 ConstrainedBox(
@@ -276,6 +293,100 @@ class GameCard extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The 2:1 image area: horizontal art cropped to fill, vertical art whole on
+/// the sunken surface, the emulator mark when there is none or it fails.
+class _CardArt extends StatefulWidget {
+  const _CardArt({super.key, required this.path, required this.emulatorId});
+
+  final String? path;
+  final String emulatorId;
+
+  @override
+  State<_CardArt> createState() => _CardArtState();
+}
+
+class _CardArtState extends State<_CardArt> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  String? _resolved;
+  int? _resolvedPx;
+  bool _horizontal = true;
+
+  void _resolve(ImageProvider provider, String path, int px) {
+    if (_resolved == path && _resolvedPx == px) return;
+    _unlisten();
+    _resolved = path;
+    _resolvedPx = px;
+    final listener = ImageStreamListener((info, _) {
+      final horizontal = info.image.width >= info.image.height;
+      if (mounted && horizontal != _horizontal) {
+        setState(() => _horizontal = horizontal);
+      }
+    }, onError: (_, _) {});
+    _listener = listener;
+    _stream = provider.resolve(ImageConfiguration.empty)..addListener(listener);
+  }
+
+  void _unlisten() {
+    final listener = _listener;
+    if (listener != null) _stream?.removeListener(listener);
+    _stream = null;
+    _listener = null;
+  }
+
+  @override
+  void dispose() {
+    _unlisten();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).extension<LsColors>()!;
+    final placeholder = Center(
+      child: EmulatorMark(emulator: widget.emulatorId, size: LsSize.iconLg),
+    );
+    final path = widget.path;
+    Widget content = placeholder;
+    if (path != null) {
+      content = LayoutBuilder(
+        builder: (context, box) {
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          final px = (box.maxWidth * dpr).ceil();
+          final provider = ResizeImage(FileImage(File(path)), width: px);
+          _resolve(provider, path, px);
+          final reduce = MediaQuery.disableAnimationsOf(context);
+          return Image(
+            image: provider,
+            fit: _horizontal ? BoxFit.cover : BoxFit.contain,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            frameBuilder: (context, child, frame, sync) {
+              if (reduce || sync) return child;
+              return AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: LsMotion.medium,
+                curve: LsMotion.standard,
+                child: child,
+              );
+            },
+            errorBuilder: (_, _, _) => placeholder,
+          );
+        },
+      );
+    }
+    return ExcludeSemantics(
+      child: AspectRatio(
+        aspectRatio: 2,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(LsShape.radiusSm),
+          child: ColoredBox(color: c.surfaceSunken, child: content),
         ),
       ),
     );

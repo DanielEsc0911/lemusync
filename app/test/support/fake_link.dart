@@ -283,6 +283,7 @@ class FakeDaemonLink implements DaemonLink {
     if (key.startsWith('notifications.') && (v == 'true' || v == 'false')) {
       return v;
     }
+    if (key == 'art.download' && (v == 'true' || v == 'false')) return v;
     if (key == 'leases.ttl_secs' && int.tryParse(v) != null) return v;
     return jsonEncode(v);
   }

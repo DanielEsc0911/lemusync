@@ -21,6 +21,8 @@ Widget _page() => Builder(
       onLocale: (_) {},
       overlay: false,
       onOverlay: (_) {},
+      horizontalArt: File('test/fixtures/art/horizontal.png').absolute.path,
+      verticalArt: File('test/fixtures/art/vertical.png').absolute.path,
     ),
   ),
 );
@@ -31,6 +33,7 @@ Future<void> _scrollTo(WidgetTester t, String title) async {
   await t.scrollUntilVisible(find.text(title), 400, scrollable: scrollable);
   await Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.1);
   await t.pump();
+  await settleFileImages(t);
 }
 
 void main() {
