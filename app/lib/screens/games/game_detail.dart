@@ -319,6 +319,8 @@ class _GameDetailState extends State<GameDetail> {
                               Flexible(
                                 child: Text(
                                   widget.emulator,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: LsType.caption.copyWith(
                                     color: c.onSurfaceMuted,
                                   ),
