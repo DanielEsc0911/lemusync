@@ -476,6 +476,46 @@ fn games_lists_detected_games_offline_in_both_languages() {
     assert_eq!(json["games"][0]["name"], "Synthetic Game");
 }
 
+#[test]
+fn games_search_filters_and_reports_no_match() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+    cemu_with_a_game(r);
+    let out = run(r, "en_US.UTF-8", &["games", "--search", "SYNTH"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Synthetic Game"));
+    let out = run(r, "en_US.UTF-8", &["games", "--search", "1FFF"]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Synthetic Game"));
+    let out = run(r, "en_US.UTF-8", &["games", "--search", "zzz"]);
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("No games match “zzz”."), "{text}");
+    assert!(!text.contains("No games found"), "{text}");
+    let es = run(r, "es_MX.UTF-8", &["games", "--search", "zzz"]);
+    assert!(String::from_utf8_lossy(&es.stdout).contains("Ningún juego coincide con “zzz”."));
+    let out = run(r, "en_US.UTF-8", &["--json", "games", "--search", "zzz"]);
+    assert!(out.status.success(), "{out:?}");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json, serde_json::json!({"api_version": 1, "games": []}));
+}
+
+#[test]
+fn games_search_conflicts_with_subcommands() {
+    let root = tempfile::tempdir().unwrap();
+    let out = run(
+        root.path(),
+        "en_US.UTF-8",
+        &["games", "alias", "a", "b", "--search", "x"],
+    );
+    assert!(!out.status.success(), "{out:?}");
+    let out = run(
+        root.path(),
+        "en_US.UTF-8",
+        &["games", "--search", "x", "aliases"],
+    );
+    assert!(!out.status.success(), "{out:?}");
+}
+
 /// Another synthetic game next to the one `cemu_with_a_game` made.
 fn add_game(root: &Path, folder: &str, title: &str, name: &str) {
     let game = root.join("games").join(folder);

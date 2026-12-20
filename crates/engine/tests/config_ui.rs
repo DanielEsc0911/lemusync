@@ -53,7 +53,7 @@ fn defaults_then_valid_values_persist_and_round_trip() {
     assert!(!c.notifications.enabled && c.notifications.synced);
     assert_eq!(
         e.config_get("ui").unwrap(),
-        json!({"theme": "dark", "language": "es"})
+        json!({"theme": "dark", "language": "es", "games.sort": "attention"})
     );
     e.config_unset("ui.theme").unwrap();
     assert_eq!(e.config_get("ui.theme").unwrap(), json!("system"));
@@ -99,6 +99,7 @@ fn hand_edited_bad_values_are_a_config_error_and_comments_survive_set() {
     let text = std::fs::read_to_string(&path).unwrap();
     for bad in [
         "[ui]\ntheme = \"nope\"\n",
+        "[ui.games]\nsort = \"played\"\n",
         "[ui]\nlanguage = \"fr\"\n",
         "[notifications]\nenabled = \"yes\"\n",
     ] {
@@ -141,7 +142,7 @@ fn an_untouched_config_writes_no_ui_or_notifications_section() {
     );
     assert_eq!(
         e.config_get("ui").unwrap(),
-        json!({"theme": "system", "language": "system"})
+        json!({"theme": "system", "language": "system", "games.sort": "attention"})
     );
 }
 
@@ -188,4 +189,24 @@ fn unset_restores_every_default() {
     }
     let after: Vec<_> = keys.iter().map(|k| e.config_get(k).unwrap()).collect();
     assert_eq!(after, defaults);
+}
+
+#[test]
+fn games_sort_defaults_round_trips_and_refuses_bad_values() {
+    let (_r, mut pc) = pc();
+    let e = &mut pc.engine;
+    assert_eq!(e.config_get("ui.games.sort").unwrap(), json!("attention"));
+    for v in ["name", "synced", "attention"] {
+        e.config_set("ui.games.sort", &[v.into()]).unwrap();
+        assert_eq!(e.config_get("ui.games.sort").unwrap(), json!(v));
+    }
+    e.config_set("ui.games.sort", &["name".into()]).unwrap();
+    let text = std::fs::read_to_string(e.config_path()).unwrap();
+    assert!(lemusync_engine::LocalConfig::parse(&text).is_ok());
+    assert_eq!(
+        usage(e.config_set("ui.games.sort", &["bogus".into()])),
+        "config_bad_value:ui.games.sort"
+    );
+    e.config_unset("ui.games.sort").unwrap();
+    assert_eq!(e.config_get("ui.games.sort").unwrap(), json!("attention"));
 }
