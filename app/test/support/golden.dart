@@ -23,7 +23,8 @@ Future<void> goldenMatrix(
     for (final loc in locales) {
       final locale = loc.languageCode;
       for (final size in sizes) {
-        // Decoded images of an earlier tree must not leak into this one.
+        // Keeps the file-image variants independent across the matrix: the test
+        // binding would otherwise hand one variant's decoded image to the next.
         PaintingBinding.instance.imageCache
           ..clear()
           ..clearLiveImages();
@@ -72,14 +73,19 @@ Future<void> goldenMatrix(
 /// Lets the file images on screen load for real (outside the fake clock) and
 /// pumps until each has a frame, up to about five seconds.
 Future<void> settleFileImages(WidgetTester tester) async {
-  bool pending() => tester
-      .widgetList<Image>(find.byType(Image))
-      .where((i) => i.image is ResizeImage)
-      .any((i) {
-        final state = tester.state(find.byWidget(i)) as dynamic;
-        // ignore: avoid_dynamic_calls
-        return state.toString().contains('frameNumber: null');
-      });
+  // A file image is loaded once the image cache holds a live image for it.
+  bool pending() {
+    final cache = PaintingBinding.instance.imageCache;
+    return tester
+        .widgetList<Image>(find.byType(Image))
+        .where((i) => i.image is ResizeImage)
+        .any(
+          (i) =>
+              cache.statusForKey(i.image).keepAlive == false &&
+              !cache.statusForKey(i.image).live,
+        );
+  }
+
   for (var i = 0; i < 50 && (i == 0 || pending()); i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),

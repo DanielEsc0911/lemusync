@@ -50,8 +50,40 @@ void main() {
     );
     final provider = img.image as ResizeImage;
     final area = t.getSize(find.byKey(const ValueKey('game-card-art'))).width;
-    expect(provider.width, (area * 2).ceil());
+    expect(provider.width, ((area * 2) / 128).ceil() * 128);
     expect(img.gaplessPlayback, isTrue);
+  });
+
+  testWidgets('the fit follows the shown image', (t) async {
+    // An earlier test left a load pending under the fake clock.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    BoxFit fit() => t
+        .widget<Image>(
+          find.descendant(
+            of: find.byKey(const ValueKey('game-card-art')),
+            matching: find.byType(Image),
+          ),
+        )
+        .fit!;
+    await t.pumpWidget(_app(_card(art: _h)));
+    for (var i = 0; i < 20; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await t.pump();
+    }
+    expect(fit(), BoxFit.cover);
+    await t.pumpWidget(_app(_card(art: _v)));
+    expect(fit(), BoxFit.contain);
+    for (var i = 0; i < 20; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await t.pump();
+    }
+    expect(fit(), BoxFit.contain);
   });
 
   testWidgets('without art the placeholder shows the emulator mark', (t) async {

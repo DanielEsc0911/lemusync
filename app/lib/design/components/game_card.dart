@@ -311,26 +311,49 @@ class _CardArt extends StatefulWidget {
   State<_CardArt> createState() => _CardArtState();
 }
 
+/// Decode width step, in physical pixels.
+const _step = 128;
+
 class _CardArtState extends State<_CardArt> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
-  String? _resolved;
-  int? _resolvedPx;
-  bool _horizontal = true;
 
-  void _resolve(ImageProvider provider, String path, int px) {
-    if (_resolved == path && _resolvedPx == px) return;
+  /// The path whose shape is known, and whether it is horizontal. Fit uses
+  /// cover only when this matches the path on screen.
+  String? _shapePath;
+  bool _horizontal = false;
+  bool _resolving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _detect();
+  }
+
+  @override
+  void didUpdateWidget(_CardArt old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) _detect();
+  }
+
+  /// Reads the shape from a small decode, outside layout. A cached image
+  /// answers synchronously, so then no setState is needed.
+  void _detect() {
     _unlisten();
-    _resolved = path;
-    _resolvedPx = px;
+    final path = widget.path;
+    if (path == null) return;
     final listener = ImageStreamListener((info, _) {
-      final horizontal = info.image.width >= info.image.height;
-      if (mounted && horizontal != _horizontal) {
-        setState(() => _horizontal = horizontal);
-      }
+      _shapePath = path;
+      _horizontal = info.image.width >= info.image.height;
+      if (!_resolving && mounted) setState(() {});
     }, onError: (_, _) {});
     _listener = listener;
-    _stream = provider.resolve(ImageConfiguration.empty)..addListener(listener);
+    _resolving = true;
+    _stream = ResizeImage(
+      FileImage(File(path)),
+      width: _step,
+    ).resolve(ImageConfiguration.empty)..addListener(listener);
+    _resolving = false;
   }
 
   void _unlisten() {
@@ -358,13 +381,14 @@ class _CardArtState extends State<_CardArt> {
       content = LayoutBuilder(
         builder: (context, box) {
           final dpr = MediaQuery.devicePixelRatioOf(context);
-          final px = (box.maxWidth * dpr).ceil();
+          // Whole steps, so a window drag reuses cache entries.
+          final px = ((box.maxWidth * dpr) / _step).ceil() * _step;
           final provider = ResizeImage(FileImage(File(path)), width: px);
-          _resolve(provider, path, px);
+          final cover = _shapePath == path && _horizontal;
           final reduce = MediaQuery.disableAnimationsOf(context);
           return Image(
             image: provider,
-            fit: _horizontal ? BoxFit.cover : BoxFit.contain,
+            fit: cover ? BoxFit.cover : BoxFit.contain,
             gaplessPlayback: true,
             filterQuality: FilterQuality.medium,
             frameBuilder: (context, child, frame, sync) {

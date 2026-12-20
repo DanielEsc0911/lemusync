@@ -342,7 +342,7 @@
   "settingsStorageChange": "Cambiar de proveedor",
   "settingsStorageChangeNote": "Mover tus partidas a otro proveedor llegará en una versión posterior. Mientras tanto, tus partidas se quedan donde están.",
   "settingsStorageFieldSemantics": "{label}: {value}",
-  "gamesArtBanner": "¿Mostrar las imágenes de los juegos? Se descargan de GameTDB y libretro-thumbnails, que verán qué juegos tienes.",
+  "gamesArtBanner": "¿Mostrar las imágenes de los juegos? Se descargan de GameTDB y libretro-thumbnails, y esos sitios pueden ver qué juegos tienes.",
   "gamesArtTurnOn": "Activar",
   "gamesArtNotNow": "Ahora no",
   "settingsAdvancedArt": "Descargar imágenes de los juegos",
