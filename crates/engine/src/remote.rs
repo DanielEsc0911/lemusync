@@ -266,6 +266,8 @@ pub(crate) async fn run(engine: &mut Engine, r: Request) -> Option<Result<Respon
         | Request::Subscribe
         | Request::Shutdown
         | Request::Play { .. }
+        // The daemon answers it from its own log; the engine does no file-log I/O (D67).
+        | Request::Activity { .. }
         | Request::Answer(_) => return None,
     };
     Some(out)

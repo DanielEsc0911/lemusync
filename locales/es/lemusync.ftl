@@ -485,7 +485,7 @@ pause-done-for = { $minutes ->
 resume-done = Sincronización reanudada.
 status-daemon = Servicio en segundo plano: { $state }
 error-daemon = Falló el servicio en segundo plano: { $detail }
-error-usage-daemon_not_running = El daemon no está en ejecución, así que no hay nada que pausar ni reanudar. Inícialo con `lemusync service start`.
+error-usage-daemon_not_running = El daemon no está en ejecución, así que este comando no puede ejecutarse. Inícialo con `lemusync service start`.
 error-usage-daemon_running_oauth = El inicio de sesión de Google Drive se hace en esta terminal, no en el daemon. Ejecuta `lemusync service stop`, inicia sesión y luego `lemusync service start`.
 error-usage-daemon_older = El daemon en ejecución es más antiguo que este lemusync y no conoce este comando. Reinícialo: `lemusync service stop` y luego `lemusync service start` (o `systemctl --user restart lemusyncd`).
 error-usage-duration_invalid = "{ $detail }" no es una duración. Usa p. ej. 30m, 1h o 1h30m.
@@ -507,3 +507,16 @@ devices-line = { $name } · { $seen }{ $this ->
 devices-session = {"  "}jugando: { $stream } · { $player }
 devices-seen = visto hace { $ago } { $unit }
 devices-seen-unknown = visto por última vez: desconocido
+
+## activity
+help-activity = Muestra la actividad reciente del daemon: sincronizaciones, conflictos, restauraciones y errores, de la más nueva a la más antigua.
+help-activity-since = Solo entradas de hace este tiempo o menos, p. ej. 30m, 2h, 7d.
+help-activity-kind = Solo entradas de este tipo.
+help-activity-limit = Máximo de entradas que se muestran.
+activity-none = Todavía no hay actividad.
+activity-ago = hace { $ago } { $unit }
+activity-kind-sync = Sincronizado
+activity-kind-conflict = Conflicto
+activity-kind-restore = Restaurado
+activity-kind-resolve = Resuelto
+activity-kind-error = Error

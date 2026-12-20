@@ -6,9 +6,9 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
-use serde::{Deserialize, Serialize};
+use lemusync_api::{ActivityEntry, ActivityKind, ActivityReport, ErrorBody, Request, Response};
 
 use crate::logging::{KEEP, MAX_BYTES, RotatingFile};
 
@@ -17,61 +17,20 @@ pub const FILE_NAME: &str = "activity.jsonl";
 /// Entry shape version.
 pub const FORMAT: u32 = 1;
 
-/// What happened.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ActivityKind {
-    Sync,
-    Conflict,
-    Restore,
-    Resolve,
-    Error,
-}
-
-/// One log line.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ActivityEntry {
-    pub format: u32,
-    pub ts_ms: u64,
-    pub kind: ActivityKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub game: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub emulator: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub player: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-}
-
-impl ActivityEntry {
-    /// A bare entry of `kind` at `ts_ms`.
-    #[must_use]
-    pub fn new(kind: ActivityKind, ts_ms: u64) -> Self {
-        Self {
-            format: FORMAT,
-            ts_ms,
-            kind,
-            game: None,
-            emulator: None,
-            player: None,
-            device: None,
-            detail: None,
-            code: None,
-        }
+/// A bare entry of `kind` at `ts_ms`.
+#[must_use]
+pub fn new_entry(kind: ActivityKind, ts_ms: u64) -> ActivityEntry {
+    ActivityEntry {
+        format: FORMAT,
+        ts_ms,
+        kind,
+        game: None,
+        emulator: None,
+        player: None,
+        device: None,
+        detail: None,
+        code: None,
     }
-}
-
-/// The reader's answer. (Task 5 may move this into `lemusync-api` as the wire shape.)
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ActivityReport {
-    pub api_version: u32,
-    /// Newest first.
-    pub entries: Vec<ActivityEntry>,
 }
 
 /// Entries the writer queue holds before new ones are dropped.
@@ -219,6 +178,59 @@ impl ActivityLog {
     }
 }
 
+/// The daemon's serve hooks: answers `Request::Activity` from the log (D67), runs the blocking
+/// read off the async runtime, and leaves every other request to the service.
+pub struct ActivityHooks {
+    log: Arc<ActivityLog>,
+}
+
+impl ActivityHooks {
+    #[must_use]
+    pub fn new(log: Arc<ActivityLog>) -> Self {
+        Self { log }
+    }
+}
+
+impl lemusync_host::Hooks for ActivityHooks {
+    fn before<'a>(&'a self, _: &'a Request) -> lemusync_host::BeforeFuture<'a> {
+        Box::pin(async { Ok(None) })
+    }
+    fn after<'a>(
+        &'a self,
+        _: &'a Request,
+        _: Option<lemusync_host::Ticket>,
+    ) -> lemusync_host::HookFuture<'a> {
+        Box::pin(async {})
+    }
+    fn answer<'a>(&'a self, req: &'a Request) -> lemusync_host::AnswerFuture<'a> {
+        let Request::Activity {
+            limit,
+            since_ms,
+            kind,
+        } = req
+        else {
+            return Box::pin(async { None });
+        };
+        let (log, limit, since_ms, kind) = (
+            Arc::clone(&self.log),
+            usize::try_from(*limit).unwrap_or(usize::MAX),
+            *since_ms,
+            *kind,
+        );
+        Box::pin(async move {
+            let read = tokio::task::spawn_blocking(move || log.read(limit, since_ms, kind)).await;
+            Some(match read {
+                Ok(report) => Response::Activity(report),
+                Err(e) => Response::Error(ErrorBody {
+                    code: "internal".to_owned(),
+                    message: format!("activity read failed: {e}"),
+                    detail: None,
+                }),
+            })
+        })
+    }
+}
+
 fn write_loop(rx: &mpsc::Receiver<Msg>, path: &Path, max: u64, keep: usize) {
     let mut file: Option<RotatingFile> = None;
     while let Ok(msg) = rx.recv() {
@@ -289,7 +301,7 @@ mod tests {
     }
 
     fn e(kind: ActivityKind, ts: u64) -> ActivityEntry {
-        ActivityEntry::new(kind, ts)
+        new_entry(kind, ts)
     }
 
     #[test]
@@ -482,5 +494,34 @@ mod tests {
                 .unwrap()
                 .contains("abc123secret")
         );
+    }
+
+    #[tokio::test]
+    async fn an_activity_request_is_answered_from_the_log() {
+        use lemusync_api::Request;
+        use lemusync_host::Hooks;
+        let d = tempfile::tempdir().unwrap();
+        let l = std::sync::Arc::new(log(d.path()));
+        l.append(e(ActivityKind::Sync, 1));
+        l.append(e(ActivityKind::Conflict, 2));
+        l.append(e(ActivityKind::Conflict, 3));
+        l.flush();
+        let hooks = ActivityHooks::new(l);
+        let ask = |limit, since_ms, kind| Request::Activity {
+            limit,
+            since_ms,
+            kind,
+        };
+        let got = |r: Option<lemusync_api::Response>| match r {
+            Some(lemusync_api::Response::Activity(a)) => a,
+            other => panic!("not an activity answer: {other:?}"),
+        };
+        let all = got(hooks.answer(&ask(10, None, None)).await);
+        assert_eq!(all.entries.len(), 3);
+        let c = got(hooks.answer(&ask(5, None, Some(ActivityKind::Sync))).await);
+        assert_eq!(c.entries.iter().map(|x| x.ts_ms).collect::<Vec<_>>(), [1]);
+        let s = got(hooks.answer(&ask(10, Some(2), None)).await);
+        assert_eq!(s.entries.len(), 2);
+        assert!(hooks.answer(&Request::Status).await.is_none());
     }
 }

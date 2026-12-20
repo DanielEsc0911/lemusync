@@ -5,6 +5,7 @@ use lemusync_api::DevicesReport;
 
 use crate::games_cmd::label;
 use crate::i18n::{I18n, s};
+use crate::timefmt::ago;
 
 pub fn print(t: &I18n, r: &DevicesReport, now_ms: u64) {
     for l in render(t, r, now_ms) {
@@ -48,16 +49,6 @@ fn render(t: &I18n, r: &DevicesReport, now_ms: u64) -> Vec<String> {
         }
     }
     out
-}
-
-/// Seconds as the largest whole unit: `s`, `min`, `h` or `d` (the same symbols in en and es).
-fn ago(secs: u64) -> (u64, &'static str) {
-    match secs {
-        0..60 => (secs, "s"),
-        60..3_600 => (secs / 60, "min"),
-        3_600..86_400 => (secs / 3_600, "h"),
-        _ => (secs / 86_400, "d"),
-    }
 }
 
 #[cfg(test)]

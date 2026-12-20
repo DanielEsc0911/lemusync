@@ -6,4 +6,6 @@ mod mirror;
 mod serve;
 
 pub use mirror::{Entry, FakeTree, Mirror, Report, TreeFs};
-pub use serve::{BeforeFuture, HookFuture, Hooks, NoHooks, Ticket, serve, touches_saves};
+pub use serve::{
+    AnswerFuture, BeforeFuture, HookFuture, Hooks, NoHooks, Ticket, serve, touches_saves,
+};

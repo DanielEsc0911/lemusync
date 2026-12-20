@@ -398,6 +398,63 @@ pub struct DeviceSession {
     pub since_ms: u64,
 }
 
+/// Result of `lemusync activity` (activity spec). The daemon's local log, newest first.
+///
+/// `--json` example: `{"api_version":1,"entries":[{"format":1,"ts_ms":5,"kind":"sync",
+/// "game":"botw"}]}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityReport {
+    /// Shape version, always `API_VERSION`.
+    pub api_version: u32,
+    /// Newest first.
+    pub entries: Vec<ActivityEntry>,
+}
+
+/// What happened (activity spec).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityKind {
+    /// A sync moved saves.
+    Sync,
+    /// Two devices changed the same save.
+    Conflict,
+    /// A version was restored.
+    Restore,
+    /// A conflict was resolved.
+    Resolve,
+    /// Something failed.
+    Error,
+}
+
+/// One activity log line. Text fields are redacted and carry no paths (B2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityEntry {
+    /// Entry shape version.
+    pub format: u32,
+    /// When, ms since the epoch.
+    pub ts_ms: u64,
+    /// What happened.
+    pub kind: ActivityKind,
+    /// Game key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
+    /// Emulator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emulator: Option<String>,
+    /// Player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player: Option<String>,
+    /// Device name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// Short redacted text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Stable error code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
 /// One alias on this device (config-and-cli §Game references).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AliasInfo {

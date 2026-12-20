@@ -19,7 +19,7 @@ use lemusync_engine::ServiceHandle;
 use lemusync_ipc::Server;
 use tokio::sync::{broadcast, mpsc};
 
-use crate::activity::{ActivityEntry, ActivityKind, ActivityLog};
+use crate::activity::{ActivityLog, new_entry};
 use crate::i18n::{I18n, s as fs};
 use crate::notices::{Coalescer, NoticeEvent, notice};
 use crate::platform::{
@@ -27,6 +27,7 @@ use crate::platform::{
     start_power, start_tray,
 };
 use crate::view::{ErrorKind, SessionInput, StatusInput, ViewState, tray_view};
+use lemusync_api::{ActivityEntry, ActivityKind};
 
 /// The whole suspend checkpoint, ack included (reliability §Sleep and resume: logind's
 /// `InhibitDelayMaxUSec` is 5 s by default).
@@ -159,14 +160,14 @@ impl ActivityState {
 pub fn activity_for(e: &Event, st: &mut ActivityState, now: u64) -> Option<ActivityEntry> {
     match e {
         Event::ConflictDetected(c) => {
-            let mut a = ActivityEntry::new(ActivityKind::Conflict, now);
+            let mut a = new_entry(ActivityKind::Conflict, now);
             a.game = Some(c.name.clone().unwrap_or_else(|| c.game.clone()));
             a.emulator = Some(c.emulator.clone());
             a.player = Some(c.player.clone());
             Some(a)
         }
         Event::Error(b) => {
-            let mut a = ActivityEntry::new(ActivityKind::Error, now);
+            let mut a = new_entry(ActivityKind::Error, now);
             a.code = Some(b.code.clone());
             a.detail = Some(b.message.clone());
             Some(a)
@@ -187,7 +188,7 @@ pub fn activity_for(e: &Event, st: &mut ActivityState, now: u64) -> Option<Activ
             if moved.is_empty() {
                 return None;
             }
-            let mut a = ActivityEntry::new(ActivityKind::Sync, ts);
+            let mut a = new_entry(ActivityKind::Sync, ts);
             if let [(player, emulator, game)] = moved.as_slice() {
                 a.player = Some(player.clone());
                 a.emulator = Some(emulator.clone());
@@ -539,11 +540,12 @@ pub async fn run(
     activity: ActivityLog,
     shutdown: impl Future<Output = ()>,
 ) {
+    let activity = std::sync::Arc::new(activity);
     let (quit_tx, mut quit_rx) = mpsc::channel(1);
     let ipc = tokio::spawn(lemusync_host::serve(
         server,
         handle.clone(),
-        std::sync::Arc::new(lemusync_host::NoHooks),
+        std::sync::Arc::new(crate::activity::ActivityHooks::new(activity.clone())),
         quit_tx,
     ));
     let mut events = handle.subscribe();

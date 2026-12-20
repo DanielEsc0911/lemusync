@@ -782,3 +782,26 @@ fn devices_is_registered_and_needs_a_repo() {
         assert!(help.to_lowercase().contains(word), "{lang}: {help}");
     }
 }
+
+#[test]
+fn activity_is_registered_localized_and_needs_the_daemon() {
+    let root = tempfile::tempdir().unwrap();
+    let out = run(root.path(), "en_US.UTF-8", &["--json", "activity"]);
+    assert_eq!(out.status.code(), Some(2), "no daemon is a usage error");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        json["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("daemon"),
+        "{json}"
+    );
+    for (lang, word) in [("en_US.UTF-8", "activity"), ("es_MX.UTF-8", "actividad")] {
+        let help =
+            String::from_utf8(run(root.path(), lang, &["activity", "--help"]).stdout).unwrap();
+        assert!(help.to_lowercase().contains(word), "{lang}: {help}");
+        assert!(help.contains("--since") && help.contains("--kind") && help.contains("--limit"));
+    }
+    let bad = run(root.path(), "en_US.UTF-8", &["activity", "--kind", "nope"]);
+    assert!(!bad.status.success());
+}

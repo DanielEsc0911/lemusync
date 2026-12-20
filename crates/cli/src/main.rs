@@ -1,5 +1,6 @@
 //! `lemusync`: command-line interface. Spec: docs/specs/config-and-cli.md.
 
+mod activity_cmd;
 mod config_cmd;
 mod connection;
 mod daemon_client;
@@ -14,6 +15,7 @@ mod play;
 mod progress;
 mod prompt;
 mod service;
+mod timefmt;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -59,6 +61,14 @@ enum Cmd {
     },
     Scan,
     Devices,
+    Activity {
+        #[arg(long)]
+        since: Option<String>,
+        #[arg(long, value_enum)]
+        kind: Option<activity_cmd::KindArg>,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
     Games {
         #[command(subcommand)]
         cmd: Option<GamesCmd>,
@@ -584,7 +594,7 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
             },
             Api::Daemon(_),
         ) => return Err(EngineError::Usage("daemon_running_oauth".into())),
-        (Cmd::Pause { .. } | Cmd::Resume, Api::Local(_)) => {
+        (Cmd::Pause { .. } | Cmd::Resume | Cmd::Activity { .. }, Api::Local(_)) => {
             return Err(EngineError::Usage("daemon_not_running".into()));
         }
         (Cmd::Pause { duration }, Api::Daemon(d)) => {
@@ -594,6 +604,20 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
             };
             d.pause(until).await?;
             pause::done(t, json, until);
+            return Ok(0);
+        }
+        (Cmd::Activity { since, kind, limit }, Api::Daemon(d)) => {
+            let now = now_ms_u64();
+            let since_ms = match since {
+                Some(text) => Some(now.saturating_sub(pause::parse_duration(text)?)),
+                None => None,
+            };
+            let report = d.activity(*limit, since_ms, kind.map(Into::into)).await?;
+            if json {
+                output::json(&report);
+            } else {
+                activity_cmd::print(t, &report, now);
+            }
             return Ok(0);
         }
         (Cmd::Resume, Api::Daemon(d)) => {
@@ -627,7 +651,11 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
             return run_play(&mut api, cmd, t, json).await;
         }
         Cmd::Config { cmd } => config_cmd::run(&mut api, cmd, t, json).await?,
-        Cmd::Service { .. } | Cmd::Logs { .. } | Cmd::Pause { .. } | Cmd::Resume => {}
+        Cmd::Service { .. }
+        | Cmd::Logs { .. }
+        | Cmd::Pause { .. }
+        | Cmd::Resume
+        | Cmd::Activity { .. } => {}
         Cmd::Init => {
             let pass = prompt::new_passphrase(t)?;
             let (report, recovery) = api.init(&pass).await?;

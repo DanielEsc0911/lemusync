@@ -121,11 +121,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 - Consumes: the Task 4 reader.
 - Produces: the `ActivityReport` wire shape for Task 7.
 
-- [ ] **Step 1:** Failing wire test: `Request::Activity` serializes with the `cmd` tag to `{"cmd":"activity", …}` (not `request`); `Response::Activity` round-trips as `{"ok":"activity","data":…}`.
-- [ ] **Step 2:** Run; fails.
-- [ ] **Step 3:** Add variants, dispatch, CLI command (human + `--json`, localized), parser + help.
-- [ ] **Step 4:** Tests green; `lemusync activity --json` returns entries after a sync in a temp repo.
-- [ ] **Step 5:** `just check`; commit; tick; board. Fill **Code:** in the Activity spec.
+- [x] **Step 1:** Failing wire test: `Request::Activity` serializes with the `cmd` tag to `{"cmd":"activity", …}` (not `request`); `Response::Activity` round-trips as `{"ok":"activity","data":…}`.
+- [x] **Step 2:** Run; fails.
+- [x] **Step 3:** Add variants, dispatch, CLI command (human + `--json`, localized), parser + help.
+- [x] **Step 4:** Tests green; `lemusync activity --json` returns entries after a sync in a temp repo.
+- [x] **Step 5:** `just check`; commit; tick; board. Fill **Code:** in the Activity spec.
 
 ### Task 6: Settings config backend (new keys + bridge pass-through readiness)
 

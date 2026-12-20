@@ -14,6 +14,9 @@ use tokio::sync::{broadcast, mpsc};
 /// What `after` returns.
 pub type HookFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
+/// What `answer` returns.
+pub type AnswerFuture<'a> = Pin<Box<dyn Future<Output = Option<Response>> + Send + 'a>>;
+
 /// What `before` returns: a ticket (a held lock) or the answer that refuses the request.
 pub type BeforeFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Option<Ticket>, Response>> + Send + 'a>>;
@@ -37,6 +40,11 @@ pub trait Hooks: Send + Sync {
     fn before<'a>(&'a self, req: &'a Request) -> BeforeFuture<'a>;
     /// After the service answered `req`; the ticket is dropped when this returns.
     fn after<'a>(&'a self, req: &'a Request, ticket: Option<Ticket>) -> HookFuture<'a>;
+    /// A host-owned answer for `req`, given instead of running it on the service (the daemon
+    /// answers `Activity` from its own log, D67). `None`: the service runs it.
+    fn answer<'a>(&'a self, _req: &'a Request) -> AnswerFuture<'a> {
+        Box::pin(async { None })
+    }
     /// Whether a client may stop the engine. The daemon yes; the Android host no.
     fn allows_shutdown(&self) -> bool {
         true
@@ -83,6 +91,7 @@ pub fn touches_saves(req: &Request) -> bool {
         | Request::Conflicts
         | Request::Games
         | Request::Devices
+        | Request::Activity { .. }
         | Request::History { .. }
         | Request::LeaseStatus
         | Request::Doctor
@@ -218,6 +227,12 @@ async fn connection(
                 return;
             }
             other => {
+                if let Some(r) = hooks.answer(&other).await {
+                    if conn.send(&r).await.is_err() {
+                        return;
+                    }
+                    continue;
+                }
                 // Clone only when hooked: unhooked requests may carry secrets (Join, Init).
                 let r = if touches_saves(&other) {
                     match tokio::time::timeout(hook_timeout, hooks.before(&other)).await {

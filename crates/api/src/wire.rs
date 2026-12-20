@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::status::{Session, Status};
 use crate::{
-    AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount, DevicesReport, DoctorReport,
-    ErrorBody, GamesReport, HistoryReport, InitReport, LeaseInfo, PlayEvent, PlayReport,
-    ScanReport, Secret, StatusReport, StreamReport, SyncReport, TransferProgress, Warning,
+    ActivityKind, ActivityReport, AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount,
+    DevicesReport, DoctorReport, ErrorBody, GamesReport, HistoryReport, InitReport, LeaseInfo,
+    PlayEvent, PlayReport, ScanReport, Secret, StatusReport, StreamReport, SyncReport,
+    TransferProgress, Warning,
 };
 
 /// First frame a client sends.
@@ -56,6 +57,15 @@ pub enum Request {
     Games,
     /// Devices of the repo with their live sessions.
     Devices,
+    /// The daemon's local activity log, newest first. Answered by the daemon, not the engine.
+    Activity {
+        /// Most entries to return.
+        limit: u32,
+        /// Only entries at or after this time, ms since the epoch.
+        since_ms: Option<u64>,
+        /// Only entries of this kind.
+        kind: Option<ActivityKind>,
+    },
     /// Versions of one stream.
     History {
         /// Game reference.
@@ -411,6 +421,8 @@ pub enum Response {
     Games(GamesReport),
     /// For `Devices`.
     Devices(DevicesReport),
+    /// For `Activity`.
+    Activity(ActivityReport),
     /// For `History`.
     History(HistoryReport),
     /// For `LeaseStatus`.
@@ -513,7 +525,7 @@ pub struct RemoteNewer {
 mod tests {
     use super::*;
     use crate::status::StatusFacts;
-    use crate::{API_VERSION, DeviceInfo, DeviceSession, TransferPhase};
+    use crate::{API_VERSION, ActivityEntry, DeviceInfo, DeviceSession, TransferPhase};
 
     fn golden<T>(v: &T, want: &str)
     where
@@ -596,6 +608,39 @@ mod tests {
         golden(&Request::Conflicts, r#"{"cmd":"conflicts"}"#);
         golden(&Request::Games, r#"{"cmd":"games"}"#);
         golden(&Request::Devices, r#"{"cmd":"devices"}"#);
+        golden(
+            &Request::Activity {
+                limit: 50,
+                since_ms: Some(7),
+                kind: Some(ActivityKind::Conflict),
+            },
+            r#"{"cmd":"activity","limit":50,"since_ms":7,"kind":"conflict"}"#,
+        );
+        golden(
+            &Request::Activity {
+                limit: 5,
+                since_ms: None,
+                kind: None,
+            },
+            r#"{"cmd":"activity","limit":5,"since_ms":null,"kind":null}"#,
+        );
+        golden(
+            &Response::Activity(ActivityReport {
+                api_version: API_VERSION,
+                entries: vec![ActivityEntry {
+                    format: 1,
+                    ts_ms: 5,
+                    kind: ActivityKind::Sync,
+                    game: Some("botw".into()),
+                    emulator: None,
+                    player: None,
+                    device: None,
+                    detail: None,
+                    code: None,
+                }],
+            }),
+            r#"{"ok":"activity","data":{"api_version":1,"entries":[{"format":1,"ts_ms":5,"kind":"sync","game":"botw"}]}}"#,
+        );
         golden(
             &Response::Devices(DevicesReport {
                 api_version: API_VERSION,
