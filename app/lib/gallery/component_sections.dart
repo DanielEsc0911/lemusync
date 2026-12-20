@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../design/design.dart';
 import '../design/tokens/colors.g.dart';
+import '../design/tokens/size.g.dart';
 import '../design/tokens/space.g.dart';
 import '../design/tokens/type.g.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -110,9 +111,15 @@ class BannersSection extends StatelessWidget {
 class CardsSection extends StatelessWidget {
   const CardsSection({super.key});
 
-  GameCard _game(LsStatus s, {bool selected = false}) => GameCard(
+  GameCard _game(
+    LsStatus s, {
+    bool selected = false,
+    String emulator = 'Ryujinx',
+    String? id,
+  }) => GameCard(
     title: 'Mario Kart 8 Deluxe',
-    emulator: 'Ryujinx',
+    emulator: emulator,
+    emulatorId: id,
     status: s,
     selected: selected,
     lastSynced: '2 min ago',
@@ -128,6 +135,23 @@ class CardsSection extends StatelessWidget {
     children: [
       for (final s in LsStatus.values) SizedBox(width: _card, child: _game(s)),
       SizedBox(width: _card, child: _game(LsStatus.synced, selected: true)),
+      SizedBox(
+        width: _card,
+        child: _game(LsStatus.synced, emulator: 'Dolphin', id: 'dolphin'),
+      ),
+      SizedBox(
+        width: _card,
+        child: _game(LsStatus.synced, emulator: 'Cemu', id: 'cemu'),
+      ),
+      const Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: LsSpace.md,
+        children: [
+          EmulatorMark(emulator: 'dolphin', size: LsSize.iconMd),
+          EmulatorMark(emulator: 'cemu', size: LsSize.iconMd),
+          EmulatorMark(emulator: 'other', size: LsSize.iconMd),
+        ],
+      ),
     ],
   );
 }

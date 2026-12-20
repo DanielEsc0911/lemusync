@@ -9,6 +9,7 @@ import '../tokens/size.g.dart';
 import '../tokens/space.g.dart';
 import '../tokens/type.g.dart';
 import 'cartridge_border.dart';
+import 'emulator_mark.dart';
 import 'ls_surface.dart';
 import 'status_badge.dart';
 
@@ -19,6 +20,7 @@ class GameCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.emulator,
+    this.emulatorId,
     this.status = LsStatus.synced,
     this.lastSynced,
     this.lease,
@@ -31,6 +33,9 @@ class GameCard extends StatelessWidget {
 
   final String title;
   final String emulator;
+
+  /// The profile id, for the emulator icon. Without it the gamepad shows.
+  final String? emulatorId;
   final LsStatus status;
 
   /// Preformatted time, for example "2 min ago".
@@ -100,11 +105,22 @@ class GameCard extends StatelessWidget {
                     style: LsType.title.copyWith(color: c.onSurface),
                   ),
                 ),
-                Text(
-                  emulator,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: LsType.caption.copyWith(color: c.onSurfaceMuted),
+                Row(
+                  spacing: LsSpace.xs,
+                  children: [
+                    EmulatorMark(
+                      emulator: emulatorId ?? '',
+                      size: LsSize.iconSm,
+                    ),
+                    Expanded(
+                      child: Text(
+                        emulator,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: LsType.caption.copyWith(color: c.onSurfaceMuted),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

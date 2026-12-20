@@ -279,11 +279,11 @@ Pure: no I/O, no async, no new crate.
   - `app/lib/screens/games/game_detail.dart`: the mark at `LsSize.iconMd` beside the emulator name in the header.
   - `app/lib/gallery/component_sections.dart`: an EmulatorMark row.
 
-- [ ] **Step 1:** Failing widget tests: `EmulatorMark(emulator: 'cemu', …)` shows an `Image` from `assets/emulators/cemu.png`; an unknown id shows the gamepad icon; the license registry lists Dolphin and Cemu; the card's semantics label is unchanged.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement; update the affected goldens and open each changed PNG.
-- [ ] **Step 4:** `cd app && flutter test` green.
-- [ ] **Step 5:** `just check`; commit `feat(app): emulator icons on cards and game detail`; tick.
+- [x] **Step 1:** Failing widget tests: `EmulatorMark(emulator: 'cemu', …)` shows an `Image` from `assets/emulators/cemu.png`; an unknown id shows the gamepad icon; the license registry lists Dolphin and Cemu; the card's semantics label is unchanged.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement; update the affected goldens and open each changed PNG.
+- [x] **Step 4:** `cd app && flutter test` green.
+- [x] **Step 5:** `just check`; commit `feat(app): emulator icons on cards and game detail`; tick.
 
 ### Task 6: bridge and Dart link
 

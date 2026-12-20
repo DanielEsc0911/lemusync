@@ -4,6 +4,7 @@ export 'components/confirm_dialog.dart';
 export 'components/conflict_compare.dart';
 export 'components/device_chip.dart';
 export 'components/empty_state.dart';
+export 'components/emulator_mark.dart';
 export 'components/error_state.dart';
 export 'components/game_card.dart';
 export 'components/lease_badge.dart';
