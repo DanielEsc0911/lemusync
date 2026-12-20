@@ -8,10 +8,12 @@ import '../../app/call_result.dart';
 import '../../bridge/link/flow_model.dart';
 import '../../bridge/link/model.dart' as dto;
 import '../../design/components/confirm_dialog.dart';
+import '../../design/components/emulator_mark.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/components/progress_ring.dart';
 import '../../design/status.dart';
 import '../../design/tokens/colors.g.dart';
+import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -307,11 +309,22 @@ class _GameDetailState extends State<GameDetail> {
                                 ),
                               ),
                             ),
-                          Text(
-                            widget.emulator,
-                            style: LsType.caption.copyWith(
-                              color: c.onSurfaceMuted,
-                            ),
+                          Row(
+                            spacing: LsSpace.xs,
+                            children: [
+                              EmulatorMark(
+                                emulator: widget.emulator,
+                                size: LsSize.iconMd,
+                              ),
+                              Flexible(
+                                child: Text(
+                                  widget.emulator,
+                                  style: LsType.caption.copyWith(
+                                    color: c.onSurfaceMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
