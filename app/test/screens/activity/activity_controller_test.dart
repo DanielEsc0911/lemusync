@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/activity_model.dart';
@@ -72,4 +74,81 @@ void main() {
     await c.load();
     expect(c.result, isA<CallOk<List<ActivityEntryDto>>>());
   });
+
+  test('a filter change keeps the old list while loading', () async {
+    link.nextActivity = CallOk([entry(ActivityKindDto.sync_)]);
+    await c.load();
+    link.nextActivity = const CallOk([]);
+    final first = c.setFilter(ActivityKindDto.error);
+    expect(c.loading, isTrue);
+    expect((c.result as CallOk<List<ActivityEntryDto>>).value, hasLength(1));
+    await first;
+    expect(c.loading, isFalse);
+  });
+
+  test('a failed refetch keeps the list and exposes the code', () async {
+    link.nextActivity = CallOk([entry(ActivityKindDto.sync_)]);
+    await c.load();
+    link.nextActivity = const CallFailed(
+      dto.ConnectionState.failed(code: 'busy', message: 'raw'),
+    );
+    await c.load();
+    expect(c.result, isA<CallOk<List<ActivityEntryDto>>>());
+    expect(c.refreshFailure, 'busy');
+    link.nextActivity = CallOk([entry(ActivityKindDto.sync_)]);
+    await c.load();
+    expect(c.refreshFailure, isNull);
+  });
+
+  test('disposing during an in-flight load is silent', () async {
+    final gate = _Gated()..hold = Completer();
+    final g = ActivityController(gate);
+    final f = g.load();
+    g.dispose();
+    gate.hold!.complete();
+    await f;
+    await g.setFilter(ActivityKindDto.error);
+  });
+
+  test('rapid filter switching keeps the newest answer', () async {
+    final gate = _Gated();
+    final g = ActivityController(gate);
+    addTearDown(g.dispose);
+    final slow = Completer<void>();
+    final fast = Completer<void>();
+    gate.holds[ActivityKindDto.conflict] = slow;
+    gate.holds[ActivityKindDto.error] = fast;
+    gate.results[ActivityKindDto.conflict] = CallOk([
+      entry(ActivityKindDto.conflict),
+    ]);
+    gate.results[ActivityKindDto.error] = CallOk([
+      entry(ActivityKindDto.error),
+    ]);
+    final a = g.setFilter(ActivityKindDto.conflict);
+    final b = g.setFilter(ActivityKindDto.error);
+    fast.complete();
+    await b;
+    slow.complete();
+    await a;
+    final v = (g.result as CallOk<List<ActivityEntryDto>>).value;
+    expect(v.single.kind, ActivityKindDto.error);
+    expect(g.loading, isFalse);
+  });
+}
+
+class _Gated extends FakeDaemonLink {
+  CallResult<List<ActivityEntryDto>> result = const CallOk([]);
+  Completer<void>? hold;
+  final holds = <ActivityKindDto?, Completer<void>>{};
+  final results = <ActivityKindDto?, CallResult<List<ActivityEntryDto>>>{};
+
+  @override
+  Future<CallResult<List<ActivityEntryDto>>> activity({
+    int limit = 100,
+    int? sinceMs,
+    ActivityKindDto? kind,
+  }) async {
+    await (holds[kind] ?? hold)?.future;
+    return results[kind] ?? result;
+  }
 }

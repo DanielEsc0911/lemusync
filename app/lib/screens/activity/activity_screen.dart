@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -9,7 +12,9 @@ import '../../design/components/empty_state.dart';
 import '../../design/components/error_state.dart';
 import '../../design/icons.dart';
 import '../../design/status.dart';
+import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
+import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../command_line.dart';
 import '../connection_gate.dart';
@@ -33,20 +38,25 @@ class _ActivityScreenState extends State<ActivityScreen> {
   ActivityController? _c;
   BigInt? _stamp;
   bool _fetched = false;
+  bool _wasOnline = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final app = AppScope.of(context);
-    final c = _c ??= ActivityController(app.link)
-      ..addListener(() => setState(() {}));
+    final c = _c ??= ActivityController(app.link);
+    final online = app.state.online;
     final stamp = app.state.status?.lastSyncMs;
-    // Offline there is nothing to ask; the first online build fetches.
-    if (!app.state.online) return;
-    if (!_fetched || stamp != _stamp) {
+    final cameBack = online && !_wasOnline;
+    _wasOnline = online;
+    // Offline there is nothing to ask; the first online build fetches, and
+    // so does every return from offline (the answer may be stale or failed).
+    if (!online) return;
+    if (!_fetched || cameBack || stamp != _stamp) {
       _fetched = true;
       _stamp = stamp;
-      c.load();
+      // Not inside the build phase: the load notifies its listeners.
+      scheduleMicrotask(c.load);
     }
   }
 
@@ -61,17 +71,79 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final l = AppLocalizations.of(context);
     final c = _c!;
     return ConnectionGate(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Filters(selected: c.filter, onSelect: c.setFilter),
-          Expanded(
-            child: _Body(controller: c, clock: widget.clock, l: l),
-          ),
-        ],
+      child: ListenableBuilder(
+        listenable: c,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Capped(
+              child: _Filters(selected: c.filter, onSelect: c.setFilter),
+            ),
+            _Capped(
+              child: SizedBox(
+                height: _barHeight,
+                child: c.loading && c.result != null
+                    ? const LinearProgressIndicator()
+                    : null,
+              ),
+            ),
+            if (c.refreshFailure != null && !c.loading)
+              _Capped(
+                child: _RefreshHint(
+                  text: l.activityRefreshFailed,
+                  retry: l.actionRetry,
+                  onRetry: c.load,
+                ),
+              ),
+            Expanded(
+              child: _Body(controller: c, clock: widget.clock, l: l),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+const double _barHeight = 3;
+
+/// Content width like Home: capped at the medium breakpoint and centred.
+class _Capped extends StatelessWidget {
+  const _Capped({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: LsSize.breakpointMedium),
+      child: SizedBox(width: double.infinity, child: child),
+    ),
+  );
+}
+
+class _RefreshHint extends StatelessWidget {
+  const _RefreshHint({
+    required this.text,
+    required this.retry,
+    required this.onRetry,
+  });
+
+  final String text;
+  final String retry;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: LsSpace.lg),
+    child: Row(
+      children: [
+        Expanded(child: Text(text, style: LsType.caption)),
+        TextButton(onPressed: onRetry, child: Text(retry)),
+      ],
+    ),
+  );
 }
 
 class _Filters extends StatelessWidget {
@@ -87,7 +159,6 @@ class _Filters extends StatelessWidget {
       (null, l.activityFilterAll),
       (ActivityKindDto.sync_, l.activityFilterSync),
       (ActivityKindDto.conflict, l.activityFilterConflict),
-      (ActivityKindDto.restore, l.activityFilterRestore),
       (ActivityKindDto.error, l.activityFilterError),
     ];
     return Semantics(
@@ -157,9 +228,27 @@ class _Body extends StatelessWidget {
                   body: l.activityEmptyFilteredBody,
                 ),
               ]),
-      CallOk(:final value) => ActivityList(
-        semanticLabel: l.activityListSemantics,
-        rows: [for (final e in value) _rowFor(e)],
+      CallOk(:final value) => Opacity(
+        // The old list stays while the answer is on its way.
+        opacity: controller.loading ? 0.5 : 1,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final gutter =
+                max(0.0, (box.maxWidth - LsSize.breakpointMedium) / 2) +
+                LsSpace.lg;
+            return ActivityList(
+              semanticLabel: l.activityListSemantics,
+              // Cap inside the scroll view so the scrollbar stays at the edge.
+              padding: EdgeInsets.fromLTRB(
+                gutter,
+                LsSpace.lg,
+                gutter,
+                LsSpace.lg,
+              ),
+              rows: [for (final e in value) _rowFor(e)],
+            );
+          },
+        ),
       ),
     };
   }
@@ -211,7 +300,8 @@ class _Body extends StatelessWidget {
     'backend_auth' => l.activityErrorAuth,
     'backend_quota' => l.activityErrorQuota,
     'backend' => l.activityErrorBackend,
-    'sync_timeout' => l.activityErrorTimeout,
+    'secrets_unavailable' => l.activityErrorSecrets,
+    'emulator_running' => l.activityErrorEmulatorRunning,
     _ => l.activityErrorOther(code ?? 'unknown'),
   };
 }
@@ -222,15 +312,28 @@ class _Centered extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(LsSpace.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: LsSpace.md,
-        children: children,
-      ),
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final minHeight = box.maxHeight - 2 * LsSpace.lg;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(LsSpace.lg),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: LsSize.breakpointMedium,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: LsSpace.md,
+                children: children,
+              ),
+            ),
+          ),
+        ),
+      );
+    },
   );
 }

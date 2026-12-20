@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../status.dart';
 import '../tokens/colors.g.dart';
+import '../tokens/shape.g.dart';
 import '../tokens/size.g.dart';
 import '../tokens/space.g.dart';
 import '../tokens/type.g.dart';
@@ -55,15 +56,44 @@ class ActivityList extends StatelessWidget {
   );
 }
 
-class _Row extends StatelessWidget {
+class _Row extends StatefulWidget {
   const _Row({required this.row});
 
   final ActivityRow row;
 
   @override
+  State<_Row> createState() => _RowState();
+}
+
+/// A row is a Tab stop (keyboard users scroll the list by moving through
+/// it) and shows the focus ring when it has the focus.
+class _RowState extends State<_Row> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
+    final row = widget.row;
     final c = Theme.of(context).extension<LsColors>()!;
     final label = [row.title, ?row.subtitle, row.when].join(', ');
+    return Focus(
+      onFocusChange: (v) => setState(() => _focused = v),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(LsShape.radiusSm),
+          border: Border.all(
+            width: LsSize.focusRing,
+            color: _focused ? c.focus : Colors.transparent,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(LsSpace.xs),
+          child: _content(row, c, label),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(ActivityRow row, LsColors c, String label) {
     return Semantics(
       container: true,
       label: label,
