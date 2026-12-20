@@ -134,7 +134,8 @@ fn game_plan(pc: &Pc) -> ArtGamePlan {
 }
 
 fn cached(root: &Path, id: &str, ext: &str) -> PathBuf {
-    root.join("cache/dolphin")
+    root.join("cache")
+        .join("dolphin")
         .join(KEY)
         .join(format!("{id}.{ext}"))
 }
@@ -390,7 +391,10 @@ fn custom_import_checks_the_file_it_opens() {
     let dest = import(&good).unwrap();
     assert_eq!(
         dest,
-        pc.root.join("custom/dolphin").join(format!("{KEY}.png"))
+        pc.root
+            .join("custom")
+            .join("dolphin")
+            .join(format!("{KEY}.png"))
     );
     assert!(dest.is_file());
     assert_eq!(
