@@ -11,6 +11,7 @@ import 'shortcuts.dart';
 const List<Destination> builtDestinations = [
   Destination.home,
   Destination.games,
+  Destination.settings,
 ];
 
 /// [d] if it is built, else Home (links and shortcuts never reach a

@@ -93,20 +93,24 @@ void main() {
     });
   }
 
-  testWidgets('unbuilt destinations: digits 3-5 and Ctrl+, do nothing', (
-    t,
-  ) async {
-    await pump(t, online: true);
-    for (final k in [
-      LogicalKeyboardKey.digit3,
-      LogicalKeyboardKey.digit4,
-      LogicalKeyboardKey.digit5,
-      LogicalKeyboardKey.comma,
-    ]) {
-      await chord(t, LogicalKeyboardKey.controlLeft, k);
-    }
-    expect(picked, isEmpty);
-  });
+  testWidgets(
+    'unbuilt destinations: digits 3 and 4 do nothing; 5 and Ctrl+, open Settings',
+    (t) async {
+      await pump(t, online: true);
+      for (final k in [LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4]) {
+        await chord(t, LogicalKeyboardKey.controlLeft, k);
+      }
+      expect(picked, isEmpty);
+      await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.digit5);
+      await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.comma);
+      await chord(t, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.comma);
+      expect(picked, [
+        Destination.settings,
+        Destination.settings,
+        Destination.settings,
+      ]);
+    },
+  );
 
   testWidgets('built destinations: Ctrl/Cmd+digit and +, resolve', (t) async {
     await pump(t, online: true, built: Destination.values);
@@ -138,17 +142,23 @@ void main() {
     expect(picked, [Destination.settings]);
   });
 
-  testWidgets('F2 gate: the default shell shows exactly Home and Games', (
-    t,
-  ) async {
-    await pump(t, online: true);
-    expect(builtDestinations, [Destination.home, Destination.games]);
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Games'), findsOneWidget);
-    for (final other in ['Activity', 'Devices', 'Settings']) {
-      expect(find.text(other), findsNothing);
-    }
-  });
+  testWidgets(
+    'F2 gate: the default shell shows exactly Home, Games and Settings',
+    (t) async {
+      await pump(t, online: true);
+      expect(builtDestinations, [
+        Destination.home,
+        Destination.games,
+        Destination.settings,
+      ]);
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Games'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      for (final other in ['Activity', 'Devices']) {
+        expect(find.text(other), findsNothing);
+      }
+    },
+  );
 
   testWidgets('a shell given all five shows five', (t) async {
     await pump(t, online: true, built: Destination.values);

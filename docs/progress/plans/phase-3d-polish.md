@@ -180,11 +180,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 - Consumes: Tasks 7, 8. Players reuses `playersList`/`playersAdd` (3c). Language writes `ui.language` via `configSet` and the app applies it live (Task 8): after a successful `configSet` it calls `AppController.refreshUiConfig()` (Global constraints, Live `ui.*`). About reads version/repo from `status`.
 - Produces: `SettingsSection` enum + the route table (section → page builder) that Tasks 10–12 fill **in their own files**; per-section controllers each in their own file. **No shared controller: there is no monolithic `settings_controller.dart` that sub-pages edit** (resolves the Wave D collision).
 
-- [ ] **Step 1:** Failing tests: Settings index lists the seven sections in order (the three stub sections render an `EmptyState`, not a broken tab); Players lists players and adds one; Language switch writes `ui.language` and flips the app locale; About shows the daemon version.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Build the shell, the route table, the stub files, and the three real pages (Players, Language, About). Strings in en + es. `lemusync-ui`: tokens only, semantics, 200 % text, focus order.
-- [ ] **Step 4:** Tests + goldens green.
-- [ ] **Step 5:** `just check` + `flutter test`; commit; tick; board. As built: navigation §Destinations. **Note for Tasks 10–12:** the three stub sections are visibly placeholder until their task lands; because Settings as a whole works end to end (four real sections) the destination is not half-wired (F2), but the stub sections must read as "coming in this phase", and the plan's own Wave D completes them before M3 (Task 16).
+- [x] **Step 1:** Failing tests: Settings index lists the seven sections in order (the three stub sections render an `EmptyState`, not a broken tab); Players lists players and adds one; Language switch writes `ui.language` and flips the app locale; About shows the daemon version.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Build the shell, the route table, the stub files, and the three real pages (Players, Language, About). Strings in en + es. `lemusync-ui`: tokens only, semantics, 200 % text, focus order.
+- [x] **Step 4:** Tests + goldens green.
+- [x] **Step 5:** `just check` + `flutter test`; commit; tick; board. As built: navigation §Destinations. **Note for Tasks 10–12:** the three stub sections are visibly placeholder until their task lands; because Settings as a whole works end to end (four real sections) the destination is not half-wired (F2), but the stub sections must read as "coming in this phase", and the plan's own Wave D completes them before M3 (Task 16).
 
 ### Task 10: Settings → Storage
 

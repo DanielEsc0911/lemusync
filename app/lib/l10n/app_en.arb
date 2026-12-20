@@ -1129,5 +1129,98 @@
         "type": "String"
       }
     }
+  },
+  "settingsPlayers": "Players",
+  "@settingsPlayers": {
+    "description": "Settings section: the people who play on this repo."
+  },
+  "settingsStorage": "Storage",
+  "@settingsStorage": {
+    "description": "Settings section: where saves are stored."
+  },
+  "settingsEmulators": "Emulators",
+  "@settingsEmulators": {
+    "description": "Settings section: emulators and their save folders."
+  },
+  "settingsNotifications": "Notifications",
+  "@settingsNotifications": {
+    "description": "Settings section: which notifications to show."
+  },
+  "settingsLanguage": "Language",
+  "@settingsLanguage": {
+    "description": "Settings section: the app language."
+  },
+  "settingsAdvanced": "Advanced",
+  "@settingsAdvanced": {
+    "description": "Settings section: power settings."
+  },
+  "settingsAbout": "About",
+  "@settingsAbout": {
+    "description": "Settings section: version and source."
+  },
+  "settingsComingTitle": "Coming in this phase",
+  "@settingsComingTitle": {
+    "description": "Title of a Settings section that is not built yet."
+  },
+  "settingsComingBody": "This section is being built and will arrive in this phase. Until then, use the command line.",
+  "@settingsComingBody": {
+    "description": "Hint of a Settings section that is not built yet."
+  },
+  "settingsPlayersBody": "Players keep their own saves. Add one for each person who plays.",
+  "@settingsPlayersBody": {
+    "description": "Intro of the Players settings page."
+  },
+  "settingsPlayersNone": "No players yet.",
+  "@settingsPlayersNone": {
+    "description": "Players settings page when the list is empty."
+  },
+  "settingsPlayersAdd": "Add player",
+  "@settingsPlayersAdd": {
+    "description": "Button that adds the typed player."
+  },
+  "settingsLanguageBody": "Choose the language of LemuSync. It changes right away.",
+  "@settingsLanguageBody": {
+    "description": "Intro of the Language settings page."
+  },
+  "settingsLanguageSystem": "Same as the system",
+  "@settingsLanguageSystem": {
+    "description": "Language option that follows the system language."
+  },
+  "settingsLanguageEnglish": "English",
+  "@settingsLanguageEnglish": {
+    "description": "Language option, written in its own language."
+  },
+  "settingsLanguageSpanish": "Español",
+  "@settingsLanguageSpanish": {
+    "description": "Language option, written in its own language."
+  },
+  "settingsAboutBody": "LemuSync keeps your emulator saves in sync on every device, in storage you own.",
+  "@settingsAboutBody": {
+    "description": "Intro of the About settings page."
+  },
+  "settingsAboutDaemon": "Daemon version",
+  "@settingsAboutDaemon": {
+    "description": "Label of the background service version."
+  },
+  "settingsAboutSource": "Source code",
+  "@settingsAboutSource": {
+    "description": "Label of the source code address."
+  },
+  "settingsAboutLicense": "License",
+  "@settingsAboutLicense": {
+    "description": "Label of the license name."
+  },
+  "settingsAboutUnknown": "Unknown",
+  "@settingsAboutUnknown": {
+    "description": "Shown when the version cannot be read."
+  },
+  "settingsPlayerSemantics": "Player {name}",
+  "@settingsPlayerSemantics": {
+    "description": "Screen reader label of a player in the list.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

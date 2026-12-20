@@ -95,12 +95,14 @@ void main() {
   });
 
   for (final w in [390.0, 900.0, 1400.0]) {
-    testWidgets('only Home then Games at $w', (t) async {
+    testWidgets('Home, Games then Settings at $w', (t) async {
       await pump(t, w);
       final home = t.getTopLeft(find.text('Home'));
       final games = t.getTopLeft(find.text('Games'));
       expect(w < 600 ? home.dx < games.dx : home.dy < games.dy, isTrue);
-      for (final other in ['Activity', 'Devices', 'Settings']) {
+      final settings = t.getTopLeft(find.text('Settings'));
+      expect(w < 600 ? games.dx < settings.dx : games.dy < settings.dy, isTrue);
+      for (final other in ['Activity', 'Devices']) {
         expect(find.text(other), findsNothing);
       }
     });

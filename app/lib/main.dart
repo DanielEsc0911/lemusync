@@ -16,6 +16,7 @@ import 'design/ls_theme.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'screens/games/games_screen.dart';
 import 'screens/home/home_screen.dart';
+import 'screens/settings/settings_screen.dart';
 
 /// [args] are the Dart entrypoint arguments: the first may be a
 /// `lemusync://` link (the tray's "Open library" passes `lemusync://games`).
@@ -112,6 +113,7 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
                 onSelect: (d) => _destination.value = d,
                 body: switch (current) {
                   Destination.games => const GamesScreen(),
+                  Destination.settings => const SettingsScreen(),
                   // Unbuilt destinations never get here (builtOrHome).
                   _ => const HomeScreen(),
                 },

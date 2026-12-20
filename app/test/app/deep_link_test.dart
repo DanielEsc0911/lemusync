@@ -86,7 +86,7 @@ void main() {
     expect(current(tester), Destination.home);
   });
 
-  testWidgets('settings link opens Home while Settings is not built', (
+  testWidgets('settings link opens Settings (built in 3d Task 9)', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -95,6 +95,6 @@ void main() {
     await tester.pumpAndSettle();
     await sendLink(tester, 'lemusync://games');
     await sendLink(tester, 'lemusync://settings');
-    expect(current(tester), Destination.home);
+    expect(current(tester), Destination.settings);
   });
 }

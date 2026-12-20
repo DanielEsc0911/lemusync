@@ -27,5 +27,10 @@ abstract final class LsIcons {
   static const IconData close = LucideIcons.x;
   static const IconData theme = LucideIcons.palette;
   static const IconData language = LucideIcons.languages;
+  static const IconData users = LucideIcons.users;
+  static const IconData bell = LucideIcons.bell;
+  static const IconData sliders = LucideIcons.slidersHorizontal;
+  static const IconData info = LucideIcons.info;
+  static const IconData check = LucideIcons.check;
   static const IconData performance = LucideIcons.gauge;
 }
