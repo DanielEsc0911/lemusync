@@ -178,7 +178,7 @@ Pure: no I/O, no async, no new crate.
   - Consts `MAX_BYTES = 8 * 1024 * 1024`, `MAX_SIDE = 4096`.
   - `pub fn extension(ImageFormat) -> &'static str`: `png`, `jpg` or `webp`.
 
-- [ ] **Step 1:** Failing tests:
+- [x] **Step 1:** Failing tests:
   - **Disc IDs:** the ID functions (good, bad and short input) and `gametdb_region` for `E`, `J`, `P` and `D`.
   - **Candidates for the maintainer's four games:**
     - Twilight Princess, `01-gz2e` and stem `Legend of Zelda, The - Twilight Princess (USA)`: the title URL equals `https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_GameCube/master/Named_Titles/Legend%20of%20Zelda%2C%20The%20-%20Twilight%20Princess%20%28USA%29.png`.
@@ -189,10 +189,10 @@ Pure: no I/O, no async, no new crate.
   - **Allowlist:** every candidate URL passes `url_allowed`. It refuses `http://…`, another host, `https://raw.githubusercontent.com/evil/…`, `https://raw.githubusercontent.com/libretro-thumbnails/../evil`, `%2e%2e`, `https://art.gametdb.com@evil.com/`, `https://art.gametdb.com:444/`, `?` and `#`.
   - **Image check:** `sniff` accepts tiny real PNG, JPEG and WebP fixtures, generated once and committed under `crates/core/src/golden/art/`, each under 1 KiB. It refuses truncated input, wrong magic, a 4097 px side, an APNG and an animated WebP. A proptest checks that `sniff` never panics on random bytes.
   - **Profile validation:** `gametdb_platform = "../x"` or a URL fails.
-- [ ] **Step 2:** Run; they fail.
-- [ ] **Step 3:** Implement. One responsibility per file (B1).
-- [ ] **Step 4:** Tests green; `cargo xtask layers` green.
-- [ ] **Step 5:** `just check`; commit `feat(core): art candidates, URL allowlist, image header check, profile [art]`; tick.
+- [x] **Step 2:** Run; they fail.
+- [x] **Step 3:** Implement. One responsibility per file (B1).
+- [x] **Step 4:** Tests green; `cargo xtask layers` green.
+- [x] **Step 5:** `just check`; commit `feat(core): art candidates, URL allowlist, image header check, profile [art]`; tick.
 
 ### Task 3: engine art
 

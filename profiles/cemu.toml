@@ -143,3 +143,8 @@ value = "0"
 [[accounts.create.keys]]
 key = "AccountPasswordCache"
 value = "0000000000000000000000000000000000000000000000000000000000000000"
+
+# Game art sources (D71): identifiers only, joined into allowlisted URLs by core::art.
+[art]
+libretro_system = "Nintendo_-_Wii_U"
+gametdb_platform = "wiiu"

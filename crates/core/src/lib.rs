@@ -3,11 +3,13 @@
 
 pub mod account;
 pub mod account_template;
+pub mod art;
 pub mod config;
 pub mod game_ref;
 pub mod gc_disc;
 pub mod heads;
 pub mod id;
+pub mod image_sniff;
 pub mod ini;
 pub mod lease;
 pub mod manifest;

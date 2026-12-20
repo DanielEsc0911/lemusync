@@ -65,6 +65,18 @@ pub struct Profile {
     pub launch: Option<Launch>,
     /// How the emulator lists its installed games (`[games]`, emulator-profiles §Game discovery).
     pub games: Option<Games>,
+    /// Where to look up game art online (`[art]`, game-art spec). Identifiers only, never URLs.
+    pub art: Option<ArtSpec>,
+}
+
+/// `[art]`: the names a profile gives to the two art sources (D71).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArtSpec {
+    /// The libretro-thumbnails repository for the system, `Nintendo_-_GameCube`.
+    pub libretro_system: String,
+    /// The `GameTDB` platform folder, `wii` or `wiiu`.
+    pub gametdb_platform: String,
 }
 
 /// `[games]`: where the emulator keeps its game folders and how to read one game.
@@ -340,6 +352,21 @@ pub struct Accounts {
     pub create: Option<crate::account_template::CreateTemplate>,
 }
 
+impl ArtSpec {
+    fn validate(&self) -> Result<(), ProfileError> {
+        let ident = |s: &str| {
+            (1..=64).contains(&s.len())
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        };
+        if ident(&self.libretro_system) && ident(&self.gametdb_platform) {
+            Ok(())
+        } else {
+            Err(ProfileError::Field("art"))
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameKey {
@@ -512,6 +539,9 @@ impl Profile {
         }
         if let Some(games) = &self.games {
             games.validate()?;
+        }
+        if let Some(art) = &self.art {
+            art.validate()?;
         }
         Ok(())
     }
