@@ -22,7 +22,7 @@ All values live in `brand/tokens.toml` and are generated into `app/lib/design/to
 
 | Group | Contents |
 |---|---|
-| Color | Semantic roles per theme (light, dark, two high-contrast sets), WCAG 2.2 AA contrast minimum: [brand §Palette](brand.md#palette) |
+| Color | Semantic roles per theme (light, dark, two high-contrast sets), WCAG 2.2 AA contrast minimum: [brand §Palette](brand.md#palette). Includes the art tints `artTint1`–`artTint6` and `onArtTint` (Decided, [D76](../../decisions.md#d76-a-card-without-art-shows-its-title-on-one-of-six-tints-2026-12-20)) |
 | Type | One scale (display → caption) built from the bundled fonts. Respects OS text scaling up to 200% |
 | Space | 4 px scale |
 | Shape | Radius scale |
@@ -44,6 +44,7 @@ The inventory grows with the code. Each component gets a widget test and goldens
 | `StatusHero` | Large current status (synced, syncing n changes, attention, offline) |
 | `EmulatorMark` | the emulator's bundled icon (`assets/emulators/<profile id>.png`, 256 px, decoded at display size) or the Lucide gamepad when the profile has none; decoration only, excluded from semantics ([D74](../../decisions.md#d74-emulator-icons-are-bundled-app-assets-2026-12-20)) |
 | `GameCard` | Game, emulator mark, a 2:1 art image area in the label recess (always reserved; placeholder when there is none, [game-art §UI](game-art.md#ui)), tier badge, last synced, lease state, Play button, selected mark (accent edge, check, `selected` semantics) |
+| `GameHero` | Banner at the top of game detail: the game's art under a `surface` scrim with title, emulator mark and actions (Decided, [game-art §UI](game-art.md#ui), [D75](../../decisions.md#d75-the-game-page-header-is-a-banner-with-a-scrim-no-blur-2026-12-20)); absent when there is no art |
 | `PlayerAvatar`, `DeviceChip` | Who and where. `DeviceChip` is built (icon, name, "This device" in words, wraps at 200%); `PlayerAvatar` is not yet |
 | `LeaseBadge` | "In use on Desktop · 2 min"; a stale lease (not live) changes icon and says "(not responding)" in words |
 | `ConflictCompare` | Side-by-side heads with metadata and choose action (side by side for exactly two heads from 600 dp, stacked otherwise; optional full-width `footer` slot) |

@@ -46,9 +46,9 @@ Order: Task 1 first (gate). Then Tasks 2, 3 and 4 in parallel. Task 5 after Task
 
 **Files:** Modify `docs/decisions.md` (D75–D77), `docs/specs/ui/game-art.md` §UI (header, no-art card), `docs/specs/ui/design-system.md` (§Tokens `artTint*`/`onArtTint`, §Components row `GameHero`; `GamesToolbar` is a screen widget and is described in navigation only), `docs/specs/ui/brand.md` §Palette (the tint roles), `docs/specs/ui/navigation.md` §Destinations (Games: search and sort, `Ctrl/Cmd+F`, Esc), `docs/specs/config-and-cli.md` (`ui.games.sort`; `games --search` with `--json`; the folding table and test vectors), `docs/specs/i18n.md` §Terminology (search = "buscar", sort = "ordenar", needs attention = "requiere atención"), `docs/glossary.md` if a new term appears.
 
-- [ ] **Step 1:** Write D75–D77 as above, with Rejected lines.
-- [ ] **Step 2:** Update the specs; state each fact once and link to it.
-- [ ] **Step 3:** `cargo xtask docs-check` and `just check` green. Commit; tick.
+- [x] **Step 1:** Write D75–D77 as above, with Rejected lines.
+- [x] **Step 2:** Update the specs; state each fact once and link to it.
+- [x] **Step 3:** `cargo xtask docs-check` and `just check` green. Commit; tick.
 
 ### Task 2: cards without art
 
