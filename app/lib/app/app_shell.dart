@@ -11,6 +11,7 @@ import 'shortcuts.dart';
 const List<Destination> builtDestinations = [
   Destination.home,
   Destination.games,
+  Destination.devices,
   Destination.settings,
 ];
 

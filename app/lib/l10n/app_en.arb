@@ -1222,5 +1222,66 @@
         "type": "String"
       }
     }
+  },
+  "devicesThisDevice": "This device",
+  "@devicesThisDevice": {
+    "description": "Mark on the row of the device the app runs on, beside its name."
+  },
+  "devicesLastSeen": "Last seen {when}",
+  "@devicesLastSeen": {
+    "description": "A device row: when the device last synced. {when} is a relative time such as 5 min ago.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesLastSeenUnknown": "Last seen: unknown",
+  "@devicesLastSeenUnknown": {
+    "description": "A device row when the repo has no last-seen time for it."
+  },
+  "devicesPlaying": "Playing {game} · {player} · {when}",
+  "@devicesPlaying": {
+    "description": "An active session on a device row. {when} is the approximate time of the last lease renewal, such as 2 min ago.",
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "player": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesSettingsLink": "This device's settings",
+  "@devicesSettingsLink": {
+    "description": "Link on this device's row that opens Settings."
+  },
+  "devicesEmptyTitle": "No devices yet",
+  "@devicesEmptyTitle": {
+    "description": "Empty state title of the Devices screen."
+  },
+  "devicesEmptyBody": "Devices appear here once they join your storage. List them with:",
+  "@devicesEmptyBody": {
+    "description": "Empty state body; a CLI command follows."
+  },
+  "devicesErrorTitle": "Couldn't load devices",
+  "@devicesErrorTitle": {
+    "description": "Error title of the Devices screen."
+  },
+  "devicesErrorBody": "Error code: {code}. Try again, or see the details with:",
+  "@devicesErrorBody": {
+    "description": "Error body; a CLI command follows. {code} is the daemon error code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesLoading": "Loading devices…",
+  "@devicesLoading": {
+    "description": "Shown while the device list loads."
   }
 }

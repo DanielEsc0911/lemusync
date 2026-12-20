@@ -243,5 +243,15 @@
   "settingsAboutSource": "Código fuente",
   "settingsAboutLicense": "Licencia",
   "settingsAboutUnknown": "Desconocida",
-  "settingsPlayerSemantics": "Jugador {name}"
+  "settingsPlayerSemantics": "Jugador {name}",
+  "devicesThisDevice": "Este dispositivo",
+  "devicesLastSeen": "Visto {when}",
+  "devicesLastSeenUnknown": "Visto por última vez: se desconoce",
+  "devicesPlaying": "Jugando {game} · {player} · {when}",
+  "devicesSettingsLink": "Ajustes de este dispositivo",
+  "devicesEmptyTitle": "Aún no hay dispositivos",
+  "devicesEmptyBody": "Los dispositivos aparecen aquí cuando se unen a tu almacenamiento. Lístalos con:",
+  "devicesErrorTitle": "No se pudieron cargar los dispositivos",
+  "devicesErrorBody": "Código de error: {code}. Inténtalo de nuevo o mira los detalles con:",
+  "devicesLoading": "Cargando dispositivos…"
 }

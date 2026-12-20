@@ -14,6 +14,7 @@ import 'bridge/frb_generated.dart';
 import 'design/licenses.dart';
 import 'design/ls_theme.dart';
 import 'l10n/generated/app_localizations.dart';
+import 'screens/devices/devices_screen.dart';
 import 'screens/games/games_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/settings/settings_screen.dart';
@@ -113,6 +114,13 @@ class _LemuSyncAppState extends State<LemuSyncApp> {
                 onSelect: (d) => _destination.value = d,
                 body: switch (current) {
                   Destination.games => const GamesScreen(),
+                  Destination.devices => DevicesScreen(
+                    // No link to a Settings that is not built (F2).
+                    onOpenSettings:
+                        builtDestinations.contains(Destination.settings)
+                        ? () => _destination.value = Destination.settings
+                        : null,
+                  ),
                   Destination.settings => const SettingsScreen(),
                   // Unbuilt destinations never get here (builtOrHome).
                   _ => const HomeScreen(),

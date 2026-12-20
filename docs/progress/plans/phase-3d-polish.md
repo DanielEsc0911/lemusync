@@ -225,7 +225,7 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Interfaces:** Consumes Tasks 7, 8. `DeviceDto`; relative-time via `format.dart`.
 
-- [ ] **Steps 1–5:** the pattern. Strings en + es. `lemusync-ui`.
+- [x] **Steps 1–5:** the pattern. Strings en + es. `lemusync-ui`. Built: `DevicesScreen` + `DevicesController`, new `DeviceChip`, `Destination.devices` in `builtDestinations` (home, games, devices), goldens at three size classes plus es, empty and error.
 
 ### Task 15: Flatpak (SP11) + packaging
 
