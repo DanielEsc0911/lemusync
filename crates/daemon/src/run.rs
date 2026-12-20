@@ -343,27 +343,49 @@ async fn wait_for_lease(
     }
 }
 
+/// How long the loop waits for `notifications.*` before using the last known settings. The
+/// service queues requests while it syncs, and a conflict notice arrives mid-sync, so the loop
+/// must never wait for the whole sync (B3).
+const SETTINGS_WAIT: Duration = Duration::from_millis(200);
+
 /// The current `notifications.*` (D69), asked of the service when a notice is about to be
 /// shown (rare), so `config set` applies without a restart and the loop does no file I/O.
-/// Any failure gives the defaults: a conflict notice is never lost to a config error (B3).
-async fn notification_settings(handle: &ServiceHandle) -> NotificationSettings {
-    match handle
-        .call(Request::Config(ConfigOp::Get {
-            key: "notifications".into(),
-        }))
-        .await
-    {
-        Response::ConfigValue(v) => serde_json::from_value(v).unwrap_or_default(),
-        _ => NotificationSettings::default(),
-    }
+async fn notification_settings(
+    handle: &ServiceHandle,
+    last: &mut NotificationSettings,
+) -> NotificationSettings {
+    let ask = handle.call(Request::Config(ConfigOp::Get {
+        key: "notifications".into(),
+    }));
+    settings_or_last(ask, last).await
 }
 
-/// The settings for `e`: read only when `e` would show a notice, else the defaults unused.
-async fn settings_for(handle: &ServiceHandle, e: &Event, last: &Status) -> NotificationSettings {
-    if notice_for(e, Some(last)).is_some() {
-        notification_settings(handle).await
+/// The answer of `ask` within [`SETTINGS_WAIT`], remembered in `last`; a late or bad answer
+/// gives `last` (the defaults until a read succeeds: a conflict notice is never lost to a
+/// config error, B3).
+async fn settings_or_last(
+    ask: impl std::future::Future<Output = Response>,
+    last: &mut NotificationSettings,
+) -> NotificationSettings {
+    if let Ok(Response::ConfigValue(v)) = tokio::time::timeout(SETTINGS_WAIT, ask).await
+        && let Ok(s) = serde_json::from_value(v)
+    {
+        *last = s;
+    }
+    *last
+}
+
+/// The settings for `e`: read only when `e` would show a notice, else the last known unused.
+async fn settings_for(
+    handle: &ServiceHandle,
+    e: &Event,
+    status: &Status,
+    last: &mut NotificationSettings,
+) -> NotificationSettings {
+    if notice_for(e, Some(status)).is_some() {
+        notification_settings(handle, last).await
     } else {
-        NotificationSettings::default()
+        *last
     }
 }
 
@@ -371,11 +393,12 @@ async fn settings_for(handle: &ServiceHandle, e: &Event, last: &Status) -> Notif
 async fn show_own(
     presence: Option<&mut Presence>,
     handle: &ServiceHandle,
+    last: &mut NotificationSettings,
     ev: NoticeEvent,
     stream: Option<Stream>,
 ) {
     if let Some(p) = presence
-        && allowed(&notification_settings(handle).await, &ev)
+        && allowed(&notification_settings(handle, last).await, &ev)
     {
         let id = p.notifier.notify(notice(&ev, &p.i18n));
         if let (NoticeEvent::ForeignLease { game, .. }, Some(stream)) = (&ev, stream) {
@@ -609,6 +632,7 @@ pub async fn run(
     }
     let mut last_sync = None;
     let mut activity_state = ActivityState::new(handle.status().last_sync_ms);
+    let mut notify_settings = NotificationSettings::default();
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
@@ -618,7 +642,8 @@ pub async fn run(
                 Ok(e) => {
                     record_activity(&activity, &e, &mut activity_state);
                     if let Some(p) = &mut presence {
-                        let settings = settings_for(&handle, &e, &p.status).await;
+                        let settings =
+                            settings_for(&handle, &e, &p.status, &mut notify_settings).await;
                         p.on_event(&e, settings);
                         // A session ended (launcher mode may have uploaded by now).
                         if matches!(e, Event::SessionChanged(None)) {
@@ -653,7 +678,7 @@ pub async fn run(
                     (other, _) => tracing::info!("notification {} action {other}: nothing to do", id.0),
                 }
             }
-            Some((ev, stream)) = own_rx.recv() => show_own(presence.as_mut(), &handle, ev, stream).await,
+            Some((ev, stream)) = own_rx.recv() => show_own(presence.as_mut(), &handle, &mut notify_settings, ev, stream).await,
             Some(recent) = recent_rx.recv() => {
                 if let Some(p) = &mut presence {
                     p.recent = recent;
@@ -1152,6 +1177,27 @@ mod tests {
         )
     }
 
+    #[tokio::test]
+    async fn a_settings_read_that_stalls_falls_back_to_the_last_known() {
+        // The service queues requests during a sync; the loop must not wait for it (B3).
+        let mut last = NotificationSettings {
+            conflict_detected: false,
+            ..NotificationSettings::default()
+        };
+        let got = settings_or_last(std::future::pending(), &mut last).await;
+        assert!(
+            !got.conflict_detected,
+            "the last known settings, not the defaults"
+        );
+        // A good answer replaces the last known.
+        let fresh = serde_json::to_value(NotificationSettings::default()).unwrap();
+        let got = settings_or_last(async { Response::ConfigValue(fresh) }, &mut last).await;
+        assert!(got.conflict_detected && last.conflict_detected);
+        // A bad answer keeps it.
+        last.lease_warning = false;
+        let got = settings_or_last(async { Response::Paused }, &mut last).await;
+        assert!(!got.lease_warning);
+    }
     #[test]
     fn a_conflict_notice_follows_notifications_conflict_detected() {
         let conflict = Event::ConflictDetected(ConflictInfo {
