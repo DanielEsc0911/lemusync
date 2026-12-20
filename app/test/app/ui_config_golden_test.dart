@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lemusync/app/folder_picker.dart';
 import 'package:lemusync/app/folders.dart';
 import 'package:lemusync/bridge/host/error.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
@@ -31,22 +32,34 @@ void main() {
       t.view.physicalSize = const Size(900, 700);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
+      final st = status(
+        dto.StateDto.synced,
+        lastSyncMs: _ago(const Duration(minutes: 5)),
+      );
+      // The app's own startup snapshot() must answer what feed() sends, or the
+      // order the two land in decides the shot (no players → "finish setup").
       final link = FakeDaemonLink()
         ..configValues['ui.theme'] = '"$theme"'
-        ..configValues['ui.language'] = '"es"';
+        ..configValues['ui.language'] = '"es"'
+        ..next = dto.Snapshot(
+          connection: online,
+          status: st,
+          device: 'deck',
+          players: const ['Daniel'],
+        );
       await t.pumpWidget(
         LemuSyncApp(
           link: link,
           folders: FoldersController(_NoFolders(), enabled: false),
+          // flutter_test reports Android, so the real picker would start the
+          // Android-only Dolphin check, whose answer races the shot.
+          picker: FakeFolderPicker(needsApply: false),
         ),
       );
       await feed(
         t,
         link,
-        st: status(
-          dto.StateDto.synced,
-          lastSyncMs: _ago(const Duration(minutes: 5)),
-        ),
+        st: st,
         recent: [
           recentGame(
             'botw-key',
