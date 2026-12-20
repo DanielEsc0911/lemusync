@@ -209,7 +209,7 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Interfaces:** Consumes Tasks 6, 7, 9; [status-and-notifications](../../specs/ui/status-and-notifications.md) for the class list.
 
-- [ ] **Steps 1–5:** the pattern.
+- [x] **Steps 1–5:** the pattern.
 
 ### Task 13: Activity screen
 

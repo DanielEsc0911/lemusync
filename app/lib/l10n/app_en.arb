@@ -1285,49 +1285,136 @@
     "description": "Shown while the device list loads."
   },
   "activityFilterAll": "All",
-  "@activityFilterAll": {"description": "Activity filter chip: every kind."},
+  "@activityFilterAll": {
+    "description": "Activity filter chip: every kind."
+  },
   "activityFilterSync": "Sync",
-  "@activityFilterSync": {"description": "Activity filter chip: syncs only."},
+  "@activityFilterSync": {
+    "description": "Activity filter chip: syncs only."
+  },
   "activityFilterConflict": "Conflict",
-  "@activityFilterConflict": {"description": "Activity filter chip: conflicts only."},
+  "@activityFilterConflict": {
+    "description": "Activity filter chip: conflicts only."
+  },
   "activityFilterError": "Error",
-  "@activityFilterError": {"description": "Activity filter chip: errors only."},
+  "@activityFilterError": {
+    "description": "Activity filter chip: errors only."
+  },
   "activityKindSync": "Synced",
-  "@activityKindSync": {"description": "Title of an activity entry for a finished sync."},
+  "@activityKindSync": {
+    "description": "Title of an activity entry for a finished sync."
+  },
   "activityKindConflict": "Conflict",
-  "@activityKindConflict": {"description": "Title of an activity entry for a detected conflict."},
+  "@activityKindConflict": {
+    "description": "Title of an activity entry for a detected conflict."
+  },
   "activityKindRestore": "Restored",
-  "@activityKindRestore": {"description": "Title of an activity entry for a restored version."},
+  "@activityKindRestore": {
+    "description": "Title of an activity entry for a restored version."
+  },
   "activityKindResolve": "Conflict resolved",
-  "@activityKindResolve": {"description": "Title of an activity entry for a resolved conflict."},
+  "@activityKindResolve": {
+    "description": "Title of an activity entry for a resolved conflict."
+  },
   "activityErrorOffline": "Storage unreachable",
-  "@activityErrorOffline": {"description": "Activity entry title for the error code backend_offline."},
+  "@activityErrorOffline": {
+    "description": "Activity entry title for the error code backend_offline."
+  },
   "activityErrorAuth": "Storage sign-in failed",
-  "@activityErrorAuth": {"description": "Activity entry title for the error code backend_auth."},
+  "@activityErrorAuth": {
+    "description": "Activity entry title for the error code backend_auth."
+  },
   "activityErrorQuota": "Storage is full",
-  "@activityErrorQuota": {"description": "Activity entry title for the error code backend_quota."},
+  "@activityErrorQuota": {
+    "description": "Activity entry title for the error code backend_quota."
+  },
   "activityErrorBackend": "Storage error",
-  "@activityErrorBackend": {"description": "Activity entry title for the error code backend."},
+  "@activityErrorBackend": {
+    "description": "Activity entry title for the error code backend."
+  },
   "activityErrorSecrets": "Secure storage unavailable",
-  "@activityErrorSecrets": {"description": "Activity entry title for the error code secrets_unavailable."},
+  "@activityErrorSecrets": {
+    "description": "Activity entry title for the error code secrets_unavailable."
+  },
   "activityErrorEmulatorRunning": "Emulator was still running",
-  "@activityErrorEmulatorRunning": {"description": "Activity entry title for the error code emulator_running."},
+  "@activityErrorEmulatorRunning": {
+    "description": "Activity entry title for the error code emulator_running."
+  },
   "activityRefreshFailed": "Couldn't refresh. Showing the last list.",
-  "@activityRefreshFailed": {"description": "Small hint above the Activity list when a refetch failed and the previous list stays."},
+  "@activityRefreshFailed": {
+    "description": "Small hint above the Activity list when a refetch failed and the previous list stays."
+  },
   "activityErrorOther": "Error: {code}",
-  "@activityErrorOther": {"description": "Activity entry title for an error code without its own text. {code} is the stable code.", "placeholders": {"code": {"type": "String"}}},
+  "@activityErrorOther": {
+    "description": "Activity entry title for an error code without its own text. {code} is the stable code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "activityEmptyTitle": "No activity yet",
-  "@activityEmptyTitle": {"description": "Empty Activity screen title."},
+  "@activityEmptyTitle": {
+    "description": "Empty Activity screen title."
+  },
   "activityEmptyBody": "Syncs, conflicts and errors on this device will show up here.",
-  "@activityEmptyBody": {"description": "Empty Activity screen hint."},
+  "@activityEmptyBody": {
+    "description": "Empty Activity screen hint."
+  },
   "activityEmptyFilteredTitle": "Nothing matches this filter",
-  "@activityEmptyFilteredTitle": {"description": "Activity screen title when a filter has no entries."},
+  "@activityEmptyFilteredTitle": {
+    "description": "Activity screen title when a filter has no entries."
+  },
   "activityEmptyFilteredBody": "Pick another filter, or All, to see more.",
-  "@activityEmptyFilteredBody": {"description": "Activity screen hint when a filter has no entries."},
+  "@activityEmptyFilteredBody": {
+    "description": "Activity screen hint when a filter has no entries."
+  },
   "activityLoadFailedTitle": "Couldn't load activity",
-  "@activityLoadFailedTitle": {"description": "Activity screen error title."},
+  "@activityLoadFailedTitle": {
+    "description": "Activity screen error title."
+  },
   "activityListSemantics": "Activity",
-  "@activityListSemantics": {"description": "Screen reader label of the activity list."},
+  "@activityListSemantics": {
+    "description": "Screen reader label of the activity list."
+  },
   "activityFilterSemantics": "Filter activity",
-  "@activityFilterSemantics": {"description": "Screen reader label of the filter chip row."}
+  "@activityFilterSemantics": {
+    "description": "Screen reader label of the filter chip row."
+  },
+  "settingsNotificationsBody": "Choose which notifications LemuSync shows. Changes apply right away.",
+  "@settingsNotificationsBody": {
+    "description": "Intro of the Notifications settings page."
+  },
+  "settingsNotificationsMaster": "Notifications",
+  "@settingsNotificationsMaster": {
+    "description": "Master switch label for all notifications."
+  },
+  "settingsNotificationsMasterBody": "Turn all notifications on or off.",
+  "@settingsNotificationsMasterBody": {
+    "description": "One-line explanation of the master notifications switch."
+  },
+  "settingsNotificationsConflict": "Conflicts",
+  "@settingsNotificationsConflict": {
+    "description": "Switch label: notify when a save conflict is detected."
+  },
+  "settingsNotificationsConflictBody": "A save changed on two devices and you need to choose.",
+  "@settingsNotificationsConflictBody": {
+    "description": "Explanation of the conflict notification switch."
+  },
+  "settingsNotificationsLease": "Game in use elsewhere",
+  "@settingsNotificationsLease": {
+    "description": "Switch label: notify when another device is playing the same game."
+  },
+  "settingsNotificationsLeaseBody": "Another device is playing a game you are about to play.",
+  "@settingsNotificationsLeaseBody": {
+    "description": "Explanation of the lease warning notification switch."
+  },
+  "settingsNotificationsRemoteNewer": "Newer save available",
+  "@settingsNotificationsRemoteNewer": {
+    "description": "Switch label: notify when a newer save exists on another device."
+  },
+  "settingsNotificationsRemoteNewerBody": "Another device has a newer save; close the emulator and LemuSync updates it.",
+  "@settingsNotificationsRemoteNewerBody": {
+    "description": "Explanation of the remote newer notification switch."
+  }
 }

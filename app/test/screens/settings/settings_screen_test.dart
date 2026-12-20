@@ -85,7 +85,6 @@ void main() {
   for (final (name, section) in [
     ('Storage', SettingsSection.storage),
     ('Emulators', SettingsSection.emulators),
-    ('Notifications', SettingsSection.notifications),
     ('Advanced', SettingsSection.advanced),
   ]) {
     testWidgets('$name renders an EmptyState, not a broken page', (t) async {

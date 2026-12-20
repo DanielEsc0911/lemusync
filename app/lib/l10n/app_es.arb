@@ -276,5 +276,14 @@
   "activityEmptyFilteredBody": "Elige otro filtro, o Todo, para ver más.",
   "activityLoadFailedTitle": "No se pudo cargar la actividad",
   "activityListSemantics": "Actividad",
-  "activityFilterSemantics": "Filtrar actividad"
+  "activityFilterSemantics": "Filtrar actividad",
+  "settingsNotificationsBody": "Elige qué notificaciones muestra LemuSync. Los cambios se aplican al instante.",
+  "settingsNotificationsMaster": "Notificaciones",
+  "settingsNotificationsMasterBody": "Activa o desactiva todas las notificaciones.",
+  "settingsNotificationsConflict": "Conflictos",
+  "settingsNotificationsConflictBody": "Una partida cambió en dos dispositivos y tú debes elegir.",
+  "settingsNotificationsLease": "Juego en uso en otro lugar",
+  "settingsNotificationsLeaseBody": "Otro dispositivo está jugando un juego que estás por jugar.",
+  "settingsNotificationsRemoteNewer": "Partida más reciente disponible",
+  "settingsNotificationsRemoteNewerBody": "Otro dispositivo tiene una partida más reciente; cierra el emulador y LemuSync la actualiza."
 }
