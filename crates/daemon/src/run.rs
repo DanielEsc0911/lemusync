@@ -15,19 +15,19 @@ use lemusync_api::{
     ErrorBody, ErrorKind as ApiErrorKind, Event, GamesReport, Request, Response, Session, Status,
     StatusReport, StatusState,
 };
-use lemusync_engine::ServiceHandle;
+use lemusync_engine::{NotificationSettings, ServiceHandle};
 use lemusync_ipc::Server;
 use tokio::sync::{broadcast, mpsc};
 
 use crate::activity::{ActivityLog, new_entry};
 use crate::i18n::{I18n, s as fs};
-use crate::notices::{Coalescer, NoticeEvent, notice};
+use crate::notices::{Coalescer, NoticeEvent, allowed, notice};
 use crate::platform::{
     IdleGuard, NoticeId, Notifier, Power, RecentItem, SleepEdge, Tray, TrayAction, start_notifier,
     start_power, start_tray,
 };
 use crate::view::{ErrorKind, SessionInput, StatusInput, ViewState, tray_view};
-use lemusync_api::{ActivityEntry, ActivityKind};
+use lemusync_api::{ActivityEntry, ActivityKind, ConfigOp};
 
 /// The whole suspend checkpoint, ack included (reliability §Sleep and resume: logind's
 /// `InhibitDelayMaxUSec` is 5 s by default).
@@ -343,6 +343,47 @@ async fn wait_for_lease(
     }
 }
 
+/// The current `notifications.*` (D69), asked of the service when a notice is about to be
+/// shown (rare), so `config set` applies without a restart and the loop does no file I/O.
+/// Any failure gives the defaults: a conflict notice is never lost to a config error (B3).
+async fn notification_settings(handle: &ServiceHandle) -> NotificationSettings {
+    match handle
+        .call(Request::Config(ConfigOp::Get {
+            key: "notifications".into(),
+        }))
+        .await
+    {
+        Response::ConfigValue(v) => serde_json::from_value(v).unwrap_or_default(),
+        _ => NotificationSettings::default(),
+    }
+}
+
+/// The settings for `e`: read only when `e` would show a notice, else the defaults unused.
+async fn settings_for(handle: &ServiceHandle, e: &Event, last: &Status) -> NotificationSettings {
+    if notice_for(e, Some(last)).is_some() {
+        notification_settings(handle).await
+    } else {
+        NotificationSettings::default()
+    }
+}
+
+/// Shows a notice a background task raised, unless `notifications.*` silences it.
+async fn show_own(
+    presence: Option<&mut Presence>,
+    handle: &ServiceHandle,
+    ev: NoticeEvent,
+    stream: Option<Stream>,
+) {
+    if let Some(p) = presence
+        && allowed(&notification_settings(handle).await, &ev)
+    {
+        let id = p.notifier.notify(notice(&ev, &p.i18n));
+        if let (NoticeEvent::ForeignLease { game, .. }, Some(stream)) = (&ev, stream) {
+            p.waitable.insert(id, (stream, game.clone()));
+        }
+    }
+}
+
 /// Fetches the tray's "Play" items.
 async fn fetch_recent(
     handle: ServiceHandle,
@@ -411,8 +452,10 @@ impl Presence {
         self.tray.show(&view);
     }
 
-    fn on_event(&mut self, e: &Event) {
+    fn on_event(&mut self, e: &Event, settings: NotificationSettings) {
+        // The switch is checked first so a silenced notice doesn't use up the coalescing slot.
         if let Some((stream, kind, ev)) = notice_for(e, Some(&self.status))
+            && allowed(&settings, &ev)
             && self.coalesce.allow(&stream, kind, now_ms())
         {
             let id = self.notifier.notify(notice(&ev, &self.i18n));
@@ -575,7 +618,8 @@ pub async fn run(
                 Ok(e) => {
                     record_activity(&activity, &e, &mut activity_state);
                     if let Some(p) = &mut presence {
-                        p.on_event(&e);
+                        let settings = settings_for(&handle, &e, &p.status).await;
+                        p.on_event(&e, settings);
                         // A session ended (launcher mode may have uploaded by now).
                         if matches!(e, Event::SessionChanged(None)) {
                             tokio::spawn(fetch_recent(handle.clone(), lang, recent_tx.clone()));
@@ -609,14 +653,7 @@ pub async fn run(
                     (other, _) => tracing::info!("notification {} action {other}: nothing to do", id.0),
                 }
             }
-            Some((ev, stream)) = own_rx.recv() => {
-                if let Some(p) = &mut presence {
-                    let id = p.notifier.notify(notice(&ev, &p.i18n));
-                    if let (NoticeEvent::ForeignLease { game, .. }, Some(stream)) = (&ev, stream) {
-                        p.waitable.insert(id, (stream, game.clone()));
-                    }
-                }
-            }
+            Some((ev, stream)) = own_rx.recv() => show_own(presence.as_mut(), &handle, ev, stream).await,
             Some(recent) = recent_rx.recv() => {
                 if let Some(p) = &mut presence {
                     p.recent = recent;
@@ -1113,6 +1150,36 @@ mod tests {
             I18n::new("en"),
             Status::from_facts(&StatusFacts::default()),
         )
+    }
+
+    #[test]
+    fn a_conflict_notice_follows_notifications_conflict_detected() {
+        let conflict = Event::ConflictDetected(ConflictInfo {
+            player: "A".into(),
+            emulator: "cemu".into(),
+            game: "g".into(),
+            name: Some("BotW".into()),
+            heads: vec![],
+        });
+        let sent = |s: NotificationSettings| {
+            let (tray, notifier) = (FakeTray::default(), FakeNotifier::default());
+            presence_with(&tray, &notifier).on_event(&conflict, s);
+            let sent = notifier.sent.lock().unwrap();
+            sent.len()
+        };
+        assert_eq!(sent(NotificationSettings::default()), 1);
+        let off = NotificationSettings {
+            conflict_detected: false,
+            ..Default::default()
+        };
+        assert_eq!(sent(off), 0);
+        assert_eq!(
+            sent(NotificationSettings {
+                enabled: false,
+                ..Default::default()
+            }),
+            0
+        );
     }
 
     #[test]
