@@ -7,6 +7,7 @@ import '../../design/components/device_chip.dart';
 import '../../design/components/empty_state.dart';
 import '../../design/components/error_state.dart';
 import '../../design/components/ls_surface.dart';
+import '../../design/components/progress_ring.dart';
 import '../../design/icons.dart';
 import '../../design/tokens/colors.g.dart';
 import '../../design/tokens/size.g.dart';
@@ -128,14 +129,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
             spacing: LsSpace.md,
             children: [
               if (controller.loading)
-                ExcludeSemantics(
-                  child: SizedBox.square(
-                    dimension: LsSize.iconMd,
-                    child: CircularProgressIndicator(
-                      strokeWidth: LsSize.focusRing,
-                      color: muted,
-                    ),
-                  ),
+                const ExcludeSemantics(
+                  child: ProgressRing(size: LsSize.iconMd),
                 ),
               Text(l.devicesLoading, style: LsType.body.copyWith(color: muted)),
             ],

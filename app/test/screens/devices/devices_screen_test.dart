@@ -5,6 +5,7 @@ import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/device_chip.dart';
+import 'package:lemusync/design/components/progress_ring.dart';
 import 'package:lemusync/design/icons.dart';
 import 'package:lemusync/screens/command_line.dart';
 import 'package:lemusync/screens/devices/devices_screen.dart';
@@ -274,7 +275,7 @@ void main() {
   ) async {
     link.nextDevices = CallOk([device('a', name: 'Deck')]);
     await pump(t);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(ProgressRing), findsNothing);
     expect(find.text('Deck'), findsOneWidget);
   });
 

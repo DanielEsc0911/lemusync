@@ -9,6 +9,7 @@ import 'package:lemusync/bridge/link/activity_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/activity_list.dart';
 import 'package:lemusync/design/components/ls_banner.dart';
+import 'package:lemusync/design/components/progress_ring.dart';
 import 'package:lemusync/design/tokens/size.g.dart';
 import 'package:lemusync/screens/activity/activity_screen.dart';
 import 'package:lemusync/screens/command_line.dart';
@@ -67,6 +68,7 @@ void main() {
     double scale = 1,
     double width = 390,
     Completer<void>? hold,
+    bool reduceMotion = false,
   }) async {
     t.view.physicalSize = Size(width, 900);
     t.view.devicePixelRatio = 1;
@@ -90,6 +92,7 @@ void main() {
         scale: scale,
         width: width,
         height: 900,
+        disableAnimations: reduceMotion,
       ),
     );
     await t.pump();
@@ -255,13 +258,32 @@ void main() {
   testWidgets('first load shows a centred progress and no list', (t) async {
     final hold = Completer<void>();
     await pump(t, hold: hold);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(ProgressRing), findsOneWidget);
     expect(find.byType(ActivityList), findsNothing);
     hold.complete();
     await t.pump();
     await t.pump();
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(ProgressRing), findsNothing);
     expect(find.byType(ActivityList), findsOneWidget);
+  });
+
+  testWidgets('reduce motion: a refetch dims the list with no moving bar', (
+    t,
+  ) async {
+    await pump(t, reduceMotion: true);
+    link.hold = Completer();
+    await t.tap(find.widgetWithText(ChoiceChip, 'Sync'));
+    await t.pump();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    final dim = t.widget<Opacity>(
+      find.ancestor(
+        of: find.byType(ActivityList),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(dim.opacity, lessThan(1));
+    link.hold!.complete();
+    await t.pump();
   });
 
   testWidgets('a filter change keeps the list dimmed under a thin progress', (

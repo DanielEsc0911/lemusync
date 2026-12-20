@@ -10,6 +10,7 @@ import '../../bridge/link/model.dart' as dto;
 import '../../design/components/activity_list.dart';
 import '../../design/components/empty_state.dart';
 import '../../design/components/error_state.dart';
+import '../../design/components/progress_ring.dart';
 import '../../design/icons.dart';
 import '../../design/status.dart';
 import '../../design/tokens/size.g.dart';
@@ -82,7 +83,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
             _Capped(
               child: SizedBox(
                 height: _barHeight,
-                child: c.loading && c.result != null
+                // Reduced motion: no moving bar; the dimmed list says it.
+                child:
+                    c.loading &&
+                        c.result != null &&
+                        !MediaQuery.disableAnimationsOf(context)
                     ? const LinearProgressIndicator()
                     : null,
               ),
@@ -199,7 +204,7 @@ class _Body extends StatelessWidget {
   Widget build(BuildContext context) {
     final result = controller.result;
     return switch (result) {
-      null => const Center(child: CircularProgressIndicator()),
+      null => const Center(child: ProgressRing()),
       CallFailed(:final state) => _Centered([
         ErrorState(
           title: l.activityLoadFailedTitle,
