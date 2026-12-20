@@ -1,6 +1,7 @@
 export 'components/cartridge_border.dart';
 export 'components/confirm_dialog.dart';
 export 'components/conflict_compare.dart';
+export 'components/device_chip.dart';
 export 'components/empty_state.dart';
 export 'components/error_state.dart';
 export 'components/game_card.dart';

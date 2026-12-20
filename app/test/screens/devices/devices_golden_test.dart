@@ -123,4 +123,45 @@ void main() {
       sizes: const [Size(390, 844)],
     );
   }, skip: linux);
+
+  testWidgets('devices list 200 % text', (t) async {
+    final link = FakeDaemonLink()
+      ..nextDevices = CallOk([
+        device(
+          'b',
+          name: 'A device with a very long name that goes on and on forever',
+          thisDevice: true,
+          sessions: [
+            DeviceSessionDto(
+              stream: 'ryujinx/botw',
+              player: 'A player with a long name',
+              game: 'botw',
+              sinceMs: BigInt.from(ago(const Duration(minutes: 2))),
+            ),
+          ],
+        ),
+        device('a', name: 'Steam Deck'),
+      ]);
+    final c = AppController(link)..start();
+    addTearDown(c.dispose);
+    await feed(t, link, st: status(dto.StateDto.synced, lastSyncMs: 1));
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      harness(
+        c,
+        DevicesScreen(clock: () => now, onOpenSettings: () {}),
+        scale: 2,
+        width: 390,
+        height: 844,
+      ),
+    );
+    await t.pump();
+    await t.pump();
+    await expectLater(
+      find.byType(DevicesScreen),
+      matchesGoldenFile('goldens/devices_list.light.en.390x844.x2.png'),
+    );
+  }, skip: linux);
 }

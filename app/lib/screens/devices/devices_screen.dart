@@ -46,8 +46,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final app = AppScope.of(context);
-    final controller = _controller ??= DevicesController(app.link)
-      ..addListener(() => setState(() {}));
+    final controller = _controller ??= DevicesController(app.link);
     final stamp = app.state.status?.lastSyncMs;
     final online = app.state.online;
     final stampChanged = stamp != _stamp;
@@ -64,7 +63,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _controller!,
+    builder: (context, _) => _body(context),
+  );
+
+  Widget _body(BuildContext context) {
     final l = AppLocalizations.of(context);
     final controller = _controller!;
     final games = AppScope.of(context).state.games;
@@ -101,26 +105,40 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 ),
               ),
             );
-    } else if (controller.error != null) {
+    } else if (!controller.loading && controller.error != null) {
       body = _Centered(
         children: [
           ErrorState(
             title: l.devicesErrorTitle,
             body: l.devicesErrorBody(controller.error!),
-            onRetry: controller.load,
+            onRetry: () {
+              if (!controller.loading) controller.load();
+            },
           ),
           const CommandLine(command: 'lemusync devices'),
         ],
       );
     } else {
+      final muted = Theme.of(context).extension<LsColors>()!.onSurfaceMuted;
       body = Center(
         child: Semantics(
           liveRegion: true,
-          child: Text(
-            l.devicesLoading,
-            style: LsType.body.copyWith(
-              color: Theme.of(context).extension<LsColors>()!.onSurfaceMuted,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: LsSpace.md,
+            children: [
+              if (controller.loading)
+                ExcludeSemantics(
+                  child: SizedBox.square(
+                    dimension: LsSize.iconMd,
+                    child: CircularProgressIndicator(
+                      strokeWidth: LsSize.focusRing,
+                      color: muted,
+                    ),
+                  ),
+                ),
+              Text(l.devicesLoading, style: LsType.body.copyWith(color: muted)),
+            ],
           ),
         ),
       );
@@ -179,6 +197,9 @@ class _DeviceRow extends StatelessWidget {
           relative(l, now, s.sinceMs.toInt()),
         ),
     ];
+    const body = LsType.body;
+    final lineHeight = MediaQuery.textScalerOf(context)
+        .scale(body.fontSize! * (body.height ?? 1.2));
     final caption = LsType.caption.copyWith(color: c.onSurfaceMuted);
     final mark = device.thisDevice ? l.devicesThisDevice : null;
     final info = Column(
@@ -192,7 +213,16 @@ class _DeviceRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: LsSpace.xs,
             children: [
-              Icon(LsIcons.play, size: LsSize.iconSm, color: c.syncing),
+              SizedBox(
+                height: lineHeight,
+                child: Center(
+                  child: Icon(
+                    LsIcons.play,
+                    size: LsSize.iconSm,
+                    color: c.syncing,
+                  ),
+                ),
+              ),
               Expanded(
                 child: Text(s, style: LsType.body.copyWith(color: c.onSurface)),
               ),
@@ -217,6 +247,10 @@ class _DeviceRow extends StatelessWidget {
                 onPressed: onOpenSettings,
                 icon: const Icon(LsIcons.settings, size: LsSize.iconSm),
                 label: Text(l.devicesSettingsLink),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: LsSpace.sm),
+                  alignment: Alignment.centerLeft,
+                ),
               ),
           ],
         ),

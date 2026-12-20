@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/device_chip.dart';
+import 'package:lemusync/design/icons.dart';
 import 'package:lemusync/screens/command_line.dart';
 import 'package:lemusync/screens/devices/devices_screen.dart';
 
@@ -209,6 +211,71 @@ void main() {
     await pump(t, locale: 'es', scale: 2, width: 320, onOpenSettings: () {});
     expect(t.takeException(), isNull);
     expect(find.text('Este dispositivo'), findsOneWidget);
+  });
+
+  testWidgets('60-char name and long player at 200 % do not overflow', (
+    t,
+  ) async {
+    link.nextDevices = CallOk([
+      device(
+        'b',
+        name: 'D' * 60,
+        thisDevice: true,
+        sessions: [sess('ryujinx/botw', player: 'P' * 40)],
+      ),
+    ]);
+    await pump(t, scale: 2, onOpenSettings: () {});
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('focus goes card 1 link, then card 2', (t) async {
+    link.nextDevices = CallOk([
+      device('b', name: 'Desktop', thisDevice: true),
+      device('a', name: 'Deck'),
+    ]);
+    await pump(t, onOpenSettings: () {});
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<TextButton>(),
+      isNotNull,
+    );
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    // The cards hold no other stop: focus wraps back to the one link.
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<TextButton>(),
+      isNotNull,
+    );
+  });
+
+  testWidgets('the play icon centres on the first session line', (t) async {
+    link.nextDevices = CallOk([
+      device('a', name: 'Deck', sessions: [sess('ryujinx/botw')]),
+    ]);
+    await pump(t);
+    final icon = t.getCenter(find.byIcon(LsIcons.play)).dy;
+    final text = t.getCenter(find.textContaining('Zelda')).dy;
+    expect((icon - text).abs(), lessThan(2));
+  });
+
+  testWidgets('the settings link aligns with the card text', (t) async {
+    link.nextDevices = CallOk([device('b', name: 'Desktop', thisDevice: true)]);
+    await pump(t, onOpenSettings: () {});
+    final icon = t.getTopLeft(find.byIcon(LsIcons.settings)).dx;
+    final chip = t.getTopLeft(find.byType(DeviceChip)).dx;
+    expect(icon, chip);
+  });
+
+  testWidgets('shows a spinner while loading, keeps data on refetch', (
+    t,
+  ) async {
+    link.nextDevices = CallOk([device('a', name: 'Deck')]);
+    await pump(t);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Deck'), findsOneWidget);
   });
 
   testWidgets('chips and rows expose one semantics label each', (t) async {

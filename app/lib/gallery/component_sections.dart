@@ -253,3 +253,23 @@ class FlowSection extends StatelessWidget {
     ],
   );
 }
+
+class DeviceChipSection extends StatelessWidget {
+  const DeviceChipSection({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: LsSpace.md,
+    children: [
+      const DeviceChip(name: 'Steam Deck'),
+      DeviceChip(
+        name: 'Desktop',
+        mark: AppLocalizations.of(context).devicesThisDevice,
+      ),
+      const DeviceChip(
+        name: 'Living room mini PC with a rather long device name',
+      ),
+    ],
+  );
+}

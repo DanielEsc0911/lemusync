@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/devices_model.dart';
@@ -93,7 +95,47 @@ void main() {
     expect(c.devices!.single.id, 'new');
   });
 
+  test('dispose during an in-flight load does not throw', () async {
+    final gate = Completer<CallResult<List<DeviceDto>>>();
+    final slow = _SlowLink(gate);
+    final d = DevicesController(slow);
+    final f = d.load();
+    d.dispose();
+    gate.complete(CallOk([device('a')]));
+    await f;
+  });
+
+  test('loading is true while in flight, then false', () async {
+    final gate = Completer<CallResult<List<DeviceDto>>>();
+    final d = DevicesController(_SlowLink(gate));
+    addTearDown(d.dispose);
+    final f = d.load();
+    expect(d.loading, isTrue);
+    gate.complete(const CallOk([]));
+    await f;
+    expect(d.loading, isFalse);
+  });
+
   group('gameName', () {
+    test('keys are lowercase; the match tolerates case', () {
+      final games = [entry('botw', name: 'Zelda')];
+      expect(gameName(games, sess('ryujinx/BOTW')), 'Zelda');
+      expect(
+        gameName([entry('BotW', name: 'Zelda')], sess('ryujinx/botw')),
+        'Zelda',
+      );
+    });
+    test('a stream without a slash is the emulator alone', () {
+      final games = [entry('botw', name: 'Zelda')];
+      final s = DeviceSessionDto(
+        stream: 'other',
+        player: 'Ana',
+        game: 'botw',
+        sinceMs: BigInt.one,
+      );
+      expect(gameName(games, s), 'botw');
+    });
+
     final games = [entry('botw', name: 'Zelda'), entry('nameless')];
     test('resolves the name from the games the app has', () {
       expect(gameName(games, sess('ryujinx/botw')), 'Zelda');
@@ -106,4 +148,14 @@ void main() {
       expect(gameName(games, sess('yuzu/other')), 'other');
     });
   });
+}
+
+class _SlowLink extends FakeDaemonLink {
+  _SlowLink(this.gate);
+  final Completer<CallResult<List<DeviceDto>>> gate;
+  @override
+  Future<CallResult<List<DeviceDto>>> devices() {
+    calls.add('devices');
+    return gate.future;
+  }
 }

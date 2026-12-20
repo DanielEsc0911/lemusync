@@ -15,6 +15,7 @@ class DevicesController extends ChangeNotifier {
   CallResult<List<DeviceDto>>? _result;
   int _generation = 0;
   bool _loading = false;
+  bool _disposed = false;
 
   /// The last answer, or null before the first one.
   CallResult<List<DeviceDto>>? get result => _result;
@@ -39,12 +40,19 @@ class DevicesController extends ChangeNotifier {
     _ => null,
   };
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   Future<void> load() async {
+    if (_disposed) return;
     final gen = ++_generation;
     _loading = true;
     notifyListeners();
     final r = await _link.devices();
-    if (gen != _generation) return;
+    if (_disposed || gen != _generation) return;
     _result = r;
     _loading = false;
     notifyListeners();
@@ -52,7 +60,8 @@ class DevicesController extends ChangeNotifier {
 }
 
 /// The name of a session's game: from the games the app has (the stream is
-/// `emulator/game`, matched ignoring ASCII case), else the key.
+/// `emulator/game`), else the key. Game keys are lowercase by spec; the match
+/// still tolerates ASCII case.
 String gameName(List<dto.GameEntry> games, DeviceSessionDto s) {
   final emulator = s.stream.split('/').first.toLowerCase();
   final key = s.game.toLowerCase();

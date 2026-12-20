@@ -43,7 +43,7 @@ The inventory grows with the code. Each component gets a widget test and goldens
 | `AppShell` (`app/lib/app/app_shell.dart`) | Adaptive container: bottom bar / rail / sidebar ([navigation](navigation.md)) |
 | `StatusHero` | Large current status (synced, syncing n changes, attention, offline) |
 | `GameCard` | Game, emulator, tier badge, last synced, lease state, Play button, selected mark (accent edge, check, `selected` semantics) |
-| `PlayerAvatar`, `DeviceChip` | Who and where |
+| `PlayerAvatar`, `DeviceChip` | Who and where. `DeviceChip` is built (icon, name, "This device" in words, wraps at 200%); `PlayerAvatar` is not yet |
 | `LeaseBadge` | "In use on Desktop · 2 min"; a stale lease (not live) changes icon and says "(not responding)" in words |
 | `ConflictCompare` | Side-by-side heads with metadata and choose action (side by side for exactly two heads from 600 dp, stacked otherwise; optional full-width `footer` slot) |
 | `VersionTimeline` | History with restore, newest first, built lazily; the current version is marked. `SliverVersionTimeline` is the sliver form for pages with several timelines; each Restore is labelled with device and time |

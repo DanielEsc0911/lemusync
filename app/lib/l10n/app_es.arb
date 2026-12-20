@@ -246,7 +246,7 @@
   "settingsPlayerSemantics": "Jugador {name}",
   "devicesThisDevice": "Este dispositivo",
   "devicesLastSeen": "Visto {when}",
-  "devicesLastSeenUnknown": "Visto por última vez: se desconoce",
+  "devicesLastSeenUnknown": "Visto por última vez: desconocido",
   "devicesPlaying": "Jugando {game} · {player} · {when}",
   "devicesSettingsLink": "Ajustes de este dispositivo",
   "devicesEmptyTitle": "Aún no hay dispositivos",
