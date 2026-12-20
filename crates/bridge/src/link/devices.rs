@@ -5,8 +5,8 @@ use lemusync_api::{Request, Response};
 use lemusync_ipc::IpcError;
 
 use super::Link;
-use super::activity_model::DeviceDto;
 use super::calls::{connect, connection_from, exchange};
+use super::devices_model::DeviceDto;
 use super::flows::READ_TIMEOUT;
 use super::model::ConnectionState;
 

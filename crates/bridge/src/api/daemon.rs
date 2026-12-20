@@ -15,6 +15,8 @@ use zeroize::Zeroizing;
 
 pub use crate::link::activity_model::*;
 pub use crate::link::calls::SyncNow;
+pub use crate::link::config_model::*;
+pub use crate::link::devices_model::*;
 pub use crate::link::flow_model::*;
 pub use crate::link::model::*;
 pub use crate::link::play::PlayUpdate;

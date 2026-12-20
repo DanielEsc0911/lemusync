@@ -5,6 +5,8 @@ import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/app/daemon_link.dart';
 import 'package:lemusync/bridge/link/activity_model.dart';
 import 'package:lemusync/bridge/link/calls.dart';
+import 'package:lemusync/bridge/link/config_model.dart';
+import 'package:lemusync/bridge/link/devices_model.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/bridge/link/play.dart';
@@ -101,7 +103,10 @@ class FakeDaemonLink implements DaemonLink {
 
   /// Config values by key (JSON text); `configGet` of a key not in it is
   /// [nextConfigGetMissing], and a `configSet` that succeeds stores `values`
-  /// (one value as a JSON string, several as a JSON array).
+  /// typed the way the daemon does (config_keys.rs `typed_value`): the
+  /// `notifications.*` keys are JSON bools, `leases.ttl_secs` is a JSON
+  /// number, a list key (several values) is a JSON array, anything else is a
+  /// JSON string (enums, paths, aliases).
   final Map<String, String> configValues = {};
   CallResult<ConfigValueDto> nextConfigGetMissing = _notRunning;
 
@@ -247,6 +252,16 @@ class FakeDaemonLink implements DaemonLink {
     return nextActivity;
   }
 
+  static String _typed(String key, List<String> values) {
+    if (values.length != 1) return jsonEncode(values);
+    final v = values.single;
+    if (key.startsWith('notifications.') && (v == 'true' || v == 'false')) {
+      return v;
+    }
+    if (key == 'leases.ttl_secs' && int.tryParse(v) != null) return v;
+    return jsonEncode(v);
+  }
+
   @override
   Future<CallResult<ConfigValueDto>> configGet(String key) async {
     calls.add('config_get $key');
@@ -267,9 +282,7 @@ class FakeDaemonLink implements DaemonLink {
     calls.add('config_set $key ${values.join(',')}');
     final result = nextConfigSet;
     if (result is CallOk<void>) {
-      configValues[key] = values.length == 1
-          ? jsonEncode(values.single)
-          : jsonEncode(values);
+      configValues[key] = _typed(key, values);
     }
     return result;
   }

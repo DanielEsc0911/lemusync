@@ -14,7 +14,9 @@ pub(crate) mod activity_model;
 pub(crate) mod backoff;
 pub(crate) mod calls;
 pub(crate) mod config;
+pub(crate) mod config_model;
 pub(crate) mod devices;
+pub(crate) mod devices_model;
 pub(crate) mod flow_model;
 pub(crate) mod flows;
 // The link tests drive a fake daemon over a Unix socket; Windows IPC is Phase 2 Task 11.

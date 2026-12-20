@@ -1,11 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/activity_model.dart';
+import 'package:lemusync/bridge/link/config_model.dart';
+import 'package:lemusync/bridge/link/devices_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 
 import '../support/fake_link.dart';
 
 void main() {
+  configFakeTests();
   final entry = ActivityEntryDto(
     tsMs: BigInt.from(5),
     kind: ActivityKindDto.conflict,
@@ -69,5 +72,38 @@ void main() {
         dto.ConnectionState.failed(code: 'no_repo', message: 'x'),
       ),
     );
+  });
+}
+
+void configFakeTests() {
+  test('the fake types values like the daemon', () async {
+    final link = FakeDaemonLink();
+    link.nextConfigSet = const CallOk(null);
+    await link.configSet('notifications.enabled', ['true']);
+    await link.configSet('leases.ttl_secs', ['300']);
+    await link.configSet('ui.theme', ['dark']);
+    expect(link.configValues['notifications.enabled'], 'true');
+    expect(link.configValues['leases.ttl_secs'], '300');
+    expect(link.configValues['ui.theme'], '"dark"');
+  });
+
+  test('configList answers what the test scripted', () async {
+    final link = FakeDaemonLink();
+    final rows = [
+      const ConfigEntryDto(
+        key: 'ui.theme',
+        value: ConfigValueDto(json: '"dark"'),
+      ),
+    ];
+    link.nextConfigList = CallOk(rows);
+    final got = await link.configList() as CallOk<List<ConfigEntryDto>>;
+    expect(got.value, rows);
+    expect(link.calls, ['config_list']);
+  });
+
+  test('activity() default limit is 100', () async {
+    final link = FakeDaemonLink();
+    await link.activity();
+    expect(link.calls, ['activity 100 - -']);
   });
 }

@@ -6,8 +6,8 @@ use lemusync_api::{ConfigOp, Request, Response};
 use lemusync_ipc::IpcError;
 
 use super::Link;
-use super::activity_model::{ConfigEntryDto, ConfigValueDto};
 use super::calls::{CallError, connect, connection_from, exchange};
+use super::config_model::{ConfigEntryDto, ConfigValueDto};
 use super::flows::READ_TIMEOUT;
 use super::model::ConnectionState;
 
@@ -141,5 +141,26 @@ mod tests {
             Err(ConnectionState::Failed { code, .. }) => assert_eq!(code, "config_invalid"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn a_wrong_answer_is_a_protocol_failure() {
+        let wrong = || {
+            Answer::Ok(Response::Devices(lemusync_api::DevicesReport {
+                api_version: lemusync_api::API_VERSION,
+                devices: vec![],
+            }))
+        };
+        let fake = Fake::start(script(vec![
+            ("config_get", wrong()),
+            ("config_list", wrong()),
+            ("config_set", wrong()),
+            ("config_unset", wrong()),
+        ]));
+        let nr = |s: ConnectionState| s == ConnectionState::NotRunning;
+        assert!(nr(get(&fake.link, "ui.theme").await.unwrap_err()));
+        assert!(nr(list(&fake.link).await.unwrap_err()));
+        assert!(nr(set(&fake.link, "ui.theme", vec![]).await.unwrap_err()));
+        assert!(nr(unset(&fake.link, "ui.theme").await.unwrap_err()));
     }
 }

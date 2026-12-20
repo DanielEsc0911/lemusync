@@ -120,4 +120,13 @@ mod tests {
             other => panic!("{other:?}"),
         }
     }
+
+    #[tokio::test]
+    async fn a_wrong_answer_is_a_protocol_failure() {
+        let fake = Fake::start(script(Answer::Ok(Response::Done)));
+        assert_eq!(
+            activity(&fake.link, 10, None, None).await,
+            Err(ConnectionState::NotRunning)
+        );
+    }
 }

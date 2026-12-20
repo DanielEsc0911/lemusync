@@ -3,6 +3,8 @@ import 'dart:async';
 import '../bridge/api/daemon.dart' as frb;
 import '../bridge/link/activity_model.dart';
 import '../bridge/link/calls.dart';
+import '../bridge/link/config_model.dart';
+import '../bridge/link/devices_model.dart';
 import '../bridge/link/flow_model.dart';
 import '../bridge/link/model.dart';
 import '../bridge/link/play.dart';
@@ -103,8 +105,8 @@ abstract interface class DaemonLink {
   /// Every device of the repo, this device first.
   Future<CallResult<List<DeviceDto>>> devices();
 
-  /// The activity log, newest first. [limit] is clamped to 1..1000 by the
-  /// bridge; [sinceMs] and [kind] narrow it.
+  /// The activity log, newest first. [limit] defaults to 100 (the CLI uses 50)
+  /// and is clamped to 1..1000 by the bridge; [sinceMs] and [kind] narrow it.
   Future<CallResult<List<ActivityEntryDto>>> activity({
     int limit = 100,
     int? sinceMs,

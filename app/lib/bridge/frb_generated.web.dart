@@ -17,6 +17,8 @@ import 'frb_generated.dart';
 import 'host/error.dart';
 import 'link/activity_model.dart';
 import 'link/calls.dart';
+import 'link/config_model.dart';
+import 'link/devices_model.dart';
 import 'link/flow_model.dart';
 import 'link/model.dart';
 import 'link/play.dart';

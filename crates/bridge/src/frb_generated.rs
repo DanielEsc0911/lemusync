@@ -1597,23 +1597,23 @@ impl SseDecode for bool {
     }
 }
 
-impl SseDecode for crate::link::activity_model::ConfigEntryDto {
+impl SseDecode for crate::link::config_model::ConfigEntryDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_key = <String>::sse_decode(deserializer);
-        let mut var_value = <crate::link::activity_model::ConfigValueDto>::sse_decode(deserializer);
-        return crate::link::activity_model::ConfigEntryDto {
+        let mut var_value = <crate::link::config_model::ConfigValueDto>::sse_decode(deserializer);
+        return crate::link::config_model::ConfigEntryDto {
             key: var_key,
             value: var_value,
         };
     }
 }
 
-impl SseDecode for crate::link::activity_model::ConfigValueDto {
+impl SseDecode for crate::link::config_model::ConfigValueDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_json = <String>::sse_decode(deserializer);
-        return crate::link::activity_model::ConfigValueDto { json: var_json };
+        return crate::link::config_model::ConfigValueDto { json: var_json };
     }
 }
 
@@ -1679,7 +1679,7 @@ impl SseDecode for crate::link::model::ConnectionState {
     }
 }
 
-impl SseDecode for crate::link::activity_model::DeviceDto {
+impl SseDecode for crate::link::devices_model::DeviceDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
@@ -1687,8 +1687,8 @@ impl SseDecode for crate::link::activity_model::DeviceDto {
         let mut var_lastSeenMs = <Option<u64>>::sse_decode(deserializer);
         let mut var_thisDevice = <bool>::sse_decode(deserializer);
         let mut var_sessions =
-            <Vec<crate::link::activity_model::DeviceSessionDto>>::sse_decode(deserializer);
-        return crate::link::activity_model::DeviceDto {
+            <Vec<crate::link::devices_model::DeviceSessionDto>>::sse_decode(deserializer);
+        return crate::link::devices_model::DeviceDto {
             id: var_id,
             name: var_name,
             last_seen_ms: var_lastSeenMs,
@@ -1698,14 +1698,14 @@ impl SseDecode for crate::link::activity_model::DeviceDto {
     }
 }
 
-impl SseDecode for crate::link::activity_model::DeviceSessionDto {
+impl SseDecode for crate::link::devices_model::DeviceSessionDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_stream = <String>::sse_decode(deserializer);
         let mut var_player = <String>::sse_decode(deserializer);
         let mut var_game = <String>::sse_decode(deserializer);
         let mut var_sinceMs = <u64>::sse_decode(deserializer);
-        return crate::link::activity_model::DeviceSessionDto {
+        return crate::link::devices_model::DeviceSessionDto {
             stream: var_stream,
             player: var_player,
             game: var_game,
@@ -1971,13 +1971,13 @@ impl SseDecode for Vec<crate::link::activity_model::ActivityEntryDto> {
     }
 }
 
-impl SseDecode for Vec<crate::link::activity_model::ConfigEntryDto> {
+impl SseDecode for Vec<crate::link::config_model::ConfigEntryDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<crate::link::activity_model::ConfigEntryDto>::sse_decode(
+            ans_.push(<crate::link::config_model::ConfigEntryDto>::sse_decode(
                 deserializer,
             ));
         }
@@ -1999,13 +1999,13 @@ impl SseDecode for Vec<crate::link::flow_model::ConflictDto> {
     }
 }
 
-impl SseDecode for Vec<crate::link::activity_model::DeviceDto> {
+impl SseDecode for Vec<crate::link::devices_model::DeviceDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<crate::link::activity_model::DeviceDto>::sse_decode(
+            ans_.push(<crate::link::devices_model::DeviceDto>::sse_decode(
                 deserializer,
             ));
         }
@@ -2013,13 +2013,13 @@ impl SseDecode for Vec<crate::link::activity_model::DeviceDto> {
     }
 }
 
-impl SseDecode for Vec<crate::link::activity_model::DeviceSessionDto> {
+impl SseDecode for Vec<crate::link::devices_model::DeviceSessionDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<crate::link::activity_model::DeviceSessionDto>::sse_decode(
+            ans_.push(<crate::link::devices_model::DeviceSessionDto>::sse_decode(
                 deserializer,
             ));
         }
@@ -2836,7 +2836,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::link::activity_model::ActivityKind
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::link::activity_model::ConfigEntryDto {
+impl flutter_rust_bridge::IntoDart for crate::link::config_model::ConfigEntryDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.key.into_into_dart().into_dart(),
@@ -2846,30 +2846,30 @@ impl flutter_rust_bridge::IntoDart for crate::link::activity_model::ConfigEntryD
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::link::activity_model::ConfigEntryDto
+    for crate::link::config_model::ConfigEntryDto
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::link::activity_model::ConfigEntryDto>
-    for crate::link::activity_model::ConfigEntryDto
+impl flutter_rust_bridge::IntoIntoDart<crate::link::config_model::ConfigEntryDto>
+    for crate::link::config_model::ConfigEntryDto
 {
-    fn into_into_dart(self) -> crate::link::activity_model::ConfigEntryDto {
+    fn into_into_dart(self) -> crate::link::config_model::ConfigEntryDto {
         self
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::link::activity_model::ConfigValueDto {
+impl flutter_rust_bridge::IntoDart for crate::link::config_model::ConfigValueDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [self.json.into_into_dart().into_dart()].into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::link::activity_model::ConfigValueDto
+    for crate::link::config_model::ConfigValueDto
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::link::activity_model::ConfigValueDto>
-    for crate::link::activity_model::ConfigValueDto
+impl flutter_rust_bridge::IntoIntoDart<crate::link::config_model::ConfigValueDto>
+    for crate::link::config_model::ConfigValueDto
 {
-    fn into_into_dart(self) -> crate::link::activity_model::ConfigValueDto {
+    fn into_into_dart(self) -> crate::link::config_model::ConfigValueDto {
         self
     }
 }
@@ -2935,7 +2935,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::link::model::ConnectionState>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::link::activity_model::DeviceDto {
+impl flutter_rust_bridge::IntoDart for crate::link::devices_model::DeviceDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.id.into_into_dart().into_dart(),
@@ -2948,18 +2948,18 @@ impl flutter_rust_bridge::IntoDart for crate::link::activity_model::DeviceDto {
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::link::activity_model::DeviceDto
+    for crate::link::devices_model::DeviceDto
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::link::activity_model::DeviceDto>
-    for crate::link::activity_model::DeviceDto
+impl flutter_rust_bridge::IntoIntoDart<crate::link::devices_model::DeviceDto>
+    for crate::link::devices_model::DeviceDto
 {
-    fn into_into_dart(self) -> crate::link::activity_model::DeviceDto {
+    fn into_into_dart(self) -> crate::link::devices_model::DeviceDto {
         self
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::link::activity_model::DeviceSessionDto {
+impl flutter_rust_bridge::IntoDart for crate::link::devices_model::DeviceSessionDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.stream.into_into_dart().into_dart(),
@@ -2971,13 +2971,13 @@ impl flutter_rust_bridge::IntoDart for crate::link::activity_model::DeviceSessio
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::link::activity_model::DeviceSessionDto
+    for crate::link::devices_model::DeviceSessionDto
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::link::activity_model::DeviceSessionDto>
-    for crate::link::activity_model::DeviceSessionDto
+impl flutter_rust_bridge::IntoIntoDart<crate::link::devices_model::DeviceSessionDto>
+    for crate::link::devices_model::DeviceSessionDto
 {
-    fn into_into_dart(self) -> crate::link::activity_model::DeviceSessionDto {
+    fn into_into_dart(self) -> crate::link::devices_model::DeviceSessionDto {
         self
     }
 }
@@ -3865,15 +3865,15 @@ impl SseEncode for bool {
     }
 }
 
-impl SseEncode for crate::link::activity_model::ConfigEntryDto {
+impl SseEncode for crate::link::config_model::ConfigEntryDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.key, serializer);
-        <crate::link::activity_model::ConfigValueDto>::sse_encode(self.value, serializer);
+        <crate::link::config_model::ConfigValueDto>::sse_encode(self.value, serializer);
     }
 }
 
-impl SseEncode for crate::link::activity_model::ConfigValueDto {
+impl SseEncode for crate::link::config_model::ConfigValueDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.json, serializer);
@@ -3927,18 +3927,18 @@ impl SseEncode for crate::link::model::ConnectionState {
     }
 }
 
-impl SseEncode for crate::link::activity_model::DeviceDto {
+impl SseEncode for crate::link::devices_model::DeviceDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <Option<u64>>::sse_encode(self.last_seen_ms, serializer);
         <bool>::sse_encode(self.this_device, serializer);
-        <Vec<crate::link::activity_model::DeviceSessionDto>>::sse_encode(self.sessions, serializer);
+        <Vec<crate::link::devices_model::DeviceSessionDto>>::sse_encode(self.sessions, serializer);
     }
 }
 
-impl SseEncode for crate::link::activity_model::DeviceSessionDto {
+impl SseEncode for crate::link::devices_model::DeviceSessionDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.stream, serializer);
@@ -4148,12 +4148,12 @@ impl SseEncode for Vec<crate::link::activity_model::ActivityEntryDto> {
     }
 }
 
-impl SseEncode for Vec<crate::link::activity_model::ConfigEntryDto> {
+impl SseEncode for Vec<crate::link::config_model::ConfigEntryDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <crate::link::activity_model::ConfigEntryDto>::sse_encode(item, serializer);
+            <crate::link::config_model::ConfigEntryDto>::sse_encode(item, serializer);
         }
     }
 }
@@ -4168,22 +4168,22 @@ impl SseEncode for Vec<crate::link::flow_model::ConflictDto> {
     }
 }
 
-impl SseEncode for Vec<crate::link::activity_model::DeviceDto> {
+impl SseEncode for Vec<crate::link::devices_model::DeviceDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <crate::link::activity_model::DeviceDto>::sse_encode(item, serializer);
+            <crate::link::devices_model::DeviceDto>::sse_encode(item, serializer);
         }
     }
 }
 
-impl SseEncode for Vec<crate::link::activity_model::DeviceSessionDto> {
+impl SseEncode for Vec<crate::link::devices_model::DeviceSessionDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <crate::link::activity_model::DeviceSessionDto>::sse_encode(item, serializer);
+            <crate::link::devices_model::DeviceSessionDto>::sse_encode(item, serializer);
         }
     }
 }
