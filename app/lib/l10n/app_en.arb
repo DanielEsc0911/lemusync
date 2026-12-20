@@ -1416,5 +1416,171 @@
   "settingsNotificationsRemoteNewerBody": "Another device has a newer save; close the emulator and LemuSync updates it.",
   "@settingsNotificationsRemoteNewerBody": {
     "description": "Explanation of the remote newer notification switch."
+  },
+  "settingsEmulatorsBody": "Where LemuSync finds each emulator and which folders it may use. Changes are checked and saved on this device.",
+  "@settingsEmulatorsBody": {
+    "description": "Intro of the Emulators settings page."
+  },
+  "settingsEmulatorsNone": "No emulators found yet.",
+  "@settingsEmulatorsNone": {
+    "description": "Emulators page when the scan found none."
+  },
+  "settingsEmulatorsGrants": "Granted folders",
+  "@settingsEmulatorsGrants": {
+    "description": "Heading of the list of folders LemuSync may write to."
+  },
+  "settingsEmulatorsGrantsNone": "No folders granted yet.",
+  "@settingsEmulatorsGrantsNone": {
+    "description": "Shown when no folder is granted."
+  },
+  "settingsEmulatorsInGrant": "Inside a granted folder",
+  "@settingsEmulatorsInGrant": {
+    "description": "Status of an emulator folder that is inside a grant."
+  },
+  "settingsEmulatorsNotGranted": "Needs a grant",
+  "@settingsEmulatorsNotGranted": {
+    "description": "Status of an emulator folder that is not inside a grant."
+  },
+  "settingsEmulatorsRoot": "Folder override (absolute path)",
+  "@settingsEmulatorsRoot": {
+    "description": "Label of the field that overrides the emulator's folder."
+  },
+  "settingsEmulatorsSave": "Save",
+  "@settingsEmulatorsSave": {
+    "description": "Button that saves a path field."
+  },
+  "settingsEmulatorsReset": "Use the detected folder",
+  "@settingsEmulatorsReset": {
+    "description": "Button that removes the folder override."
+  },
+  "settingsEmulatorsBrowse": "Choose a folder",
+  "@settingsEmulatorsBrowse": {
+    "description": "Button that opens the folder picker."
+  },
+  "settingsEmulatorsGameDirs": "Extra game folders",
+  "@settingsEmulatorsGameDirs": {
+    "description": "Heading of the extra folders scanned for games."
+  },
+  "settingsEmulatorsGameDirAdd": "Add folder",
+  "@settingsEmulatorsGameDirAdd": {
+    "description": "Button that adds an extra game folder."
+  },
+  "settingsEmulatorsGameDirRemove": "Remove {path}",
+  "@settingsEmulatorsGameDirRemove": {
+    "description": "Semantics label of the button that removes an extra folder.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsEmulatorsAdd": "Add emulator or folder",
+  "@settingsEmulatorsAdd": {
+    "description": "Button that starts the add emulator flow."
+  },
+  "settingsEmulatorsAddTitle": "Give LemuSync access to this folder?",
+  "@settingsEmulatorsAddTitle": {
+    "description": "Title of the confirmation before granting a folder."
+  },
+  "settingsEmulatorsAddBody": "LemuSync will be able to read and write saves inside {path}. You can see every granted folder on this page.",
+  "@settingsEmulatorsAddBody": {
+    "description": "Body of the grant confirmation.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsEmulatorsAddConfirm": "Grant access",
+  "@settingsEmulatorsAddConfirm": {
+    "description": "Confirm button of the grant confirmation."
+  },
+  "settingsEmulatorsLoading": "Looking for emulators…",
+  "@settingsEmulatorsLoading": {
+    "description": "Shown while the emulator scan runs."
+  },
+  "settingsAdvancedBody": "Power settings for this device. The same keys work with the command line.",
+  "@settingsAdvancedBody": {
+    "description": "Intro of the Advanced settings page."
+  },
+  "settingsAdvancedTheme": "Theme",
+  "@settingsAdvancedTheme": {
+    "description": "Heading of the theme selector."
+  },
+  "settingsAdvancedThemeSystem": "Same as the system",
+  "@settingsAdvancedThemeSystem": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeLight": "Light",
+  "@settingsAdvancedThemeLight": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeDark": "Dark",
+  "@settingsAdvancedThemeDark": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeHcLight": "High contrast light",
+  "@settingsAdvancedThemeHcLight": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedThemeHcDark": "High contrast dark",
+  "@settingsAdvancedThemeHcDark": {
+    "description": "Theme option."
+  },
+  "settingsAdvancedSync": "Sync",
+  "@settingsAdvancedSync": {
+    "description": "Heading of the sync settings."
+  },
+  "settingsAdvancedTtl": "Lease lifetime (seconds)",
+  "@settingsAdvancedTtl": {
+    "description": "Label of the lease lifetime field."
+  },
+  "settingsAdvancedTtlHelp": "Between 120 and 86400.",
+  "@settingsAdvancedTtlHelp": {
+    "description": "Hint of the lease lifetime field."
+  },
+  "settingsAdvancedTtlInvalid": "Enter a whole number from 120 to 86400.",
+  "@settingsAdvancedTtlInvalid": {
+    "description": "Error when the lease lifetime is out of range."
+  },
+  "settingsAdvancedPolicy": "When two devices disagree",
+  "@settingsAdvancedPolicy": {
+    "description": "Heading of the conflict policy options."
+  },
+  "settingsAdvancedPolicyAsk": "Ask me",
+  "@settingsAdvancedPolicyAsk": {
+    "description": "Conflict policy option."
+  },
+  "settingsAdvancedPolicyNewest": "Keep the newest",
+  "@settingsAdvancedPolicyNewest": {
+    "description": "Conflict policy option."
+  },
+  "settingsAdvancedConfirmTitle": "Change a sync setting?",
+  "@settingsAdvancedConfirmTitle": {
+    "description": "Title of the confirmation before a sync setting changes."
+  },
+  "settingsAdvancedConfirmBody": "This changes how this device syncs: {key} will be {value}.",
+  "@settingsAdvancedConfirmBody": {
+    "description": "Body of the sync setting confirmation.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAdvancedConfirm": "Change",
+  "@settingsAdvancedConfirm": {
+    "description": "Confirm button of the sync setting confirmation."
+  },
+  "settingsAdvancedAll": "All settings",
+  "@settingsAdvancedAll": {
+    "description": "Heading of the read-only list of every config value."
+  },
+  "settingsAdvancedAllNone": "No settings could be read.",
+  "@settingsAdvancedAllNone": {
+    "description": "Shown when the config list is empty."
   }
 }

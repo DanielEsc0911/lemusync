@@ -201,7 +201,7 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 
 **Interfaces:** Consumes Tasks 7, 9 (its stubbed page+controller files + the `FolderPicker`/`grant_add` surface from 3c). `lemusync-emulator-profile` for path/override semantics; `lemusync-security` for paths from the user (grants only on explicit action, B2). Reuses `config` calls (Task 7).
 
-- [ ] **Steps 1–5:** the pattern. Advanced's ttl/conflict changes go through `ConfirmDialog` (Cancel focused). Covers the Add-emulator flow 3c deferred to 3d.
+- [x] **Steps 1–5:** the pattern. Advanced's ttl/conflict changes go through `ConfirmDialog` (Cancel focused). Covers the Add-emulator flow 3c deferred to 3d.
 
 ### Task 12: Settings → Notifications
 

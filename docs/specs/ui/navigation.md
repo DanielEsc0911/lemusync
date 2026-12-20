@@ -67,6 +67,8 @@ Games → game → History → version → **Restore** (shows "your current save
 ### Add emulator or custom path (power)
 Settings → Emulators → emulator → Advanced → path override / extra roots / custom profile → validate (shows resolved paths and grants) → save.
 
+**As built (3d Task 11).** Settings → Emulators lists each emulator the scan found with its resolved folder and whether it is inside a grant, plus the granted folders. Per emulator: a folder override (`emulators.<id>.root`) and extra game folders (`emulators.<id>.game_dirs`), typed or picked with the folder picker; each save is validated by the daemon (an invalid path shows its coded error and the CLI line `lemusync config set …`), then the page re-scans and shows the new result. **Add emulator or folder** → folder picker → confirmation ("Give LemuSync access to this folder?", Cancel focused) → `grant add` only on Confirm (B2) → re-scan. Custom profiles are not edited in the app yet; they stay data files ([emulator-profiles](../emulator-profiles.md)). Settings → Advanced: theme selector (`ui.theme`, applies live, no dialog), lease lifetime (`leases.ttl_secs`, 120–86400, rejected before the call when out of range) and conflict policy (`conflict_policy`), both through the confirmation (Cancel focused), and a read-only list of every config value sorted by key.
+
 ### Storage change
 Settings → Storage → edit or test → probe → save. Changing provider means migrating the repo (guided copy, verified, then switch). Provider migration is deferred to its own plan: 3d's Storage page views and tests the backend and edits non-destructive fields ([D70](../../decisions.md#d70-activity-devices-and-settings-are-added-in-navigation-order-each-when-built-end-to-end-2026-12-19)).
 

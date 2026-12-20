@@ -82,11 +82,7 @@ void main() {
     }
   });
 
-  for (final (name, section) in [
-    ('Storage', SettingsSection.storage),
-    ('Emulators', SettingsSection.emulators),
-    ('Advanced', SettingsSection.advanced),
-  ]) {
+  for (final (name, section) in [('Storage', SettingsSection.storage)]) {
     testWidgets('$name renders an EmptyState, not a broken page', (t) async {
       await pump(t);
       await t.tap(find.text(name));
