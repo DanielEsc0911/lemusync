@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use lemusync_api::{
-    DaemonStatus, ErrorBody, Event, GameInfo, GameSource, GamesReport, Request, Response, Session,
-    Status, StatusReport, StatusState, StreamStatus, SyncReport,
+    ConfigOp, DaemonStatus, ErrorBody, Event, GameInfo, GameSource, GamesReport, Request, Response,
+    Session, Status, StatusReport, StatusState, StreamStatus, SyncReport,
 };
 use lemusync_ipc::Server;
 use tokio::sync::{Semaphore, broadcast};
@@ -275,6 +275,12 @@ fn cmd(r: &Request) -> &'static str {
         Request::PlayersAdd { .. } => "players_add",
         Request::AccountsMap { .. } => "accounts_map",
         Request::ConfirmFirstSync => "confirm_first_sync",
+        Request::Devices => "devices",
+        Request::Activity { .. } => "activity",
+        Request::Config(ConfigOp::Get { .. }) => "config_get",
+        Request::Config(ConfigOp::List) => "config_list",
+        Request::Config(ConfigOp::Set { .. }) => "config_set",
+        Request::Config(ConfigOp::Unset { .. }) => "config_unset",
         _ => "other",
     }
 }

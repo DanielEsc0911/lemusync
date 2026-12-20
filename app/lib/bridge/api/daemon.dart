@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../link/activity_model.dart';
 import '../link/calls.dart';
 import '../link/flow_model.dart';
 import '../link/model.dart';
@@ -88,6 +89,56 @@ Future<MovedDto> resolve({
 /// As [`history`].
 Future<int> leaseRelease({required String game}) =>
     RustLib.instance.api.crateApiDaemonLeaseRelease(game: game);
+
+/// Every device of the repo, this device first.
+///
+/// # Errors
+/// As [`history`].
+Future<List<DeviceDto>> devices() =>
+    RustLib.instance.api.crateApiDaemonDevices();
+
+/// The activity log, newest first: at most `limit` entries (clamped to 1..=1000), from
+/// `since_ms` on, of one `kind` when given.
+///
+/// # Errors
+/// As [`history`].
+Future<List<ActivityEntryDto>> activity({
+  required int limit,
+  BigInt? sinceMs,
+  ActivityKindDto? kind,
+}) => RustLib.instance.api.crateApiDaemonActivity(
+  limit: limit,
+  sinceMs: sinceMs,
+  kind: kind,
+);
+
+/// One config value as JSON text.
+///
+/// # Errors
+/// As [`history`].
+Future<ConfigValueDto> configGet({required String key}) =>
+    RustLib.instance.api.crateApiDaemonConfigGet(key: key);
+
+/// Every config value.
+///
+/// # Errors
+/// As [`history`].
+Future<List<ConfigEntryDto>> configList() =>
+    RustLib.instance.api.crateApiDaemonConfigList();
+
+/// Sets a config key; the daemon validates it.
+///
+/// # Errors
+/// As [`history`].
+Future<void> configSet({required String key, required List<String> values}) =>
+    RustLib.instance.api.crateApiDaemonConfigSet(key: key, values: values);
+
+/// Removes a config key (back to its default).
+///
+/// # Errors
+/// As [`history`].
+Future<void> configUnset({required String key}) =>
+    RustLib.instance.api.crateApiDaemonConfigUnset(key: key);
 
 /// Creates the repo with a new passphrase (setup). The recovery key in the result is shown
 /// once and never stored by the app.

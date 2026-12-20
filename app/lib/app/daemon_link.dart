@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../bridge/api/daemon.dart' as frb;
+import '../bridge/link/activity_model.dart';
 import '../bridge/link/calls.dart';
 import '../bridge/link/flow_model.dart';
 import '../bridge/link/model.dart';
@@ -98,6 +99,30 @@ abstract interface class DaemonLink {
 
   /// Tells the daemon the user confirmed the first sync on this device.
   Future<CallResult<void>> confirmFirstSync();
+
+  /// Every device of the repo, this device first.
+  Future<CallResult<List<DeviceDto>>> devices();
+
+  /// The activity log, newest first. [limit] is clamped to 1..1000 by the
+  /// bridge; [sinceMs] and [kind] narrow it.
+  Future<CallResult<List<ActivityEntryDto>>> activity({
+    int limit = 100,
+    int? sinceMs,
+    ActivityKindDto? kind,
+  });
+
+  /// One config value as JSON text ([ConfigValueDto.json]).
+  Future<CallResult<ConfigValueDto>> configGet(String key);
+
+  /// Every config value.
+  Future<CallResult<List<ConfigEntryDto>>> configList();
+
+  /// Sets a config key; the daemon validates it and a refusal is a coded
+  /// failure.
+  Future<CallResult<void>> configSet(String key, List<String> values);
+
+  /// Removes a config key (back to its default).
+  Future<CallResult<void>> configUnset(String key);
 
   /// A play session. It starts when [PlaySession.updates] is listened to.
   PlaySession play({
@@ -268,6 +293,38 @@ final class FrbDaemonLink implements DaemonLink {
 
   @override
   Future<CallResult<void>> confirmFirstSync() => guard(frb.confirmFirstSync);
+
+  @override
+  Future<CallResult<List<DeviceDto>>> devices() => guard(frb.devices);
+
+  @override
+  Future<CallResult<List<ActivityEntryDto>>> activity({
+    int limit = 100,
+    int? sinceMs,
+    ActivityKindDto? kind,
+  }) => guard(
+    () => frb.activity(
+      limit: limit,
+      sinceMs: sinceMs == null ? null : BigInt.from(sinceMs),
+      kind: kind,
+    ),
+  );
+
+  @override
+  Future<CallResult<ConfigValueDto>> configGet(String key) =>
+      guard(() => frb.configGet(key: key));
+
+  @override
+  Future<CallResult<List<ConfigEntryDto>>> configList() =>
+      guard(frb.configList);
+
+  @override
+  Future<CallResult<void>> configSet(String key, List<String> values) =>
+      guard(() => frb.configSet(key: key, values: values));
+
+  @override
+  Future<CallResult<void>> configUnset(String key) =>
+      guard(() => frb.configUnset(key: key));
 
   @override
   PlaySession play({

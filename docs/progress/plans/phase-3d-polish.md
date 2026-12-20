@@ -148,11 +148,11 @@ Parallel tasks run in isolated git worktrees (one per builder); the orchestrator
 - Consumes: Tasks 3, 5, 6 wire shapes.
 - Produces: `DaemonLink` methods + DTOs the UI tasks consume. Names: `DeviceDto { id, name, lastSeenMs, thisDevice, sessions }`, `ActivityEntryDto { tsMs, kind, game, emulator, player, device, detail, code }`, `ConfigValueDto`.
 
-- [ ] **Step 1:** Failing Rust test: `devices()` over a temp `Server` returns this device; `activity()` returns entries; `config_set/get` round-trips.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement the link functions, DTOs, FRB surface; regenerate FRB; add `DaemonLink` methods and fake. Errors are `CallResult` with code + localized text (app-shell §Connection). `lemusync-security`: no secret crosses here (config values for `ui.*`/`notifications.*` are not secrets); the S3 secret for Storage still follows 3c's Dart→Rust-once rule in Task 10.
-- [ ] **Step 4:** `cargo test` + `flutter test` green.
-- [ ] **Step 5:** `just check`; commit; tick; board.
+- [x] **Step 1:** Failing Rust test: `devices()` over a temp `Server` returns this device; `activity()` returns entries; `config_set/get` round-trips.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement the link functions, DTOs, FRB surface; regenerate FRB; add `DaemonLink` methods and fake. Errors are `CallResult` with code + localized text (app-shell §Connection). `lemusync-security`: no secret crosses here (config values for `ui.*`/`notifications.*` are not secrets); the S3 secret for Storage still follows 3c's Dart→Rust-once rule in Task 10.
+- [x] **Step 4:** `cargo test` + `flutter test` green.
+- [x] **Step 5:** `just check`; commit; tick; board.
 
 ### Task 8: five destinations, shortcuts, theme + locale from config
 

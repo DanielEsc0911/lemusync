@@ -9,8 +9,12 @@ use std::sync::OnceLock;
 use lemusync_ipc::socket;
 use tokio::runtime::Runtime;
 
+pub(crate) mod activity;
+pub(crate) mod activity_model;
 pub(crate) mod backoff;
 pub(crate) mod calls;
+pub(crate) mod config;
+pub(crate) mod devices;
 pub(crate) mod flow_model;
 pub(crate) mod flows;
 // The link tests drive a fake daemon over a Unix socket; Windows IPC is Phase 2 Task 11.

@@ -13,6 +13,7 @@ import 'dart:ffi' as ffi;
 
 import 'frb_generated.dart';
 import 'host/error.dart';
+import 'link/activity_model.dart';
 import 'link/calls.dart';
 import 'link/flow_model.dart';
 import 'link/model.dart';
@@ -89,7 +90,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AccountDto dco_decode_account_dto(dynamic raw);
 
   @protected
+  ActivityEntryDto dco_decode_activity_entry_dto(dynamic raw);
+
+  @protected
+  ActivityKindDto dco_decode_activity_kind_dto(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  ActivityKindDto dco_decode_box_autoadd_activity_kind_dto(dynamic raw);
 
   @protected
   ConflictDto dco_decode_box_autoadd_conflict_dto(dynamic raw);
@@ -128,10 +138,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  ConfigEntryDto dco_decode_config_entry_dto(dynamic raw);
+
+  @protected
+  ConfigValueDto dco_decode_config_value_dto(dynamic raw);
+
+  @protected
   ConflictDto dco_decode_conflict_dto(dynamic raw);
 
   @protected
   ConnectionState dco_decode_connection_state(dynamic raw);
+
+  @protected
+  DeviceDto dco_decode_device_dto(dynamic raw);
+
+  @protected
+  DeviceSessionDto dco_decode_device_session_dto(dynamic raw);
 
   @protected
   ErrorKindDto dco_decode_error_kind_dto(dynamic raw);
@@ -179,7 +201,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AccountDto> dco_decode_list_account_dto(dynamic raw);
 
   @protected
+  List<ActivityEntryDto> dco_decode_list_activity_entry_dto(dynamic raw);
+
+  @protected
+  List<ConfigEntryDto> dco_decode_list_config_entry_dto(dynamic raw);
+
+  @protected
   List<ConflictDto> dco_decode_list_conflict_dto(dynamic raw);
+
+  @protected
+  List<DeviceDto> dco_decode_list_device_dto(dynamic raw);
+
+  @protected
+  List<DeviceSessionDto> dco_decode_list_device_session_dto(dynamic raw);
 
   @protected
   List<GameEntry> dco_decode_list_game_entry(dynamic raw);
@@ -219,6 +253,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  ActivityKindDto? dco_decode_opt_box_autoadd_activity_kind_dto(dynamic raw);
 
   @protected
   ErrorKindDto? dco_decode_opt_box_autoadd_error_kind_dto(dynamic raw);
@@ -360,7 +397,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AccountDto sse_decode_account_dto(SseDeserializer deserializer);
 
   @protected
+  ActivityEntryDto sse_decode_activity_entry_dto(SseDeserializer deserializer);
+
+  @protected
+  ActivityKindDto sse_decode_activity_kind_dto(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ActivityKindDto sse_decode_box_autoadd_activity_kind_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ConflictDto sse_decode_box_autoadd_conflict_dto(SseDeserializer deserializer);
@@ -409,10 +457,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  ConfigEntryDto sse_decode_config_entry_dto(SseDeserializer deserializer);
+
+  @protected
+  ConfigValueDto sse_decode_config_value_dto(SseDeserializer deserializer);
+
+  @protected
   ConflictDto sse_decode_conflict_dto(SseDeserializer deserializer);
 
   @protected
   ConnectionState sse_decode_connection_state(SseDeserializer deserializer);
+
+  @protected
+  DeviceDto sse_decode_device_dto(SseDeserializer deserializer);
+
+  @protected
+  DeviceSessionDto sse_decode_device_session_dto(SseDeserializer deserializer);
 
   @protected
   ErrorKindDto sse_decode_error_kind_dto(SseDeserializer deserializer);
@@ -460,7 +520,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AccountDto> sse_decode_list_account_dto(SseDeserializer deserializer);
 
   @protected
+  List<ActivityEntryDto> sse_decode_list_activity_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ConfigEntryDto> sse_decode_list_config_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ConflictDto> sse_decode_list_conflict_dto(SseDeserializer deserializer);
+
+  @protected
+  List<DeviceDto> sse_decode_list_device_dto(SseDeserializer deserializer);
+
+  @protected
+  List<DeviceSessionDto> sse_decode_list_device_session_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<GameEntry> sse_decode_list_game_entry(SseDeserializer deserializer);
@@ -502,6 +580,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  ActivityKindDto? sse_decode_opt_box_autoadd_activity_kind_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ErrorKindDto? sse_decode_opt_box_autoadd_error_kind_dto(
@@ -660,7 +743,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_account_dto(AccountDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_activity_entry_dto(
+    ActivityEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_activity_kind_dto(
+    ActivityKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_activity_kind_dto(
+    ActivityKindDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_conflict_dto(
@@ -729,11 +830,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_config_entry_dto(
+    ConfigEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_config_value_dto(
+    ConfigValueDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_conflict_dto(ConflictDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_connection_state(
     ConnectionState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_device_dto(DeviceDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_device_session_dto(
+    DeviceSessionDto self,
     SseSerializer serializer,
   );
 
@@ -786,8 +908,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_activity_entry_dto(
+    List<ActivityEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_config_entry_dto(
+    List<ConfigEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_conflict_dto(
     List<ConflictDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_device_dto(
+    List<DeviceDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_device_session_dto(
+    List<DeviceSessionDto> self,
     SseSerializer serializer,
   );
 
@@ -847,6 +993,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_activity_kind_dto(
+    ActivityKindDto? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_error_kind_dto(

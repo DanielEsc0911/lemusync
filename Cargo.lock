@@ -2188,6 +2188,7 @@ dependencies = [
  "lemusync-ipc",
  "rustls",
  "rustls-platform-verifier",
+ "serde_json",
  "tempfile",
  "tokio",
  "tracing",

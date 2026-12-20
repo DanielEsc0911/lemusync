@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/app/daemon_link.dart';
+import 'package:lemusync/bridge/link/activity_model.dart';
 import 'package:lemusync/bridge/link/calls.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
@@ -89,6 +91,19 @@ class FakeDaemonLink implements DaemonLink {
   CallResult<void> nextPlayersAdd = _notRunning;
   CallResult<MapOutcomeDto> nextAccountsMap = _notRunning;
   CallResult<void> nextConfirmFirstSync = _notRunning;
+
+  // Devices, activity and config (3d Task 7), scripted like the flows.
+  CallResult<List<DeviceDto>> nextDevices = _notRunning;
+  CallResult<List<ActivityEntryDto>> nextActivity = _notRunning;
+  CallResult<List<ConfigEntryDto>> nextConfigList = _notRunning;
+  CallResult<void> nextConfigSet = _notRunning;
+  CallResult<void> nextConfigUnset = _notRunning;
+
+  /// Config values by key (JSON text); `configGet` of a key not in it is
+  /// [nextConfigGetMissing], and a `configSet` that succeeds stores `values`
+  /// (one value as a JSON string, several as a JSON array).
+  final Map<String, String> configValues = {};
+  CallResult<ConfigValueDto> nextConfigGetMissing = _notRunning;
 
   /// The play sessions started, newest last.
   final List<FakePlaySession> plays = [];
@@ -214,6 +229,57 @@ class FakeDaemonLink implements DaemonLink {
   Future<CallResult<void>> confirmFirstSync() async {
     calls.add('confirm_first_sync');
     return nextConfirmFirstSync;
+  }
+
+  @override
+  Future<CallResult<List<DeviceDto>>> devices() async {
+    calls.add('devices');
+    return nextDevices;
+  }
+
+  @override
+  Future<CallResult<List<ActivityEntryDto>>> activity({
+    int limit = 100,
+    int? sinceMs,
+    ActivityKindDto? kind,
+  }) async {
+    calls.add('activity $limit ${sinceMs ?? '-'} ${kind?.name ?? '-'}');
+    return nextActivity;
+  }
+
+  @override
+  Future<CallResult<ConfigValueDto>> configGet(String key) async {
+    calls.add('config_get $key');
+    final json = configValues[key];
+    return json == null
+        ? nextConfigGetMissing
+        : CallOk(ConfigValueDto(json: json));
+  }
+
+  @override
+  Future<CallResult<List<ConfigEntryDto>>> configList() async {
+    calls.add('config_list');
+    return nextConfigList;
+  }
+
+  @override
+  Future<CallResult<void>> configSet(String key, List<String> values) async {
+    calls.add('config_set $key ${values.join(',')}');
+    final result = nextConfigSet;
+    if (result is CallOk<void>) {
+      configValues[key] = values.length == 1
+          ? jsonEncode(values.single)
+          : jsonEncode(values);
+    }
+    return result;
+  }
+
+  @override
+  Future<CallResult<void>> configUnset(String key) async {
+    calls.add('config_unset $key');
+    final result = nextConfigUnset;
+    if (result is CallOk<void>) configValues.remove(key);
+    return result;
   }
 
   @override
