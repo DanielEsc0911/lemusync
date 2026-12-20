@@ -9,6 +9,7 @@ import '../../bridge/link/flow_model.dart';
 import '../../bridge/link/model.dart' as dto;
 import '../../design/components/confirm_dialog.dart';
 import '../../design/components/emulator_mark.dart';
+import '../../design/components/game_hero.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/components/progress_ring.dart';
 import '../../design/icons.dart';
@@ -109,6 +110,9 @@ class _GameDetailState extends State<GameDetail> {
   BigInt? _stamp;
   bool _first = true;
   int _generation = 0;
+
+  /// An art file that failed to load: the page then has no banner.
+  String? _failedArt;
   List<String> _loadedPlayers = const [];
 
   @override
@@ -303,73 +307,111 @@ class _GameDetailState extends State<GameDetail> {
     final android = AppScope.pickerOf(context)?.needsApply == true;
     final now = widget.clock();
     final restoreError = restore.error;
+    final art = game?.art;
+    final hero = art != null && art != _failedArt;
+    final canPlayNow = game != null && canPlay(context, game);
     return CustomScrollView(
       slivers: [
+        if (hero)
+          SliverToBoxAdapter(
+            child: GameHero(
+              art: art,
+              emulator: widget.emulator,
+              emulatorId: widget.emulator,
+              title: widget.showTitle
+                  ? gameTitle(game?.name, widget.gameKey)
+                  : null,
+              onArtFailed: () {
+                if (mounted) setState(() => _failedArt = art);
+              },
+              actions: [
+                if (canPlayNow)
+                  FilledButton(
+                    onPressed: () =>
+                        playGame(context, game, clock: widget.clock),
+                    child: Text(playLabel(context)),
+                  ),
+                TextButton.icon(
+                  onPressed: _changeImage,
+                  icon: const Icon(LsIcons.image),
+                  label: Text(l.artChange),
+                ),
+              ],
+              trailing: widget.onClose == null
+                  ? null
+                  : IconButton(
+                      tooltip: l.detailClose,
+                      onPressed: widget.onClose,
+                      icon: const Icon(Icons.close),
+                    ),
+            ),
+          ),
         SliverPadding(
           padding: const EdgeInsets.all(LsSpace.lg),
           sliver: SliverMainAxisGroup(
             slivers: [
-              SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (widget.showTitle)
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                gameTitle(game?.name, widget.gameKey),
-                                style: LsType.headline.copyWith(
-                                  color: c.onSurface,
-                                ),
-                              ),
-                            ),
-                          Row(
-                            spacing: LsSpace.xs,
-                            children: [
-                              EmulatorMark(
-                                emulator: widget.emulator,
-                                size: LsSize.iconMd,
-                              ),
-                              Flexible(
+              if (!hero)
+                SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.showTitle)
+                              Semantics(
+                                header: true,
                                 child: Text(
-                                  widget.emulator,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: LsType.caption.copyWith(
-                                    color: c.onSurfaceMuted,
+                                  gameTitle(game?.name, widget.gameKey),
+                                  style: LsType.headline.copyWith(
+                                    color: c.onSurface,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                          TextButton.icon(
-                            onPressed: _changeImage,
-                            icon: const Icon(LsIcons.image),
-                            label: Text(l.artChange),
-                          ),
-                        ],
+                            Row(
+                              spacing: LsSpace.xs,
+                              children: [
+                                EmulatorMark(
+                                  emulator: widget.emulator,
+                                  size: LsSize.iconMd,
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    widget.emulator,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: LsType.caption.copyWith(
+                                      color: c.onSurfaceMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            TextButton.icon(
+                              onPressed: _changeImage,
+                              icon: const Icon(LsIcons.image),
+                              label: Text(l.artChange),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    if (game != null &&
-                        game.streams.isEmpty &&
-                        canPlay(context, game))
-                      FilledButton(
-                        onPressed: () =>
-                            playGame(context, game, clock: widget.clock),
-                        child: Text(playLabel(context)),
-                      ),
-                    if (widget.onClose != null)
-                      IconButton(
-                        tooltip: l.detailClose,
-                        onPressed: widget.onClose,
-                        icon: const Icon(Icons.close),
-                      ),
-                  ],
+                      if (game != null &&
+                          game.streams.isEmpty &&
+                          canPlay(context, game))
+                        FilledButton(
+                          onPressed: () =>
+                              playGame(context, game, clock: widget.clock),
+                          child: Text(playLabel(context)),
+                        ),
+                      if (widget.onClose != null)
+                        IconButton(
+                          tooltip: l.detailClose,
+                          onPressed: widget.onClose,
+                          icon: const Icon(Icons.close),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
               if (restore.busy)
                 SliverToBoxAdapter(
                   child: Padding(
