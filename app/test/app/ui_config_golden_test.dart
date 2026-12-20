@@ -20,8 +20,9 @@ import '../support/fonts.dart';
 /// gate.
 ///
 /// Exception to "goldens use `pump()` only": MaterialApp animates a theme
-/// change over a fixed 200 ms (users keep it), so the test pumps past it once
-/// (400 ms) before the shot. No other animation runs on this screen.
+/// change over a fixed 200 ms (users keep it), so the test pumps past it in
+/// two 400 ms steps before the shot: one step finishes the theme but leaves
+/// widgets that animate their own style (a button label) in the old theme.
 void main() {
   setUpAll(loadBrandFonts);
 
@@ -61,7 +62,13 @@ void main() {
       );
       await t.runAsync(() => Future<void>.delayed(Duration.zero));
       await t.pump();
+      // Two steps: the theme lerp ends first, then widgets that animate their
+      // own style toward the new theme (a button's label) need a frame to start
+      // and their own 200 ms to finish.
       await t.pump(const Duration(milliseconds: 400)); // theme animation
+      await t.pump(
+        const Duration(milliseconds: 400),
+      ); // per-widget style animations
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/ui_config.$theme.es.900x700.png'),
