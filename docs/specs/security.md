@@ -49,7 +49,7 @@ Use audited RustCrypto/BLAKE3 crates only. No custom primitives ([D21](../decisi
 A provider can serve an old state or hide new versions. Devices remember the highest version seen per stream (state DB) and warn if the remote goes backwards. Withholding can't be fully prevented without a trusted server, and that's accepted and documented.
 
 ## Network
-- **No inbound listeners**, ever, except the OAuth loopback redirect during login ([D28](../decisions.md#d28-oauth-loopback-listener-during-login-only-2026-10-18)). Outbound connections only to configured backends and OAuth endpoints.
+- **No inbound listeners**, ever, except the OAuth loopback redirect during login ([D28](../decisions.md#d28-oauth-loopback-listener-during-login-only-2026-10-18)). Outbound connections only to configured backends and OAuth endpoints, plus one exception: game art, downloaded only after the user agrees, from exactly `https://art.gametdb.com/` and `https://raw.githubusercontent.com/libretro-thumbnails/` by the CLI or app process, never the engine service ([D71](../decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20), [game-art §Network rules](ui/game-art.md#network-rules)).
 - TLS via `rustls` with the platform verifier. No OpenSSL. Certificate errors are never ignorable from the UI.
 - `http://` endpoints are refused unless the user explicitly allows them for a LAN host. A persistent warning stays visible.
 
@@ -66,6 +66,7 @@ The desktop app (Phase 3c) collects the same secrets in an obscured Flutter fiel
 - The engine reads and writes only inside **grants**: folders the user approved, which are canonicalised when stored.
 - One read-only exception: game folders listed in the emulator's granted config or in the user's `game_dirs` are read for game metadata (one listing of each listed folder, at most 5,000 entries, and one XML file under 1 MiB per game), never written or created, with no symlink followed below a listed folder; a `DOCTYPE` is rejected ([D34](../decisions.md#d34-game-names-are-found-on-each-device-never-stored-in-the-repo-2026-10-27), [emulator-profiles §Game discovery](emulator-profiles.md#game-discovery)).
 - Every path from a manifest or profile is validated in `core`: relative; no `..`; not absolute; no drive letters, UNC paths, NUL bytes, `:` (alternate data streams) or Windows reserved names (`CON`, `NUL`, …); length limits. Implemented in `crates/core/src/path.rs`.
+- Art writes stay under `<data_dir>/art/`, through the no-symlink check and an atomic write. A custom image is opened once without following symlinks, checked as a regular file on the handle and read with a size cap ([D72](../decisions.md#d72-art-is-local-to-each-device-in-data_dirart-2026-12-20), [D73](../decisions.md#d73-image-limits-2026-12-20), [game-art](ui/game-art.md#choice-and-custom-images)).
 - Writes never follow symlinks (open with no-follow / capability-based directory handles). A symlink that resolves outside a grant is refused.
 - Per-file and per-stream size limits (profile `max_file_mb`) stop disk-filling.
 - Restores always back up first ([reliability](reliability.md#invariants)).
@@ -119,6 +120,8 @@ The desktop app (Phase 3c) collects the same secrets in an obscured Flutter fiel
 
 ## Privacy
 No telemetry, analytics or crash upload. Logs stay local. Users can export them for bug reports after reviewing them (redacted).
+
+Game art is the one exception to "only your storage": once the user turns on `art.download`, GameTDB and GitHub (libretro-thumbnails) see the device's IP, a generic user agent and which games it has. Nothing else is sent, and nothing is downloaded before the user agrees ([D71](../decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20)).
 
 ## Disclosure
 [SECURITY.md](../../SECURITY.md): private reporting through GitHub advisories.

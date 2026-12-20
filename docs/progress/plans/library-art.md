@@ -15,7 +15,7 @@ Emulator icons are bundled app assets with their license texts.
 
 **Tech Stack:** Rust 1.99.0, FRB 2.13.0, Flutter 3.47.6. `reqwest` (workspace, rustls) becomes a direct dependency of `engine` (external crates are outside `cargo xtask layers`); the client comes from `lemusync_store::http` (rustls ring provider + platform verifier, `crates/store/src/http.rs`), never a second TLS setup. No other new crate (percent-encoding is hand-written). No new Dart package (`file_selector` 1.0.4 is already used).
 
-**Spec:** a new `docs/specs/ui/game-art.md` (Task 1), [security](../../specs/security.md) §Network, §File-system confinement, §Privacy; [config-and-cli](../../specs/config-and-cli.md) §Config file, §Commands; [emulator-profiles](../../specs/emulator-profiles.md) §Schema, §Game discovery; [design-system](../../specs/ui/design-system.md) §Components, §Performance; [i18n](../../specs/i18n.md) §Terminology. Read only the sections a task names.
+**Spec:** [ui/game-art](../../specs/ui/game-art.md), [security](../../specs/security.md) §Network, §File-system confinement, §Privacy; [config-and-cli](../../specs/config-and-cli.md) §Config file, §Commands; [emulator-profiles](../../specs/emulator-profiles.md) §Schema, §Game discovery; [design-system](../../specs/ui/design-system.md) §Components, §Performance; [i18n](../../specs/i18n.md) §Terminology. Read only the sections a task names.
 
 ## Research (2026-12-20, checked with live requests)
 
@@ -129,7 +129,7 @@ Each task gets one builder (Sonnet, low effort) in its own worktree, branched fr
 - Modify `docs/glossary.md`: art, candidate, automatic art.
 - Modify `docs/specs/i18n.md` §Terminology: art = "imagen del juego", custom image = "imagen propia".
 
-- [ ] **Step 1:** Write `game-art.md` with Status Decided and these sections:
+- [x] **Step 1:** Write `game-art.md` with Status Decided and these sections:
   - Purpose.
   - Sources: the Research table.
   - Candidates and the automatic order.
@@ -145,8 +145,8 @@ Each task gets one builder (Sonnet, low effort) in its own worktree, branched fr
     - V-ART-2: the app and the daemon resolve the same `<data_dir>` under Flatpak and on Android.
     - V-ART-3: GameTDB and libretro accept the generic user agent without throttling.
   - Open questions: SteamGridDB with a user key, syncing custom art, console marks, Wii.
-- [ ] **Step 2:** Make the other spec edits and add the decisions above. Link the spec both ways.
-- [ ] **Step 3:** `cargo xtask docs-check` and `just check` green; commit `docs(art): game art and emulator icon specs, D71–D74`.
+- [x] **Step 2:** Make the other spec edits and add the decisions above. Link the spec both ways.
+- [x] **Step 3:** `cargo xtask docs-check` and `just check` green; commit `docs(art): game art and emulator icon specs, D71–D74`.
 
 ### Task 2: core candidates, URL allowlist, image check, profile `[art]`
 
