@@ -900,7 +900,10 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
                 }
             }
             let created = live
-                .run(t, api.create_account(player, emulator, name.as_deref()))
+                .run(
+                    t,
+                    Box::pin(api.create_account(player, emulator, name.as_deref())),
+                )
                 .await?;
             if json {
                 output::json(&created);
