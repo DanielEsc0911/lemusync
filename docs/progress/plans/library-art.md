@@ -251,13 +251,13 @@ Pure: no I/O, no async, no new crate.
   - With download unset or false, `list` prints what's cached plus the localized `art_download_off` hint, and `fetch` fails with it.
 - Modify `crates/cli/src/main.rs` (parser and help) and the CLI's en/es strings.
 
-- [ ] **Step 1:** Failing tests:
+- [x] **Step 1:** Failing tests:
   - Wire goldens for the request and response.
   - CLI tests against a temp config and data dir with a fake fetcher, or files put in the cache by hand: `art list --json`, `art set --file`, `art set --auto`, and `art fetch` refused while download is unset.
-- [ ] **Step 2:** Run; fail.
-- [ ] **Step 3:** Implement. Human output is one line per item: id, orientation, size in px, and `*` on the one shown.
-- [ ] **Step 4:** Tests green.
-- [ ] **Step 5:** `just check`; commit `feat(cli): lemusync art list, set and fetch`; tick. As built: fill **Code:** in `game-art.md` for Tasks 2–4.
+- [x] **Step 2:** Run; fail.
+- [x] **Step 3:** Implement. Human output is one line per item: id, orientation, size in px, and `*` on the one shown.
+- [x] **Step 4:** Tests green.
+- [x] **Step 5:** `just check`; commit `feat(cli): lemusync art list, set and fetch`; tick. As built: fill **Code:** in `game-art.md` for Tasks 2–4.
 
 ### Task 5: emulator icons
 

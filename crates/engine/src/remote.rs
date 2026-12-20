@@ -6,8 +6,8 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use lemusync_api::{
-    ConfigOp, GameName, GameRef, JoinWire, MapChoiceWire, MapResult, Request, Response,
-    WithWarnings,
+    ArtCandidateInfo, ArtGameInfo, ArtOrientation, ArtPlanReport, ConfigOp, GameName, GameRef,
+    JoinWire, MapChoiceWire, MapResult, Request, Response, WithWarnings,
 };
 
 use crate::{Engine, EngineError, JoinSecret, MapChoice, MapOutcome, S3Backend, VersionId};
@@ -245,6 +245,7 @@ pub(crate) async fn run(engine: &mut Engine, r: Request) -> Option<Result<Respon
             .await
             .map(game_ref),
         Request::Config(op) => config(engine, op),
+        Request::ArtPlan { emulator, key } => art_plan(engine, emulator, key),
         Request::Games => engine.games_report().map(Response::Games),
         Request::Devices => engine.devices().await.map(Response::Devices),
         Request::History { game, emu, player } => {
@@ -273,6 +274,93 @@ pub(crate) async fn run(engine: &mut Engine, r: Request) -> Option<Result<Respon
     Some(out)
 }
 
+/// `art_plan`: one game when both `emulator` and `key` are given, else every game.
+fn art_plan(
+    engine: &Engine,
+    emulator: Option<String>,
+    key: Option<String>,
+) -> Result<Response, EngineError> {
+    let game = match (emulator, key) {
+        (Some(e), Some(k)) => Some((e, k)),
+        (None, None) => None,
+        _ => return Err(EngineError::Usage("art_plan_needs_both".into())),
+    };
+    engine
+        .art_plan(game)
+        .map(|p| Response::ArtPlan(art_report(&p)))
+}
+
+/// The engine's plan as the wire shape.
+#[must_use]
+pub fn art_report(plan: &crate::art::ArtPlan) -> ArtPlanReport {
+    ArtPlanReport {
+        api_version: lemusync_api::API_VERSION,
+        download: plan.download,
+        root: plan.root.display().to_string(),
+        games: plan
+            .games
+            .iter()
+            .map(|g| ArtGameInfo {
+                emulator: g.emulator.clone(),
+                key: g.key.clone(),
+                choice: g.choice.clone(),
+                candidates: g
+                    .candidates
+                    .iter()
+                    .map(|c| ArtCandidateInfo {
+                        id: c.id.to_owned(),
+                        orientation: match c.orientation {
+                            lemusync_core::art::Orientation::Horizontal => {
+                                ArtOrientation::Horizontal
+                            }
+                            lemusync_core::art::Orientation::Vertical => ArtOrientation::Vertical,
+                        },
+                        automatic: c.automatic,
+                        urls: c.urls.clone(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+/// The wire plan back as the engine type, for the caller that fetches (the CLI, the app).
+/// A candidate id this build doesn't know is dropped, so a newer daemon can't make it fetch
+/// something it can't place in the cache.
+#[must_use]
+pub fn art_plan_from_report(r: &ArtPlanReport) -> crate::art::ArtPlan {
+    use lemusync_core::art::{Candidate, Orientation};
+    crate::art::ArtPlan {
+        download: r.download,
+        root: r.root.clone().into(),
+        games: r
+            .games
+            .iter()
+            .map(|g| crate::art::ArtGamePlan {
+                emulator: g.emulator.clone(),
+                key: g.key.clone(),
+                choice: g.choice.clone(),
+                candidates: g
+                    .candidates
+                    .iter()
+                    .filter_map(|c| {
+                        let id = crate::art::CANDIDATE_IDS.iter().find(|i| **i == c.id)?;
+                        Some(Candidate {
+                            id,
+                            orientation: match c.orientation {
+                                ArtOrientation::Horizontal => Orientation::Horizontal,
+                                ArtOrientation::Vertical => Orientation::Vertical,
+                            },
+                            automatic: c.automatic,
+                            urls: c.urls.clone(),
+                        })
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
 #[allow(clippy::needless_pass_by_value)] // used as `.map(game_ref)` on `(String, String)`
 fn game_ref((emulator, game): (String, String)) -> Response {
     Response::Game(GameRef { emulator, game })
@@ -286,6 +374,27 @@ pub(crate) fn os_args(args: &[String]) -> Vec<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_art_plan_survives_the_wire_conversion() {
+        use lemusync_core::art::{Candidate, Orientation};
+        let plan = crate::art::ArtPlan {
+            download: Some(false),
+            root: "/d/art".into(),
+            games: vec![crate::art::ArtGamePlan {
+                emulator: "cemu".into(),
+                key: "101c9400".into(),
+                choice: None,
+                candidates: vec![Candidate {
+                    id: "gametdb-cover",
+                    orientation: Orientation::Vertical,
+                    automatic: false,
+                    urls: vec!["https://x/y.png".into()],
+                }],
+            }],
+        };
+        assert_eq!(art_plan_from_report(&art_report(&plan)), plan);
+    }
 
     #[test]
     fn the_only_player_or_which_player() {

@@ -70,7 +70,7 @@ pub use play::{LeaseChoice, PlayPrompt};
 pub use process::{Child, FakeProbe, Launcher, NoProcesses, OsLauncher, OsProbe, ProcessProbe};
 pub use profiles::mirror_scope;
 pub use progress::{ConnectionSink, ProgressSink};
-pub use remote::only_player;
+pub use remote::{art_plan_from_report, art_report, only_player};
 pub use remote_play::{PROMPT_TIMEOUT, PlayCall, PlayFrame};
 #[cfg(target_os = "linux")]
 pub use secret_service::{SECRETS_NAME, SecretServiceStore};

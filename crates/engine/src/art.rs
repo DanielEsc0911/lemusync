@@ -12,10 +12,12 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use lemusync_core::art::{
-    ArtInput, Candidate, Orientation, candidates, gametdb_id_from_gc_key, gametdb_id_from_wiiu,
+    ArtInput, Candidate, candidates, gametdb_id_from_gc_key, gametdb_id_from_wiiu,
 };
 use lemusync_core::image_sniff::{ImageError, MAX_BYTES, extension, sniff};
 use lemusync_core::profile::ArtSpec;
+
+pub use lemusync_core::art::Orientation;
 
 pub use crate::art_fetch::{
     ArtFailure, ArtFetchReport, ArtFetcher, ArtRef, FetchFuture, FetchMode, HttpFetcher, fetch_plan,
