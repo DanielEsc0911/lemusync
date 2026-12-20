@@ -75,12 +75,13 @@ pub fn fold(s: &str) -> String {
         .collect()
 }
 
-/// Keeps the games whose folded display name ([`label`]) or folded key contains the folded
-/// query. Aliases are not matched (parity with the app). The order is unchanged.
+/// Keeps the games whose folded display name (name, or key when unnamed) or folded key contains
+/// the folded query, like the app's `gameTitle`. Aliases are not matched (parity with the app). The order is unchanged.
 pub fn filter(report: &mut GamesReport, query: &str) {
     let q = fold(query);
     report.games.retain(|g| {
-        fold(&label(g.name.as_deref(), &g.key)).contains(&q) || fold(&g.key).contains(&q)
+        let title = g.name.as_deref().unwrap_or(&g.key);
+        fold(title).contains(&q) || fold(&g.key).contains(&q)
     });
 }
 
@@ -324,6 +325,19 @@ mod tests {
         assert_eq!(r2.games[0].key, "nandu");
         filter(&mut r2, "alias-only");
         assert_eq!(r2.games.len(), 0);
+    }
+
+    #[test]
+    fn filter_matches_the_app_display_name_not_the_label() {
+        let mk = || GamesReport {
+            api_version: 1,
+            games: vec![info("cemu", "abc", Some("Zelda"))],
+        };
+        for (q, n) in [("(abc", 0), ("abc", 1), ("zelda (", 0)] {
+            let mut r = mk();
+            filter(&mut r, q);
+            assert_eq!(r.games.len(), n, "{q}");
+        }
     }
 
     #[test]

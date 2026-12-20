@@ -99,6 +99,7 @@ fn hand_edited_bad_values_are_a_config_error_and_comments_survive_set() {
     let text = std::fs::read_to_string(&path).unwrap();
     for bad in [
         "[ui]\ntheme = \"nope\"\n",
+        "[ui.games]\nsort = \"played\"\n",
         "[ui]\nlanguage = \"fr\"\n",
         "[notifications]\nenabled = \"yes\"\n",
     ] {
