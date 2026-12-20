@@ -73,17 +73,25 @@ Future<void> goldenMatrix(
 /// Lets the file images on screen load for real (outside the fake clock) and
 /// pumps until each has a frame, up to about five seconds.
 Future<void> settleFileImages(WidgetTester tester) async {
-  // A file image is loaded once the image cache holds a live image for it.
+  // The cache is keyed by the provider's resolved key, not the provider.
+  final images = tester
+      .widgetList<Image>(find.byType(Image))
+      .where((i) => i.image is ResizeImage)
+      .toList();
+  final keys = await tester.runAsync(() async {
+    final out = <Object>[];
+    for (final i in images) {
+      out.add(await i.image.obtainKey(ImageConfiguration.empty));
+    }
+    return out;
+  });
   bool pending() {
     final cache = PaintingBinding.instance.imageCache;
-    return tester
-        .widgetList<Image>(find.byType(Image))
-        .where((i) => i.image is ResizeImage)
-        .any(
-          (i) =>
-              cache.statusForKey(i.image).keepAlive == false &&
-              !cache.statusForKey(i.image).live,
-        );
+    return (keys ?? const <Object>[]).any((k) {
+      final st = cache.statusForKey(k);
+      // A live entry exists from the start; it is loaded once not pending.
+      return st.pending || (!st.live && !st.keepAlive);
+    });
   }
 
   for (var i = 0; i < 50 && (i == 0 || pending()); i++) {
@@ -92,4 +100,7 @@ Future<void> settleFileImages(WidgetTester tester) async {
     );
     await tester.pump();
   }
+  // Paint the decoded frames.
+  await tester.pump();
+  await tester.pump();
 }

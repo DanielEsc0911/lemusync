@@ -46,16 +46,15 @@ Future<bool> showArtPicker(
   required String gameKey,
   ArtFileChooser? chooser,
 }) async {
-  final changed = ValueNotifier<bool>(false);
   Widget body() => ArtPicker(
     emulator: emulator,
     gameKey: gameKey,
     chooser: chooser ?? _systemChooser,
-    changed: changed,
   );
   final wide = MediaQuery.sizeOf(context).width >= LsSize.breakpointMedium;
+  bool? result;
   if (wide) {
-    await showDialog<void>(
+    result = await showDialog<bool>(
       context: context,
       builder: (_) => Dialog(
         child: ConstrainedBox(
@@ -65,7 +64,7 @@ Future<bool> showArtPicker(
       ),
     );
   } else {
-    await showModalBottomSheet<void>(
+    result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -73,26 +72,22 @@ Future<bool> showArtPicker(
       builder: (_) => body(),
     );
   }
-  final result = changed.value;
-  changed.dispose();
-  return result;
+  return result ?? false;
 }
 
-/// The picker's content. It closes itself after a successful change and sets
-/// [changed]; Esc and Cancel close it without one.
+/// The picker's content. It closes itself after a successful change, popping true;
+/// Esc and Cancel close it without one.
 class ArtPicker extends StatefulWidget {
   const ArtPicker({
     super.key,
     required this.emulator,
     required this.gameKey,
     required this.chooser,
-    required this.changed,
   });
 
   final String emulator;
   final String gameKey;
   final ArtFileChooser chooser;
-  final ValueNotifier<bool> changed;
 
   @override
   State<ArtPicker> createState() => _ArtPickerState();
@@ -165,8 +160,7 @@ class _ArtPickerState extends State<ArtPicker> {
       });
       return;
     }
-    widget.changed.value = true;
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(true);
   }
 
   Future<void> _upload() async {
