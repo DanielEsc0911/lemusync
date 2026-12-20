@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ class GameCard extends StatelessWidget {
     required this.title,
     required this.emulator,
     this.emulatorId,
+    this.gameKey,
     this.art,
     this.status = LsStatus.synced,
     this.lastSynced,
@@ -41,8 +43,12 @@ class GameCard extends StatelessWidget {
   /// The profile id, for the emulator icon. Without it the gamepad shows.
   final String? emulatorId;
 
+  /// The game key, for the tint of the no-art recess (D76). Falls back to the
+  /// title when the caller has none.
+  final String? gameKey;
+
   /// A file in the app's art cache for the 2:1 image area; without it, or
-  /// when it can't be read, the emulator mark shows. The area is always
+  /// when it can't be read, the title shows on a tint. The area is always
   /// reserved, so cards keep one height.
   final String? art;
   final LsStatus status;
@@ -109,18 +115,27 @@ class GameCard extends StatelessWidget {
                     key: const ValueKey('game-card-art'),
                     path: art,
                     emulatorId: emulatorId ?? '',
+                    title: title,
+                    tint: artTint(
+                      c,
+                      artTintIndex(emulatorId ?? emulator, gameKey ?? title),
+                    ),
                   ),
                 ),
                 // Two title lines are always reserved, so every card in a list
                 // is as tall as the next one, whatever the title length.
+                // With no art the recess shows the title; the space stays so
+                // cards with and without art are equally tall.
                 ConstrainedBox(
                   constraints: _minLines(context, LsType.title, 2),
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: LsType.title.copyWith(color: c.onSurface),
-                  ),
+                  child: art == null
+                      ? null
+                      : Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: LsType.title.copyWith(color: c.onSurface),
+                        ),
                 ),
                 Row(
                   spacing: LsSpace.xs,
@@ -302,10 +317,18 @@ class GameCard extends StatelessWidget {
 /// The 2:1 image area: horizontal art cropped to fill, vertical art whole on
 /// the sunken surface, the emulator mark when there is none or it fails.
 class _CardArt extends StatefulWidget {
-  const _CardArt({super.key, required this.path, required this.emulatorId});
+  const _CardArt({
+    super.key,
+    required this.path,
+    required this.emulatorId,
+    required this.title,
+    required this.tint,
+  });
 
   final String? path;
   final String emulatorId;
+  final String title;
+  final Color tint;
 
   @override
   State<_CardArt> createState() => _CardArtState();
@@ -372,8 +395,11 @@ class _CardArtState extends State<_CardArt> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).extension<LsColors>()!;
-    final placeholder = Center(
-      child: EmulatorMark(emulator: widget.emulatorId, size: LsSize.iconLg),
+    // No art, or it failed to load: the title on the tint, mark in a corner.
+    final placeholder = _TitleRecess(
+      title: widget.title,
+      emulatorId: widget.emulatorId,
+      textColor: c.onArtTint,
     );
     final path = widget.path;
     Widget content = placeholder;
@@ -410,9 +436,72 @@ class _CardArtState extends State<_CardArt> {
         aspectRatio: 2,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(LsShape.radiusSm),
-          child: ColoredBox(color: c.surfaceSunken, child: content),
+          child: ColoredBox(
+            color: path == null ? widget.tint : c.surfaceSunken,
+            child: content,
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// FNV-1a 32-bit over the UTF-8 bytes of `'$emulator/$key'.toLowerCase()`,
+/// modulo 6: the tint a game keeps (D76).
+int artTintIndex(String emulator, String key) {
+  var hash = 0x811C9DC5;
+  for (final byte in utf8.encode('$emulator/$key'.toLowerCase())) {
+    hash = ((hash ^ byte) * 0x01000193) & 0xFFFFFFFF;
+  }
+  return hash % 6;
+}
+
+/// The tint role at [index] (0 to 5).
+Color artTint(LsColors c, int index) => [
+  c.artTint1,
+  c.artTint2,
+  c.artTint3,
+  c.artTint4,
+  c.artTint5,
+  c.artTint6,
+][index];
+
+class _TitleRecess extends StatelessWidget {
+  const _TitleRecess({
+    required this.title,
+    required this.emulatorId,
+    required this.textColor,
+  });
+
+  final String title;
+  final String emulatorId;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(LsSpace.md),
+          child: Center(
+            child: ExcludeSemantics(
+              child: Text(
+                title,
+                maxLines: 3,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: LsType.title.copyWith(color: textColor),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: LsSpace.xs,
+          bottom: LsSpace.xs,
+          child: EmulatorMark(emulator: emulatorId, size: LsSize.iconSm),
+        ),
+      ],
     );
   }
 }

@@ -54,11 +54,11 @@ Order: Task 1 first (gate). Then Tasks 2, 3 and 4 in parallel. Task 5 after Task
 
 **Files:** Modify `brand/tokens.toml` (`artTint1`–`artTint6` and `onArtTint` per theme, plus a `[[contrast]]` entry `fg = "onArtTint"`, `bg = ["artTint1", …, "artTint6"]`, `kind = "text"`, enforced by the brand xtask in `xtask/src/brand/`), regenerate `app/lib/design/tokens/` (brand §Pipeline), `app/lib/design/components/game_card.dart` (the no-art recess); Test: `app/test/design/components/game_card_test.dart`, `app/test/design/contrast_test.dart`, goldens for light, dark, both high-contrast, 200 % text, a long title, a one-word title; `app/test/perf/shell_perf_test.dart` gains a 40-card case with no art, within budget.
 
-- [ ] **Step 1:** Failing test: a card with `art == null` shows the display title in the recess; the same `emulator/key` always gets the same tint (pin two FNV-1a vectors computed by the formula in D76; the reviewer recomputes them independently); with art the title is not drawn there.
-- [ ] **Step 2:** Add the roles and the `[[contrast]]` entry; the brand xtask passes in all four themes.
-- [ ] **Step 3:** Implement; the recess title is `ExcludeSemantics` (the card label already names the game).
-- [ ] **Step 4:** Goldens; the architect opens every PNG.
-- [ ] **Step 5:** `just check` green. Commit; tick.
+- [x] **Step 1:** Failing test: a card with `art == null` shows the display title in the recess; the same `emulator/key` always gets the same tint (pin two FNV-1a vectors computed by the formula in D76; the reviewer recomputes them independently); with art the title is not drawn there.
+- [x] **Step 2:** Add the roles and the `[[contrast]]` entry; the brand xtask passes in all four themes.
+- [x] **Step 3:** Implement; the recess title is `ExcludeSemantics` (the card label already names the game).
+- [x] **Step 4:** Goldens; the architect opens every PNG.
+- [x] **Step 5:** `just check` green. Commit; tick.
 
 ### Task 3: game page header
 

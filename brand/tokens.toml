@@ -31,6 +31,18 @@ blue-800 = "#1B4682"
 red-300 = "#F2A097"
 red-500 = "#D3402F"
 red-800 = "#86261B"
+tint-l1 = "#DAD5F0"
+tint-l2 = "#D0E6D6"
+tint-l3 = "#D0E0F4"
+tint-l4 = "#F2DEC0"
+tint-l5 = "#F0D3CE"
+tint-l6 = "#CEE6E3"
+tint-d1 = "#3B3363"
+tint-d2 = "#264630"
+tint-d3 = "#25405F"
+tint-d4 = "#5A4222"
+tint-d5 = "#58302B"
+tint-d6 = "#204644"
 
 [themes.light]
 surface = "stone-100"
@@ -54,6 +66,13 @@ danger = "red-800"
 onDanger = "bone"
 offline = "stone-600"
 onOffline = "bone"
+artTint1 = "tint-l1"
+artTint2 = "tint-l2"
+artTint3 = "tint-l3"
+artTint4 = "tint-l4"
+artTint5 = "tint-l5"
+artTint6 = "tint-l6"
+onArtTint = "charcoal-900"
 
 [themes.dark]
 surface = "charcoal-900"
@@ -77,6 +96,13 @@ danger = "red-300"
 onDanger = "charcoal-950"
 offline = "stone-400"
 onOffline = "charcoal-950"
+artTint1 = "tint-d1"
+artTint2 = "tint-d2"
+artTint3 = "tint-d3"
+artTint4 = "tint-d4"
+artTint5 = "tint-d5"
+artTint6 = "tint-d6"
+onArtTint = "stone-100"
 
 [themes.lightHighContrast]
 surface = "bone"
@@ -100,6 +126,13 @@ danger = "red-800"
 onDanger = "bone"
 offline = "charcoal-700"
 onOffline = "bone"
+artTint1 = "bone"
+artTint2 = "bone"
+artTint3 = "bone"
+artTint4 = "bone"
+artTint5 = "bone"
+artTint6 = "bone"
+onArtTint = "charcoal-950"
 
 [themes.darkHighContrast]
 surface = "charcoal-950"
@@ -126,6 +159,14 @@ onOffline = "charcoal-950"
 
 # kind = "text" → 4.5 (7.0 in *HighContrast); kind = "ui" → 3.0 (4.5 in *HighContrast)
 # fg and bg take one role or a list; every fg × bg combination is checked.
+artTint1 = "charcoal-950"
+artTint2 = "charcoal-950"
+artTint3 = "charcoal-950"
+artTint4 = "charcoal-950"
+artTint5 = "charcoal-950"
+artTint6 = "charcoal-950"
+onArtTint = "bone"
+
 [[contrast]]
 fg = "onSurface"
 bg = ["surface", "surfaceSunken", "surfaceRaised"]
@@ -166,6 +207,10 @@ kind = "ui"
 [[contrast]]
 fg = ["accent", "synced", "syncing", "attention", "danger", "offline"]
 bg = ["surface", "surfaceSunken", "surfaceRaised"]
+kind = "text"
+[[contrast]]
+fg = "onArtTint"
+bg = ["artTint1", "artTint2", "artTint3", "artTint4", "artTint5", "artTint6"]
 kind = "text"
 [[contrast]]
 fg = ["outline", "bevelLight", "bevelDark"]

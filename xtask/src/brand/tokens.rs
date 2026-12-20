@@ -13,7 +13,7 @@ use super::contrast::contrast;
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 /// The semantic color roles every theme defines, in output order.
-pub const ROLES: [&str; 21] = [
+pub const ROLES: [&str; 28] = [
     "surface",
     "surfaceSunken",
     "surfaceRaised",
@@ -35,6 +35,13 @@ pub const ROLES: [&str; 21] = [
     "onDanger",
     "offline",
     "onOffline",
+    "artTint1",
+    "artTint2",
+    "artTint3",
+    "artTint4",
+    "artTint5",
+    "artTint6",
+    "onArtTint",
 ];
 
 /// The themes, in output order.

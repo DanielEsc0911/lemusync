@@ -44,6 +44,16 @@ void main() {
       check('onAttention/attention', c.onAttention, c.attention, text);
       check('onDanger/danger', c.onDanger, c.danger, text);
       check('onOffline/offline', c.onOffline, c.offline, text);
+      for (final (i, tint) in [
+        c.artTint1,
+        c.artTint2,
+        c.artTint3,
+        c.artTint4,
+        c.artTint5,
+        c.artTint6,
+      ].indexed) {
+        check('onArtTint/artTint${i + 1}', c.onArtTint, tint, text);
+      }
       // Roles that also draw text on a surface: text buttons (accent), error
       // text (danger) and status words.
       final asText = {

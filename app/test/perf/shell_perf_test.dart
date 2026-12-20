@@ -59,7 +59,11 @@ void main() {
   late FakeDaemonLink link;
   late AppController c;
 
-  Future<void> start(WidgetTester t, Widget screen) async {
+  Future<void> start(
+    WidgetTester t,
+    Widget screen, {
+    bool noArt = false,
+  }) async {
     t.view.physicalSize = const Size(1200, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -76,11 +80,13 @@ void main() {
               entry(
                 'g$i',
                 name: 'Game $i',
-                art: File(
-                  i.isEven
-                      ? 'test/fixtures/art/horizontal.png'
-                      : 'test/fixtures/art/vertical.png',
-                ).absolute.path,
+                art: noArt
+                    ? null
+                    : File(
+                        i.isEven
+                            ? 'test/fixtures/art/horizontal.png'
+                            : 'test/fixtures/art/vertical.png',
+                      ).absolute.path,
               ),
           ],
           recent: [for (var i = 0; i < 8; i++) recentGame('g$i', name: 'G$i')],
@@ -108,6 +114,20 @@ void main() {
     t,
   ) async {
     await start(t, GamesScreen(clock: () => now));
+    expect(t.widgetList(find.byType(GameCard)).length, greaterThan(4));
+    final counts = await _count(() async {
+      for (var i = 0; i < 200; i++) {
+        link.emit(dto.LinkEvent.progress(_progress('g1', i)));
+        await t.pump();
+      }
+    });
+    expect(counts[GameCard] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+  });
+
+  testWidgets('200 Progress events, 40 cards without art: one card at most', (
+    t,
+  ) async {
+    await start(t, GamesScreen(clock: () => now), noArt: true);
     expect(t.widgetList(find.byType(GameCard)).length, greaterThan(4));
     final counts = await _count(() async {
       for (var i = 0; i < 200; i++) {
