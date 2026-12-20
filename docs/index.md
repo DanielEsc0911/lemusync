@@ -41,6 +41,7 @@ Read this file, then only the docs your task needs. Headings are stable: grep th
 | [specs/ui/activity.md](specs/ui/activity.md) | Activity destination: timeline entries, filters, the local activity log | Draft |
 | [specs/ui/app-shell.md](specs/ui/app-shell.md) | How the desktop app reaches the daemon: connection states, data flow, app state, destinations as built | Decided |
 | [specs/ui/devices.md](specs/ui/devices.md) | Devices destination: repo devices, last seen, sessions | Draft |
+| [specs/ui/game-art.md](specs/ui/game-art.md) | Game art and emulator icons: sources, candidates, cache, limits, opt-in, picker | Decided |
 | [specs/ui/navigation.md](specs/ui/navigation.md) | Destinations, adaptive containers, every user flow, deep links | Draft |
 | [specs/ui/status-and-notifications.md](specs/ui/status-and-notifications.md) | One status model → tray, Live Updates, Live Activities, toasts | Draft |
 
@@ -71,6 +72,7 @@ Read this file, then only the docs your task needs. Headings are stable: grep th
 | Add or fix an emulator | emulator-profiles → players-and-accounts → the platform spec |
 | Add a storage provider | storage-backends → security §Credentials |
 | UI screen or component | ui/design-system → ui/brand (tokens, mark) → ui/navigation → i18n |
+| Game art or emulator icons | ui/game-art → security §Network → emulator-profiles §Schema → ui/design-system §Components |
 | Activity or Devices screen | ui/activity, ui/devices → config-and-cli → sync-model §Leases |
 | Tray, notifications, live surfaces | ui/status-and-notifications → the platform spec |
 | Background or service behaviour | reliability → the platform spec |

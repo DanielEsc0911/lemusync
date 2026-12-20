@@ -7,9 +7,12 @@ The same term is used in code, docs and UI. Spanish UI terms are in [i18n §Term
 | Term | Meaning |
 |---|---|
 | **Account mapping** | Per device: which emulator account id belongs to which player (e.g., Cemu `80000002` = Ana on Desktop) |
+| **Art** | The image shown on a game's card: a downloaded candidate or the user's custom image ([game-art](specs/ui/game-art.md)) |
+| **Automatic art** | The first available candidate in the fixed order, used when the user has not chosen one |
 | **Backend** | A storage adapter (S3, WebDAV, SFTP, local, Google Drive…) implementing the store interface |
 | **Base** | The version a device's local files correspond to for a stream |
 | **Blob** | Encrypted, content-addressed file content in the repo |
+| **Candidate** | One image a game can have: a source, a kind and a URL, computed without the network |
 | **Capability** | What a backend supports (e.g., create-only writes, server timestamps) |
 | **Compat group** | Emulators/cores whose save files are interchangeable (e.g., a standalone emulator and its RetroArch core) |
 | **Conflict** | A stream with more than one head. The player chooses; nothing is merged or lost |
