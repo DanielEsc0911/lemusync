@@ -74,9 +74,9 @@ Order: Task 1 first (gate). Then Tasks 2, 3 and 4 in parallel. Task 5 after Task
 
 **Files:** Modify `crates/engine/src/config_keys.rs` (`ui.games.sort`, modelled on `ui.theme` at :48/:110, enum-validated, default `attention`), `crates/cli/src/main.rs` (add `#[arg(long)] search: Option<String>` to `Cmd::Games`, conflicting with its subcommands via `args_conflicts_with_subcommands`; in the `Cmd::Games { cmd: None, .. }` arm call the filter before printing), `crates/cli/src/games_cmd.rs` (`fold(&str) -> String`, `filter(&mut GamesReport, &str)`; `print` shows `games-search-none` when a search left the list empty), `locales/en/lemusync.ftl` and `locales/es/lemusync.ftl` (keys: `games-search-help`, `games-search-none` = "No games match “{ $text }”." / "Ningún juego coincide con “{ $text }”."); Test: config-key tests, CLI tests.
 
-- [ ] **Step 1:** Failing tests: `config set ui.games.sort name` round-trips; `bogus` is a config error with the usual code; `games --search zel` returns only matching games using the folding test vectors from config-and-cli; no match prints `games-search-none` (exit 0); with `--json` it prints `{api_version, games: []}` (the `GamesReport` shape) and no `games-search-none` line; `games alias … --search x` is rejected by clap.
-- [ ] **Step 2:** Implement. The folding function is one small pure function documented against the spec table.
-- [ ] **Step 3:** `cargo xtask i18n-check` and `just check` green. Commit; tick.
+- [x] **Step 1:** Failing tests: `config set ui.games.sort name` round-trips; `bogus` is a config error with the usual code; `games --search zel` returns only matching games using the folding test vectors from config-and-cli; no match prints `games-search-none` (exit 0); with `--json` it prints `{api_version, games: []}` (the `GamesReport` shape) and no `games-search-none` line; `games alias … --search x` is rejected by clap.
+- [x] **Step 2:** Implement. The folding function is one small pure function documented against the spec table.
+- [x] **Step 3:** `cargo xtask i18n-check` and `just check` green. Commit; tick.
 
 ### Task 5: Games screen search and sort
 

@@ -74,9 +74,12 @@ enum Cmd {
         #[command(subcommand)]
         cmd: art_cmd::ArtCmd,
     },
+    #[command(args_conflicts_with_subcommands = true)]
     Games {
         #[command(subcommand)]
         cmd: Option<GamesCmd>,
+        #[arg(long)]
+        search: Option<String>,
     },
     Accounts {
         #[command(subcommand)]
@@ -995,15 +998,18 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
                 devices_cmd::print(t, &report, now_ms_u64());
             }
         }
-        Cmd::Games { cmd: None } => {
-            let report = api.games_report().await?;
+        Cmd::Games { cmd: None, search } => {
+            let mut report = api.games_report().await?;
+            if let Some(q) = &search {
+                games_cmd::filter(&mut report, q);
+            }
             if json {
                 output::json(&report);
             } else {
-                games_cmd::print(t, &report);
+                games_cmd::print(t, &report, search.as_deref());
             }
         }
-        Cmd::Games { cmd: Some(sub) } => games_cmd::run(&mut api, sub, t, json).await?,
+        Cmd::Games { cmd: Some(sub), .. } => games_cmd::run(&mut api, sub, t, json).await?,
         Cmd::Status => {
             let report = api.status().await?;
             if json {

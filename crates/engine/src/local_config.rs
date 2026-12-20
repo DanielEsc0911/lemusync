@@ -94,6 +94,23 @@ pub enum Language {
     Es,
 }
 
+/// `ui.games.sort` (D77): how the Games screen orders its cards.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GamesSort {
+    #[default]
+    Attention,
+    Name,
+    Synced,
+}
+
+/// `[ui.games]`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiGames {
+    pub sort: GamesSort,
+}
+
 /// `[ui]` (config-and-cli §Config file, D69).
 /// Unknown keys are ignored on load so a later build's key never stops syncing after a
 /// downgrade (B3); `config set` still rejects them.
@@ -102,6 +119,7 @@ pub enum Language {
 pub struct UiSettings {
     pub theme: Theme,
     pub language: Language,
+    pub games: UiGames,
 }
 
 /// `[notifications]` (status-and-notifications §Notification policy, D69). The class

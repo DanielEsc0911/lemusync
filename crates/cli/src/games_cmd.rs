@@ -2,6 +2,8 @@
 //! (config-and-cli §Commands).
 //! Local and offline: the engine's game catalog, never the store.
 
+#[cfg(test)]
+use lemusync_api::GameInfo;
 use lemusync_api::{AliasesReport, GameSource, GamesReport};
 use lemusync_engine::EngineError;
 
@@ -52,9 +54,43 @@ fn source_key(source: GameSource) -> &'static str {
     }
 }
 
-pub fn print(t: &I18n, r: &GamesReport) {
+/// Folds text for search (config-and-cli §Commands `games`, "Search folding"): lowercase, then
+/// only these letters change, upper-case forms included: á à â ä ã å → a, é è ê ë → e,
+/// í ì î ï → i, ó ò ô ö õ → o, ú ù û ü → u, ñ → n, ç → c. No Unicode normalization.
+/// The app's Dart `foldSearch` must agree; both suites copy the spec vectors.
+pub fn fold(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+
+            'ñ' => 'n',
+            'ç' => 'c',
+            other => other,
+        })
+        .collect()
+}
+
+/// Keeps the games whose folded display name ([`label`]) or folded key contains the folded
+/// query. Aliases are not matched (parity with the app). The order is unchanged.
+pub fn filter(report: &mut GamesReport, query: &str) {
+    let q = fold(query);
+    report.games.retain(|g| {
+        fold(&label(g.name.as_deref(), &g.key)).contains(&q) || fold(&g.key).contains(&q)
+    });
+}
+
+/// Prints the list; after a search that matched nothing, says so instead of "no games found".
+pub fn print(t: &I18n, r: &GamesReport, search: Option<&str>) {
     if r.games.is_empty() {
-        output::line(t, "games-none", &[]);
+        match search {
+            Some(text) => output::line(t, "games-search-none", &[("text", s(clean(text)))]),
+            None => output::line(t, "games-none", &[]),
+        }
     }
     let no_path = t.t("games-no-path", &[]);
     for g in &r.games {
@@ -224,6 +260,71 @@ pub async fn run(api: &mut Api, cmd: &GamesCmd, t: &I18n, json: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fold_matches_the_spec_vectors() {
+        // config-and-cli §Commands (`games`), "Search folding": the Dart suite copies these.
+        for (input, want) in [
+            ("Zelda", "zelda"),
+            ("Pokémon", "pokemon"),
+            ("ÑANDÚ", "nandu"),
+            ("Façade", "facade"),
+            ("Ågé", "age"),
+            ("ÜBER", "uber"),
+            ("Mario Kart 8", "mario kart 8"),
+            ("Çà Ïô", "ca io"),
+        ] {
+            assert_eq!(fold(input), want, "{input}");
+        }
+        // Every table letter, both cases; nothing else is touched but lowercased.
+        assert_eq!(fold("áàâäãåÁÀÂÄÃÅ"), "aaaaaaaaaaaa");
+        assert_eq!(fold("éèêëÉÈÊË"), "eeeeeeee");
+        assert_eq!(fold("íìîïÍÌÎÏ"), "iiiiiiii");
+        assert_eq!(fold("óòôöõÓÒÔÖÕ"), "oooooooooo");
+        assert_eq!(fold("úùûüÚÙÛÜ"), "uuuuuuuu");
+        assert_eq!(fold("ñÑçÇ"), "nncc");
+        assert_eq!(fold("ß-ø"), "ß-ø");
+    }
+
+    fn info(emulator: &str, key: &str, name: Option<&str>) -> GameInfo {
+        GameInfo {
+            emulator: emulator.into(),
+            key: key.into(),
+            name: name.map(Into::into),
+            path: None,
+            source: GameSource::Scan,
+            aliases: vec!["alias-only".into()],
+            art: None,
+        }
+    }
+
+    #[test]
+    fn filter_matches_folded_name_or_key_keeps_order_and_ignores_aliases() {
+        let mut r = GamesReport {
+            api_version: 1,
+            games: vec![
+                info("cemu", "aaa", Some("Pokémon Sapphire")),
+                info("cemu", "nandu", None),
+                info("dolphin", "zzz", Some("Zelda")),
+            ],
+        };
+        filter(&mut r, "POKE");
+        assert_eq!(r.games.len(), 1);
+        assert_eq!(r.games[0].key, "aaa");
+        let mut r2 = GamesReport {
+            api_version: 1,
+            games: vec![
+                info("cemu", "aaa", Some("Pokémon Sapphire")),
+                info("cemu", "nandu", None),
+                info("dolphin", "zzz", Some("Zelda")),
+            ],
+        };
+        filter(&mut r2, "ÑAN");
+        assert_eq!(r2.games.len(), 1);
+        assert_eq!(r2.games[0].key, "nandu");
+        filter(&mut r2, "alias-only");
+        assert_eq!(r2.games.len(), 0);
+    }
 
     #[test]
     fn labels_show_the_name_and_key_or_just_the_key() {
