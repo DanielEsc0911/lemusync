@@ -521,3 +521,36 @@ activity-kind-conflict = Conflict
 activity-kind-restore = Restored
 activity-kind-resolve = Resolved
 activity-kind-error = Error
+
+## art
+help-art = Show and choose the image a game has in the library.
+help-art-list = List the images of a game: cached ones, and downloads the missing ones when downloads are on.
+help-art-list-game = The game: its name, its key or an alias.
+help-art-list-emu = Only look among the games of this emulator, for example dolphin.
+help-art-set = Choose the image of a game: automatic, a downloaded one, or your own file.
+help-art-set-game = The game: its name, its key or an alias.
+help-art-set-emu = Only look among the games of this emulator, for example dolphin.
+help-art-set-auto = Go back to the automatic image.
+help-art-set-candidate = Use a downloaded image by its id, as `art list` shows it.
+help-art-set-file = Use your own image. PNG, JPEG or WebP; recommended 640x360 or larger and under 2 MiB, never over 8 MiB or 4096 px.
+help-art-fetch = Download the automatic image of every game.
+art-horizontal = horizontal
+art-vertical = vertical
+art-none = No images yet.
+art-download-off-hint = Downloads are off, so only images you already have are listed. Turn them on with `lemusync config set art.download true`.
+art-fetch-failed = { $count ->
+    [one] 1 image could not be downloaded. Try again later.
+   *[other] { $count } images could not be downloaded. Try again later.
+}
+art-fetch-done = Downloaded { $fetched }, not available { $missing }, failed { $failed }.
+art-set-auto = { $game } now uses the automatic image.
+art-set-done = { $game } now uses { $choice }.
+error-art_download_off = Game images are not downloaded: the setting is off. Turn it on with `lemusync config set art.download true`.
+error-art_not_found = That image isn't available: { $detail }. Run `lemusync art list` to see what is.
+error-art_too_large = That image is too large. The limit is 8 MiB and 4096 px on a side.
+error-art_bad_image = That file isn't a valid PNG, JPEG or WebP image.
+error-art_network = Couldn't reach the image host. Try again later.
+error-art_bad_game = That game has no images here: { $detail }.
+error-art_io = Couldn't save the image: { $detail }.
+error-usage-art_set_needs_choice = Say what to use: --auto, --candidate <id> or --file <path>.
+error-usage-art_plan_needs_both = The art plan needs both the emulator and the game key, or neither.

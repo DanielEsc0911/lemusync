@@ -141,6 +141,8 @@ pub struct GameEntry {
     pub key: String,
     pub name: Option<String>,
     pub launchable: bool,
+    /// The card's image: a file in this app's own art cache, else `None`.
+    pub art: Option<String>,
     pub streams: Vec<PlayerStreamDto>,
 }
 
@@ -151,6 +153,7 @@ impl From<&LibraryEntry> for GameEntry {
             key: e.key.clone(),
             name: e.name.clone(),
             launchable: e.launchable,
+            art: e.art.clone(),
             streams: e
                 .streams
                 .iter()
@@ -324,18 +327,21 @@ mod tests {
             key: _,
             name: _,
             launchable: _,
+            art,
             streams,
         } = GameEntry::from(&LibraryEntry {
             emulator: "e".into(),
             key: "k".into(),
             name: None,
             launchable: true,
+            art: Some("/a/art/cache/e/k.png".into()),
             streams: vec![lemusync_engine::PlayerStream {
                 player: "p".into(),
                 game: "k".into(),
                 last_version_ms: Some(1),
             }],
         });
+        assert_eq!(art.as_deref(), Some("/a/art/cache/e/k.png"));
         let PlayerStreamDto {
             player: _,
             last_version_ms: _,

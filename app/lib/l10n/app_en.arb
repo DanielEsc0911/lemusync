@@ -1671,5 +1671,133 @@
         "type": "String"
       }
     }
+  },
+  "gamesArtBanner": "Show game art? It's downloaded from GameTDB and libretro-thumbnails. They see which games you have.",
+  "@gamesArtBanner": {
+    "description": "Games screen banner asking once whether to download game images."
+  },
+  "gamesArtTurnOn": "Turn on",
+  "@gamesArtTurnOn": {
+    "description": "Banner button that allows downloading game art."
+  },
+  "gamesArtNotNow": "Not now",
+  "@gamesArtNotNow": {
+    "description": "Banner button that declines downloading game art."
+  },
+  "settingsAdvancedArt": "Download game art",
+  "@settingsAdvancedArt": {
+    "description": "Label of the switch that allows downloading game images."
+  },
+  "settingsAdvancedArtHelp": "Images come from GameTDB and libretro-thumbnails. Those sites see which games you have.",
+  "@settingsAdvancedArtHelp": {
+    "description": "Help line under the game art switch, naming both hosts."
+  },
+  "artChange": "Change image",
+  "@artChange": {
+    "description": "Game detail button that opens the image picker."
+  },
+  "artPickerTitle": "Game image",
+  "@artPickerTitle": {
+    "description": "Title of the game image picker."
+  },
+  "artPickerLoading": "Looking for images…",
+  "@artPickerLoading": {
+    "description": "Shown while the picker fetches and lists images."
+  },
+  "artPickerEmpty": "No images yet. Upload your own or use the automatic one.",
+  "@artPickerEmpty": {
+    "description": "Picker text when the game has no images."
+  },
+  "artUpload": "Upload image…",
+  "@artUpload": {
+    "description": "Picker button that opens the file chooser."
+  },
+  "artUploadHint": "Recommended: 1280 × 720 (16:9) or larger, PNG, JPEG or WebP, under 2 MB. Up to 8 MB and 4096 px work. Other shapes are cropped to fit.",
+  "@artUploadHint": {
+    "description": "Hint under the upload button. Recommendations only, not limits."
+  },
+  "artUseAutomatic": "Use automatic",
+  "@artUseAutomatic": {
+    "description": "Picker button that clears the chosen image so the automatic one shows."
+  },
+  "artDownloadOff": "Game art downloads are off, so only images already on this device are listed. You can still upload your own.",
+  "@artDownloadOff": {
+    "description": "Picker note when downloading art is off."
+  },
+  "artOpenSettings": "Open Advanced settings",
+  "@artOpenSettings": {
+    "description": "Picker button that opens Settings, Advanced, where art downloads are switched on."
+  },
+  "artHorizontal": "Horizontal",
+  "@artHorizontal": {
+    "description": "Orientation of a wide image."
+  },
+  "artVertical": "Vertical",
+  "@artVertical": {
+    "description": "Orientation of a tall image."
+  },
+  "artCustom": "Your image",
+  "@artCustom": {
+    "description": "Name of the image the user uploaded."
+  },
+  "artSize": "{width} × {height} px",
+  "@artSize": {
+    "description": "Pixel size of an image.",
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "artCandidateLabel": "{orientation}, {size}",
+  "@artCandidateLabel": {
+    "description": "Screen reader label of an unselected image option.",
+    "placeholders": {
+      "orientation": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "artCandidateSelectedLabel": "{orientation}, {size}, selected",
+  "@artCandidateSelectedLabel": {
+    "description": "Screen reader label of the selected image option.",
+    "placeholders": {
+      "orientation": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "artErrorTooLarge": "That image is too big. Use a file under 8 MB and up to 4096 px.",
+  "@artErrorTooLarge": {
+    "description": "Picker error: art_too_large."
+  },
+  "artErrorBadImage": "That file is not a PNG, JPEG or WebP image, or it is damaged.",
+  "@artErrorBadImage": {
+    "description": "Picker error: art_bad_image."
+  },
+  "artErrorNotFound": "That image could not be found.",
+  "@artErrorNotFound": {
+    "description": "Picker error: art_not_found."
+  },
+  "artErrorNetwork": "Could not reach the image sites. Check your connection.",
+  "@artErrorNetwork": {
+    "description": "Picker error: art_network."
+  },
+  "artErrorIo": "Could not save the image on this device.",
+  "@artErrorIo": {
+    "description": "Picker error: art_io."
+  },
+  "artErrorOther": "Could not change the image.",
+  "@artErrorOther": {
+    "description": "Picker error: any other code."
   }
 }

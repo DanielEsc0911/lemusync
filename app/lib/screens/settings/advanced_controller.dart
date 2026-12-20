@@ -48,6 +48,9 @@ class AdvancedController extends ChangeNotifier {
     return v is String ? v : null;
   }
 
+  /// `art.download` is `true`; unset and `false` both read as off.
+  bool get artDownload => _values['art.download']?.decoded() == true;
+
   String get theme => _string('ui.theme') ?? 'system';
   String get conflictPolicy => _string('conflict_policy') ?? 'ask';
   String get ttl {
@@ -101,6 +104,8 @@ class AdvancedController extends ChangeNotifier {
     if (n == null) return false;
     return _set('leases.ttl_secs', '$n');
   }
+
+  Future<bool> setArtDownload(bool on) => _set('art.download', '$on');
 
   Future<bool> setConflictPolicy(String value) =>
       _set('conflict_policy', value);

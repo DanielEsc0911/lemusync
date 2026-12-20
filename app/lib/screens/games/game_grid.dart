@@ -166,6 +166,8 @@ class _Cell extends StatelessWidget {
     return GameCard(
       title: gameTitle(game.name, game.key),
       emulator: emulator,
+      emulatorId: game.emulator,
+      art: game.art,
       status: status,
       lastSynced: lastSynced,
       note: game.launchable ? null : l.gamesNoFile,

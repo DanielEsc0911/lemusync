@@ -347,6 +347,10 @@ pub struct GameInfo {
     /// This device's aliases for the game (config-and-cli §Game references).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
+    /// The local image file to show on the game's card, when one is cached or chosen
+    /// (ui/game-art). Found with `stat` only; never fetched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<String>,
 }
 
 /// Result of `lemusync games`.
@@ -396,6 +400,57 @@ pub struct DeviceSession {
     pub game: String,
     /// Last renewal of the lease, ms since the epoch.
     pub since_ms: u64,
+}
+
+/// Image shape of an art candidate (game-art spec).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtOrientation {
+    /// Wider than tall: the card's cartridge format.
+    Horizontal,
+    /// Taller than wide.
+    Vertical,
+}
+
+/// One image a game can show.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtCandidateInfo {
+    /// `libretro-title`, `libretro-snap`, `libretro-boxart`, `gametdb-cover` or `gametdb-coverfull`.
+    pub id: String,
+    pub orientation: ArtOrientation,
+    /// Whether the automatic choice may pick it.
+    pub automatic: bool,
+    /// Alternative URLs for the same image, tried in order.
+    pub urls: Vec<String>,
+}
+
+/// One game in an [`ArtPlanReport`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtGameInfo {
+    pub emulator: String,
+    pub key: String,
+    /// `art.choice.<emulator>.<game>`: a candidate id or `custom`; absent means automatic.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choice: Option<String>,
+    pub candidates: Vec<ArtCandidateInfo>,
+}
+
+/// Answer to the request `art_plan` (game-art spec): what a caller needs to fetch art. The
+/// daemon makes no request and writes nothing; the CLI or app downloads.
+///
+/// `--json` example: `{"api_version":1,"download":true,"root":"/data/art","games":[{"emulator":
+/// "dolphin","key":"01-gz2e","candidates":[{"id":"libretro-title","orientation":"horizontal",
+/// "automatic":true,"urls":["https://example.org/a.png"]}]}]}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtPlanReport {
+    /// Shape version, always `API_VERSION`.
+    pub api_version: u32,
+    /// `art.download`: absent when the user wasn't asked yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub download: Option<bool>,
+    /// `<data_dir>/art`.
+    pub root: String,
+    pub games: Vec<ArtGameInfo>,
 }
 
 /// Result of `lemusync activity` (activity spec). The daemon's local log, newest first.
@@ -688,6 +743,21 @@ pub struct ErrorBody {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_info_art_is_additive() {
+        let old =
+            r#"{"emulator":"dolphin","key":"01-gz2e","name":null,"path":null,"source":"scan"}"#;
+        let g: GameInfo = serde_json::from_str(old).unwrap();
+        assert_eq!(g.art, None);
+        assert!(!serde_json::to_string(&g).unwrap().contains("art"));
+        let g = GameInfo {
+            art: Some("/a/b.png".into()),
+            ..g
+        };
+        let back: GameInfo = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        assert_eq!(back.art.as_deref(), Some("/a/b.png"));
+    }
 
     #[test]
     fn stream_status_last_version_is_additive() {

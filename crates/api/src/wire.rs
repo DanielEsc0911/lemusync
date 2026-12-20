@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::status::{Session, Status};
 use crate::{
-    ActivityKind, ActivityReport, AliasesReport, ConflictInfo, ConnectionEvent, CreatedAccount,
-    DevicesReport, DoctorReport, ErrorBody, GamesReport, HistoryReport, InitReport, LeaseInfo,
-    PlayEvent, PlayReport, ScanReport, Secret, StatusReport, StreamReport, SyncReport,
+    ActivityKind, ActivityReport, AliasesReport, ArtPlanReport, ConflictInfo, ConnectionEvent,
+    CreatedAccount, DevicesReport, DoctorReport, ErrorBody, GamesReport, HistoryReport, InitReport,
+    LeaseInfo, PlayEvent, PlayReport, ScanReport, Secret, StatusReport, StreamReport, SyncReport,
     TransferProgress, Warning,
 };
 
@@ -65,6 +65,13 @@ pub enum Request {
         since_ms: Option<u64>,
         /// Only entries of this kind.
         kind: Option<ActivityKind>,
+    },
+    /// The art plan: download setting, art root, candidates with URLs. No network, no writes.
+    ArtPlan {
+        /// Emulator profile id; with `key`, one game, else every game.
+        emulator: Option<String>,
+        /// Game key.
+        key: Option<String>,
     },
     /// Versions of one stream.
     History {
@@ -423,6 +430,8 @@ pub enum Response {
     Devices(DevicesReport),
     /// For `Activity`.
     Activity(ActivityReport),
+    /// For `ArtPlan`.
+    ArtPlan(ArtPlanReport),
     /// For `History`.
     History(HistoryReport),
     /// For `LeaseStatus`.
@@ -525,7 +534,10 @@ pub struct RemoteNewer {
 mod tests {
     use super::*;
     use crate::status::StatusFacts;
-    use crate::{API_VERSION, ActivityEntry, DeviceInfo, DeviceSession, TransferPhase};
+    use crate::{
+        API_VERSION, ActivityEntry, ArtCandidateInfo, ArtGameInfo, ArtOrientation, DeviceInfo,
+        DeviceSession, TransferPhase,
+    };
 
     fn golden<T>(v: &T, want: &str)
     where
@@ -590,6 +602,48 @@ mod tests {
                 daemon_version: "0.1.0".into(),
             },
             r#"{"api_version":1,"daemon_version":"0.1.0"}"#,
+        );
+    }
+
+    #[test]
+    fn art_plan_json_is_stable() {
+        golden(
+            &Request::ArtPlan {
+                emulator: Some("dolphin".into()),
+                key: Some("01-gz2e".into()),
+            },
+            r#"{"cmd":"art_plan","emulator":"dolphin","key":"01-gz2e"}"#,
+        );
+        golden(
+            &Request::ArtPlan {
+                emulator: None,
+                key: None,
+            },
+            r#"{"cmd":"art_plan","emulator":null,"key":null}"#,
+        );
+        golden(
+            &Response::ArtPlan(ArtPlanReport {
+                api_version: API_VERSION,
+                download: Some(true),
+                root: "/data/art".into(),
+                games: vec![ArtGameInfo {
+                    emulator: "dolphin".into(),
+                    key: "01-gz2e".into(),
+                    choice: Some("custom".into()),
+                    candidates: vec![ArtCandidateInfo {
+                        id: "libretro-title".into(),
+                        orientation: ArtOrientation::Horizontal,
+                        automatic: true,
+                        urls: vec!["https://example.org/a.png".into()],
+                    }],
+                }],
+            }),
+            concat!(
+                r#"{"ok":"art_plan","data":{"api_version":1,"download":true,"root":"/data/art","#,
+                r#""games":[{"emulator":"dolphin","key":"01-gz2e","choice":"custom","#,
+                r#""candidates":[{"id":"libretro-title","orientation":"horizontal","#,
+                r#""automatic":true,"urls":["https://example.org/a.png"]}]}]}}"#
+            ),
         );
     }
 

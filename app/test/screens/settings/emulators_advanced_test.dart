@@ -158,6 +158,25 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
+    testWidgets('the game art switch writes art.download', (t) async {
+      final link = await pump(t, const AdvancedPage());
+      link.nextConfigSet = const CallOk(null);
+      link.calls.clear();
+      expect(
+        t.widget<Switch>(find.byKey(const ValueKey('art-download'))).value,
+        isFalse,
+      );
+      expect(find.textContaining('libretro-thumbnails'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('art-download')));
+      await t.pumpAndSettle();
+      expect(link.calls.first, 'config_set art.download true');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        t.widget<Switch>(find.byKey(const ValueKey('art-download'))).value,
+        isTrue,
+      );
+    });
+
     testWidgets('ttl out of range is rejected client side', (t) async {
       final link = await pump(t, const AdvancedPage());
       link.calls.clear();

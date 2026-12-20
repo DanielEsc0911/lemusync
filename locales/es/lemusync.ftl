@@ -520,3 +520,36 @@ activity-kind-conflict = Conflicto
 activity-kind-restore = Restaurado
 activity-kind-resolve = Resuelto
 activity-kind-error = Error
+
+## art
+help-art = Muestra y elige la imagen que un juego tiene en la biblioteca.
+help-art-list = Lista las imágenes de un juego: las que ya hay, y descarga las que faltan si las descargas están activadas.
+help-art-list-game = El juego: su nombre, su clave o un alias.
+help-art-list-emu = Solo busca entre los juegos de este emulador, por ejemplo dolphin.
+help-art-set = Elige la imagen de un juego: automática, una descargada o tu propio archivo.
+help-art-set-game = El juego: su nombre, su clave o un alias.
+help-art-set-emu = Solo busca entre los juegos de este emulador, por ejemplo dolphin.
+help-art-set-auto = Vuelve a la imagen automática.
+help-art-set-candidate = Usa una imagen descargada por su id, como la muestra `art list`.
+help-art-set-file = Usa tu propia imagen. PNG, JPEG o WebP; recomendado 640x360 o más y menos de 2 MiB, nunca más de 8 MiB ni 4096 px.
+help-art-fetch = Descarga la imagen automática de cada juego.
+art-horizontal = horizontal
+art-vertical = vertical
+art-none = Todavía no hay imágenes.
+art-download-off-hint = Las descargas están desactivadas, así que solo se listan las imágenes que ya tienes. Actívalas con `lemusync config set art.download true`.
+art-fetch-failed = { $count ->
+    [one] No se pudo descargar 1 imagen. Inténtalo más tarde.
+   *[other] No se pudieron descargar { $count } imágenes. Inténtalo más tarde.
+}
+art-fetch-done = Descargadas { $fetched }, no disponibles { $missing }, con error { $failed }.
+art-set-auto = { $game } vuelve a usar la imagen automática.
+art-set-done = { $game } ahora usa { $choice }.
+error-art_download_off = Las imágenes de los juegos no se descargan porque la opción está desactivada. Actívala con `lemusync config set art.download true`.
+error-art_not_found = Esa imagen no está disponible: { $detail }. Ejecuta `lemusync art list` para ver cuáles hay.
+error-art_too_large = Esa imagen es demasiado grande. El límite es 8 MiB y 4096 px por lado.
+error-art_bad_image = Ese archivo no es una imagen PNG, JPEG o WebP válida.
+error-art_network = No se pudo conectar con el sitio de las imágenes. Inténtalo más tarde.
+error-art_bad_game = Ese juego no tiene imágenes aquí: { $detail }.
+error-art_io = No se pudo guardar la imagen: { $detail }.
+error-usage-art_set_needs_choice = Indica qué usar: --auto, --candidate <id> o --file <ruta>.
+error-usage-art_plan_needs_both = El plan de imágenes necesita el emulador y la clave del juego, o ninguno.

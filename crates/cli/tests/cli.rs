@@ -813,3 +813,146 @@ fn activity_is_registered_localized_and_needs_the_daemon() {
         );
     }
 }
+
+const ART_STEM: &str = "Legend of Zelda, The - Twilight Princess (USA)";
+
+/// The smallest header the image check accepts as a PNG of `w` x `h`.
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
+    v.extend(13u32.to_be_bytes());
+    v.extend(b"IHDR");
+    v.extend(w.to_be_bytes());
+    v.extend(h.to_be_bytes());
+    v.extend([8, 2, 0, 0, 0]);
+    v.extend([0; 4]);
+    v.extend(0u32.to_be_bytes());
+    v.extend(b"IDAT");
+    v.extend([0; 4]);
+    v
+}
+
+/// A temp root with one Dolphin game `01-gz2e` known by config.
+fn art_root() -> tempfile::TempDir {
+    let root = tempfile::tempdir().expect("test setup");
+    let rom = root.path().join(format!("{ART_STEM}.iso"));
+    std::fs::write(&rom, b"").expect("test setup");
+    config_ok(
+        root.path(),
+        &[
+            "set",
+            "emulators.dolphin.games.01-gz2e",
+            rom.to_str().expect("test setup"),
+        ],
+    );
+    root
+}
+
+fn art_json(root: &Path, args: &[&str]) -> (Option<i32>, serde_json::Value) {
+    let mut all = vec!["--json", "art"];
+    all.extend_from_slice(args);
+    let out = run(root, "en_US.UTF-8", &all);
+    (
+        out.status.code(),
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}")),
+    )
+}
+
+fn put_cache(root: &Path, id: &str, w: u32, h: u32) {
+    let dir = root.join("data/lemusync/art/cache/dolphin/01-gz2e");
+    std::fs::create_dir_all(&dir).expect("test setup");
+    std::fs::write(dir.join(format!("{id}.png")), png(w, h)).expect("test setup");
+}
+
+#[test]
+fn art_list_shows_the_cache_horizontal_first_with_the_shown_one_marked() {
+    let root = art_root();
+    let r = root.path();
+    put_cache(r, "libretro-boxart", 300, 400);
+    put_cache(r, "libretro-title", 640, 360);
+    let (code, j) = art_json(r, &["list", "01-gz2e"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(j["api_version"], 1);
+    assert_eq!(j["shown"], "libretro-title");
+    let ids: Vec<_> = j["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].clone())
+        .collect();
+    assert_eq!(ids, ["libretro-title", "libretro-boxart"]);
+    assert_eq!(j["items"][0]["orientation"], "horizontal");
+    assert_eq!(j["items"][0]["width"], 640);
+    assert_eq!(j["items"][1]["shown"], false);
+
+    let out = run(r, "en_US.UTF-8", &["art", "list", "01-gz2e"]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("libretro-title  horizontal  640x360 *"),
+        "{text}"
+    );
+    assert!(
+        text.contains("libretro-boxart  vertical  300x400"),
+        "{text}"
+    );
+    assert!(text.contains("Downloads are off"), "{text}");
+    let es = run(r, "es_MX.UTF-8", &["art", "list", "01-gz2e"]);
+    assert!(
+        String::from_utf8(es.stdout)
+            .unwrap()
+            .contains("Las descargas están desactivadas")
+    );
+}
+
+#[test]
+fn art_set_file_then_auto_then_candidate() {
+    let root = art_root();
+    let r = root.path();
+    let get = |k: &str| config_json(r, &["get", k])["value"].clone();
+    let key = "art.choice.dolphin.01-gz2e";
+    let mine = r.join("mine.png");
+    std::fs::write(&mine, png(800, 450)).unwrap();
+    let (code, j) = art_json(r, &["set", "01-gz2e", "--file", mine.to_str().unwrap()]);
+    assert_eq!(code, Some(0), "{j}");
+    assert_eq!(get(key), "custom");
+    let (_, j) = art_json(r, &["list", "01-gz2e"]);
+    assert_eq!(j["shown"], "custom");
+    assert_eq!(j["items"][0]["width"], 800);
+
+    let (code, _) = art_json(r, &["set", "01-gz2e", "--auto"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(get(key), serde_json::Value::Null);
+
+    // A candidate that isn't cached is refused; a cached one is set.
+    let (code, j) = art_json(r, &["set", "01-gz2e", "--candidate", "libretro-snap"]);
+    assert_eq!(code, Some(1));
+    assert_eq!(j["error"]["code"], "art_not_found");
+    put_cache(r, "libretro-snap", 512, 384);
+    let (code, _) = art_json(r, &["set", "01-gz2e", "--candidate", "libretro-snap"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(get(key), "libretro-snap");
+
+    let bad = r.join("bad.png");
+    std::fs::write(&bad, b"not an image").unwrap();
+    let (_, j) = art_json(r, &["set", "01-gz2e", "--file", bad.to_str().unwrap()]);
+    assert_eq!(j["error"]["code"], "art_bad_image");
+    let (code, _) = art_json(r, &["set", "01-gz2e"]);
+    assert_eq!(code, Some(2), "a choice is required");
+}
+
+#[test]
+fn art_fetch_is_refused_while_downloads_are_unset_or_off() {
+    let root = art_root();
+    let r = root.path();
+    let (code, j) = art_json(r, &["fetch"]);
+    assert_eq!(code, Some(1));
+    assert_eq!(j["error"]["code"], "art_download_off");
+    config_ok(r, &["set", "art.download", "false"]);
+    let (_, j) = art_json(r, &["fetch"]);
+    assert_eq!(j["error"]["code"], "art_download_off");
+    let out = run(r, "es_MX.UTF-8", &["art", "fetch"]);
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("se descargan")
+    );
+}

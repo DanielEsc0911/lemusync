@@ -86,7 +86,8 @@ void main() {
                 width: 280,
                 child: GameCard(
                   title: 'Mario Kart 8 Deluxe',
-                  emulator: 'Ryujinx',
+                  emulator: 'Dolphin',
+                  emulatorId: 'dolphin',
                   lastSynced: _t(c, '2 min ago', 'hace 2 min'),
                   onPlay: () {},
                 ),
@@ -100,6 +101,7 @@ void main() {
                     'La leyenda de Zelda: el aliento de lo salvaje edición coleccionista',
                   ),
                   emulator: 'Cemu',
+                  emulatorId: 'cemu',
                   status: LsStatus.attention,
                   lease: _t(c, 'In use on Desktop', 'En uso en Escritorio'),
                   onPlay: () {},
@@ -110,6 +112,10 @@ void main() {
         ),
       ),
       sizes: const [Size(390, 844), Size(900, 1000), Size(1400, 1000)],
+      precache: const [
+        AssetImage('assets/emulators/cemu.png'),
+        AssetImage('assets/emulators/dolphin.png'),
+      ],
     );
   }, skip: !Platform.isLinux);
 }

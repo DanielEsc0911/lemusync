@@ -9,11 +9,14 @@ use tokio::sync::Notify;
 
 use crate::frb_generated::StreamSink;
 use crate::link::play::Answerer;
-use crate::link::{Link, activity, calls, config, devices, doctor, flows, play, setup, watch};
+use crate::link::{
+    Link, activity, art, art_root, calls, config, devices, doctor, flows, play, setup, watch,
+};
 use lemusync_api::Secret;
 use zeroize::Zeroizing;
 
 pub use crate::link::activity_model::*;
+pub use crate::link::art_model::*;
 pub use crate::link::calls::SyncNow;
 pub use crate::link::config_model::*;
 pub use crate::link::devices_model::*;
@@ -292,6 +295,77 @@ pub async fn config_set(key: String, values: Vec<String>) -> Result<(), Connecti
 /// As [`history`].
 pub async fn config_unset(key: String) -> Result<(), ConnectionState> {
     config::unset(&Link::default_socket(), &key).await
+}
+
+fn art_failed(e: &lemusync_engine::EngineError) -> ConnectionState {
+    ConnectionState::Failed {
+        code: e.code().into(),
+        message: e.to_string(),
+    }
+}
+
+/// The game of an art call: both parts or neither.
+fn art_game<'a>(emulator: Option<&'a str>, key: Option<&'a str>) -> Option<(&'a str, &'a str)> {
+    emulator.zip(key)
+}
+
+/// Downloads game art on this device: every game's automatic image, or with `all` every
+/// candidate. `emulator` and `key` together limit it to one game. The daemon only plans; the
+/// downloads run here, with no timeout around them.
+///
+/// # Errors
+/// As [`history`], with the `art_*` codes (`art_download_off` while the setting is not `true`).
+pub async fn art_fetch(
+    emulator: Option<String>,
+    key: Option<String>,
+    all: bool,
+) -> Result<ArtFetchDto, ConnectionState> {
+    let root = art_root().map_err(|e| art_failed(&e))?;
+    let fetcher = lemusync_engine::art::HttpFetcher::new().map_err(|e| art_failed(&e))?;
+    let game = art_game(emulator.as_deref(), key.as_deref());
+    art::fetch(&Link::default_socket(), &root, &fetcher, game, all).await
+}
+
+/// The images on disk for one game, and the selected one. No network.
+///
+/// # Errors
+/// As [`art_fetch`].
+pub async fn art_listing(emulator: String, key: String) -> Result<ArtListingDto, ConnectionState> {
+    let root = art_root().map_err(|e| art_failed(&e))?;
+    art::listing_of(&Link::default_socket(), &root, &emulator, &key).await
+}
+
+/// Imports the user's own image for a game and picks it.
+///
+/// # Errors
+/// As [`art_fetch`]; `art_bad_image`, `art_too_large` and `art_not_found` for the file.
+pub async fn art_import(
+    emulator: String,
+    key: String,
+    path: String,
+) -> Result<(), ConnectionState> {
+    let root = art_root().map_err(|e| art_failed(&e))?;
+    art::import(&Link::default_socket(), &root, &emulator, &key, &path).await
+}
+
+/// Picks an image for a game (`id`: a candidate id or `custom`), or `None` for automatic.
+///
+/// # Errors
+/// As [`art_fetch`].
+pub async fn art_choose(
+    emulator: String,
+    key: String,
+    id: Option<String>,
+) -> Result<(), ConnectionState> {
+    let root = art_root().map_err(|e| art_failed(&e))?;
+    art::choose(
+        &Link::default_socket(),
+        &root,
+        &emulator,
+        &key,
+        id.as_deref(),
+    )
+    .await
 }
 
 fn secret(text: String) -> Secret {

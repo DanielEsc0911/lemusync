@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import '../link/activity_model.dart';
+import '../link/art_model.dart';
 import '../link/calls.dart';
 import '../link/config_model.dart';
 import '../link/devices_model.dart';
@@ -16,7 +17,7 @@ import '../link/setup_model.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `games_at`, `play_at`, `secret`, `snapshot_at`, `sync_now_at`, `watch_at`
+// These functions are ignored because they are not marked as `pub`: `art_failed`, `art_game`, `games_at`, `play_at`, `secret`, `snapshot_at`, `sync_now_at`, `watch_at`
 
 /// The daemon's state right now. Never fails: "not running" is a value.
 Future<Snapshot> snapshot() => RustLib.instance.api.crateApiDaemonSnapshot();
@@ -150,6 +151,60 @@ Future<void> configSet({required String key, required List<String> values}) =>
 /// As [`history`].
 Future<void> configUnset({required String key}) =>
     RustLib.instance.api.crateApiDaemonConfigUnset(key: key);
+
+/// Downloads game art on this device: every game's automatic image, or with `all` every
+/// candidate. `emulator` and `key` together limit it to one game. The daemon only plans; the
+/// downloads run here, with no timeout around them.
+///
+/// # Errors
+/// As [`history`], with the `art_*` codes (`art_download_off` while the setting is not `true`).
+Future<ArtFetchDto> artFetch({
+  String? emulator,
+  String? key,
+  required bool all,
+}) => RustLib.instance.api.crateApiDaemonArtFetch(
+  emulator: emulator,
+  key: key,
+  all: all,
+);
+
+/// The images on disk for one game, and the selected one. No network.
+///
+/// # Errors
+/// As [`art_fetch`].
+Future<ArtListingDto> artListing({
+  required String emulator,
+  required String key,
+}) =>
+    RustLib.instance.api.crateApiDaemonArtListing(emulator: emulator, key: key);
+
+/// Imports the user's own image for a game and picks it.
+///
+/// # Errors
+/// As [`art_fetch`]; `art_bad_image`, `art_too_large` and `art_not_found` for the file.
+Future<void> artImport({
+  required String emulator,
+  required String key,
+  required String path,
+}) => RustLib.instance.api.crateApiDaemonArtImport(
+  emulator: emulator,
+  key: key,
+  path: path,
+);
+
+/// Picks an image for a game (`id`: a candidate id or `custom`), or `None` for automatic.
+///
+/// # Errors
+/// As [`art_fetch`].
+Future<void> artChoose({
+  required String emulator,
+  required String key,
+  String? id,
+}) => RustLib.instance.api.crateApiDaemonArtChoose(
+  emulator: emulator,
+  key: key,
+  id: id,
+);
 
 /// Creates the repo with a new passphrase (setup). The recovery key in the result is shown
 /// once and never stored by the app.

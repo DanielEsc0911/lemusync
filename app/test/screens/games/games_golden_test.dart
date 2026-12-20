@@ -59,13 +59,14 @@ void main() {
             entry(
               'mk8',
               name: 'Mario Kart 8 Deluxe',
+              emulator: 'dolphin',
               streams: [ago(const Duration(hours: 5))],
             ),
             entry('unknown-game', launchable: false),
             entry(
               'pkmn',
               name: 'Pokémon Escarlata',
-              emulator: 'yuzu',
+              emulator: 'cemu',
               streams: [ago(const Duration(days: 2))],
             ),
             entry('smo', name: 'Super Mario Odyssey', streams: [null]),
@@ -95,7 +96,11 @@ void main() {
       ),
       sizes: const [Size(900, 1000)],
       locales: locales,
-      precache: const [AssetImage('assets/brand/mark.png')],
+      precache: const [
+        AssetImage('assets/brand/mark.png'),
+        AssetImage('assets/emulators/cemu.png'),
+        AssetImage('assets/emulators/dolphin.png'),
+      ],
     );
   }
 

@@ -119,6 +119,7 @@ pub(crate) fn games_report() -> GamesReport {
         path: Some(format!("/secret/games/{key}.rpx")),
         source: GameSource::Scan,
         aliases: vec![],
+        art: None,
     };
     GamesReport {
         api_version: lemusync_api::API_VERSION,
@@ -275,6 +276,7 @@ fn cmd(r: &Request) -> &'static str {
         Request::PlayersAdd { .. } => "players_add",
         Request::AccountsMap { .. } => "accounts_map",
         Request::ConfirmFirstSync => "confirm_first_sync",
+        Request::ArtPlan { .. } => "art_plan",
         Request::Devices => "devices",
         Request::Doctor => "doctor",
         Request::Activity { .. } => "activity",

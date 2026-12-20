@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/app/daemon_link.dart';
 import 'package:lemusync/bridge/link/activity_model.dart';
+import 'package:lemusync/bridge/link/art_model.dart';
 import 'package:lemusync/bridge/link/calls.dart';
 import 'package:lemusync/bridge/link/config_model.dart';
 import 'package:lemusync/bridge/link/devices_model.dart';
@@ -117,6 +118,14 @@ class FakeDaemonLink implements DaemonLink {
   /// JSON string (enums, paths, aliases).
   final Map<String, String> configValues = {};
   CallResult<ConfigValueDto> nextConfigGetMissing = _notRunning;
+
+  // Game art (library-art Task 6), scripted like the flows and logged in
+  // [calls]: `art_fetch <emulator|-> <key|-> all|auto`, `art_listing e k`,
+  // `art_import e k path`, `art_choose e k <id|->`.
+  CallResult<ArtFetchDto> nextArtFetch = _notRunning;
+  CallResult<ArtListingDto> nextArtListing = _notRunning;
+  CallResult<void> nextArtImport = _notRunning;
+  CallResult<void> nextArtChoose = _notRunning;
 
   /// The play sessions started, newest last.
   final List<FakePlaySession> plays = [];
@@ -274,6 +283,7 @@ class FakeDaemonLink implements DaemonLink {
     if (key.startsWith('notifications.') && (v == 'true' || v == 'false')) {
       return v;
     }
+    if (key == 'art.download' && (v == 'true' || v == 'false')) return v;
     if (key == 'leases.ttl_secs' && int.tryParse(v) != null) return v;
     return jsonEncode(v);
   }
@@ -311,6 +321,47 @@ class FakeDaemonLink implements DaemonLink {
     final result = nextConfigUnset;
     if (result is CallOk<void>) configValues.remove(key);
     return result;
+  }
+
+  @override
+  Future<CallResult<ArtFetchDto>> artFetch({
+    String? emulator,
+    String? key,
+    bool all = false,
+  }) async {
+    calls.add(
+      'art_fetch ${emulator ?? '-'} ${key ?? '-'} ${all ? 'all' : 'auto'}',
+    );
+    return nextArtFetch;
+  }
+
+  @override
+  Future<CallResult<ArtListingDto>> artListing(
+    String emulator,
+    String key,
+  ) async {
+    calls.add('art_listing $emulator $key');
+    return nextArtListing;
+  }
+
+  @override
+  Future<CallResult<void>> artImport(
+    String emulator,
+    String key,
+    String path,
+  ) async {
+    calls.add('art_import $emulator $key $path');
+    return nextArtImport;
+  }
+
+  @override
+  Future<CallResult<void>> artChoose(
+    String emulator,
+    String key,
+    String? id,
+  ) async {
+    calls.add('art_choose $emulator $key ${id ?? '-'}');
+    return nextArtChoose;
   }
 
   @override

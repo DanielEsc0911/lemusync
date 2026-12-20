@@ -1,14 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../icons.dart';
 import '../status.dart';
 import '../tokens/colors.g.dart';
+import '../tokens/motion.g.dart';
 import '../tokens/shape.g.dart';
 import '../tokens/size.g.dart';
 import '../tokens/space.g.dart';
 import '../tokens/type.g.dart';
 import 'cartridge_border.dart';
+import 'emulator_mark.dart';
 import 'ls_surface.dart';
 import 'status_badge.dart';
 
@@ -19,6 +23,8 @@ class GameCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.emulator,
+    this.emulatorId,
+    this.art,
     this.status = LsStatus.synced,
     this.lastSynced,
     this.lease,
@@ -31,6 +37,14 @@ class GameCard extends StatelessWidget {
 
   final String title;
   final String emulator;
+
+  /// The profile id, for the emulator icon. Without it the gamepad shows.
+  final String? emulatorId;
+
+  /// A file in the app's art cache for the 2:1 image area; without it, or
+  /// when it can't be read, the emulator mark shows. The area is always
+  /// reserved, so cards keep one height.
+  final String? art;
   final LsStatus status;
 
   /// Preformatted time, for example "2 min ago".
@@ -89,6 +103,14 @@ class GameCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: LsSpace.xs,
               children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: _CardArt(
+                    key: const ValueKey('game-card-art'),
+                    path: art,
+                    emulatorId: emulatorId ?? '',
+                  ),
+                ),
                 // Two title lines are always reserved, so every card in a list
                 // is as tall as the next one, whatever the title length.
                 ConstrainedBox(
@@ -100,11 +122,22 @@ class GameCard extends StatelessWidget {
                     style: LsType.title.copyWith(color: c.onSurface),
                   ),
                 ),
-                Text(
-                  emulator,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: LsType.caption.copyWith(color: c.onSurfaceMuted),
+                Row(
+                  spacing: LsSpace.xs,
+                  children: [
+                    EmulatorMark(
+                      emulator: emulatorId ?? '',
+                      size: LsSize.iconSm,
+                    ),
+                    Expanded(
+                      child: Text(
+                        emulator,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: LsType.caption.copyWith(color: c.onSurfaceMuted),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -260,6 +293,124 @@ class GameCard extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The 2:1 image area: horizontal art cropped to fill, vertical art whole on
+/// the sunken surface, the emulator mark when there is none or it fails.
+class _CardArt extends StatefulWidget {
+  const _CardArt({super.key, required this.path, required this.emulatorId});
+
+  final String? path;
+  final String emulatorId;
+
+  @override
+  State<_CardArt> createState() => _CardArtState();
+}
+
+/// Decode width step, in physical pixels.
+const _step = 128;
+
+class _CardArtState extends State<_CardArt> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  /// The path whose shape is known, and whether it is horizontal. Fit uses
+  /// cover only when this matches the path on screen.
+  String? _shapePath;
+  bool _horizontal = false;
+  bool _resolving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _detect();
+  }
+
+  @override
+  void didUpdateWidget(_CardArt old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) _detect();
+  }
+
+  /// Reads the shape from a small decode, outside layout. A cached image
+  /// answers synchronously, so then no setState is needed.
+  void _detect() {
+    _unlisten();
+    final path = widget.path;
+    if (path == null) return;
+    final listener = ImageStreamListener((info, _) {
+      _shapePath = path;
+      _horizontal = info.image.width >= info.image.height;
+      if (!_resolving && mounted) setState(() {});
+    }, onError: (_, _) {});
+    _listener = listener;
+    _resolving = true;
+    _stream = ResizeImage(
+      FileImage(File(path)),
+      width: _step,
+    ).resolve(ImageConfiguration.empty)..addListener(listener);
+    _resolving = false;
+  }
+
+  void _unlisten() {
+    final listener = _listener;
+    if (listener != null) _stream?.removeListener(listener);
+    _stream = null;
+    _listener = null;
+  }
+
+  @override
+  void dispose() {
+    _unlisten();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).extension<LsColors>()!;
+    final placeholder = Center(
+      child: EmulatorMark(emulator: widget.emulatorId, size: LsSize.iconLg),
+    );
+    final path = widget.path;
+    Widget content = placeholder;
+    if (path != null) {
+      content = LayoutBuilder(
+        builder: (context, box) {
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          // Whole steps, so a window drag reuses cache entries.
+          final px = ((box.maxWidth * dpr) / _step).ceil() * _step;
+          final provider = ResizeImage(FileImage(File(path)), width: px);
+          final cover = _shapePath == path && _horizontal;
+          final reduce = MediaQuery.disableAnimationsOf(context);
+          return Image(
+            image: provider,
+            fit: cover ? BoxFit.cover : BoxFit.contain,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            frameBuilder: (context, child, frame, sync) {
+              if (reduce || sync) return child;
+              return AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: LsMotion.medium,
+                curve: LsMotion.standard,
+                child: child,
+              );
+            },
+            errorBuilder: (_, _, _) => placeholder,
+          );
+        },
+      );
+    }
+    return ExcludeSemantics(
+      child: AspectRatio(
+        aspectRatio: 2,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(LsShape.radiusSm),
+          child: ColoredBox(color: c.surfaceSunken, child: content),
         ),
       ),
     );

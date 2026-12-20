@@ -11,6 +11,8 @@ use tokio::runtime::Runtime;
 
 pub(crate) mod activity;
 pub(crate) mod activity_model;
+pub(crate) mod art;
+pub(crate) mod art_model;
 pub(crate) mod backoff;
 pub(crate) mod calls;
 pub(crate) mod config;
@@ -42,6 +44,24 @@ pub(crate) struct Link {
 
 /// The socket of the engine this process hosts (Android, D62); set once by `host_start`.
 pub(crate) static HOSTED: OnceLock<PathBuf> = OnceLock::new();
+
+/// The art cache root of the engine this process hosts (Android): `Locations::android`'s
+/// `<data_dir>/art`, set once by `host_start` next to [`HOSTED`].
+pub(crate) static HOSTED_ART_ROOT: OnceLock<PathBuf> = OnceLock::new();
+
+/// Where this process writes art: the hosted engine's folder on Android, else the OS's data
+/// dir, the same as the CLI's `EngineEnv::system()`. Never taken from an IPC answer (B2).
+///
+/// # Errors
+/// `Config` when there is no home directory.
+pub(crate) fn art_root() -> Result<PathBuf, lemusync_engine::EngineError> {
+    if let Some(root) = HOSTED_ART_ROOT.get() {
+        return Ok(root.clone());
+    }
+    Ok(lemusync_engine::art_root_of(
+        &lemusync_engine::Locations::from_os()?,
+    ))
+}
 
 impl Link {
     /// The hosted engine's socket when there is one, else the user's own daemon socket.

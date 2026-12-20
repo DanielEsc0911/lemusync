@@ -52,3 +52,8 @@ stream_prefix = true
 # The executable is the user's exe, else `flatpak run <app id>` for a Flatpak install (D56).
 [launch]
 args = ["-b", "-e", "{game_path}"]
+
+# Game art sources (D71): identifiers only, joined into allowlisted URLs by core::art.
+[art]
+libretro_system = "Nintendo_-_GameCube"
+gametdb_platform = "wii"

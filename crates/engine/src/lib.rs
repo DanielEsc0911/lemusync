@@ -2,6 +2,8 @@
 //! Spec: docs/specs/architecture.md (Engine internals), docs/specs/reliability.md.
 
 mod accounts;
+pub mod art;
+mod art_fetch;
 mod config_keys;
 mod devices;
 mod discover;
@@ -48,6 +50,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use lemusync_core::DeviceId;
 
 pub use accounts::{MapChoice, MapOutcome};
+pub use art::art_root_of;
 pub use error::EngineError;
 pub use events::EVENT_BUFFER;
 pub use failpoints::Failpoints;
@@ -60,15 +63,15 @@ pub use lemusync_crypto::KdfParams;
 pub use lemusync_store::redact;
 pub use library::{LibraryEntry, PlayerStream, RECENT_MAX, RecentItem, library, recent};
 pub use local_config::{
-    BackendConfig, ConflictPolicy, DeviceSection, EmulatorOverride, Language, LeaseSettings,
-    LocalConfig, NotificationSettings, Theme, UiSettings,
+    ArtSettings, BackendConfig, ConflictPolicy, DeviceSection, EmulatorOverride, Language,
+    LeaseSettings, LocalConfig, NotificationSettings, Theme, UiSettings,
 };
 pub use locations::Locations;
 pub use play::{LeaseChoice, PlayPrompt};
 pub use process::{Child, FakeProbe, Launcher, NoProcesses, OsLauncher, OsProbe, ProcessProbe};
 pub use profiles::mirror_scope;
 pub use progress::{ConnectionSink, ProgressSink};
-pub use remote::only_player;
+pub use remote::{art_plan_from_report, art_report, only_player};
 pub use remote_play::{PROMPT_TIMEOUT, PlayCall, PlayFrame};
 #[cfg(target_os = "linux")]
 pub use secret_service::{SECRETS_NAME, SecretServiceStore};

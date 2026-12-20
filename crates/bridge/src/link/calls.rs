@@ -158,15 +158,33 @@ pub(crate) async fn games(link: &Link) -> Result<GamesDto, ConnectionState> {
         Ok(_) => return Err(connection_from(IpcError::Protocol)),
         Err(e) => return Err(e.into_state()),
     };
+    // An image path is shown only when it is inside this process's own art cache (B2): the
+    // daemon's word is not enough for a file the app will open.
+    let root = super::art_root().ok();
     Ok(GamesDto {
         games: library(&status, &games)
             .iter()
-            .map(GameEntry::from)
+            .map(|e| {
+                let mut g = GameEntry::from(e);
+                g.art = g.art.filter(|a| art_inside(root.as_deref(), a));
+                g
+            })
             .collect(),
         recent: recent(&status, &games)
             .iter()
             .map(RecentDto::from)
             .collect(),
+    })
+}
+
+/// Is `art` a path under `root`, with no `..` in it?
+fn art_inside(root: Option<&std::path::Path>, art: &str) -> bool {
+    let p = std::path::Path::new(art);
+    root.is_some_and(|r| {
+        p.starts_with(r)
+            && !p
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
     })
 }
 
@@ -198,6 +216,15 @@ mod tests {
     use super::*;
     use crate::link::fake::{Answer, Fake, Script, error_body, games_report, status_report};
     use crate::link::model::{PlayerStreamDto, StateDto};
+
+    #[test]
+    fn art_is_shown_only_inside_the_local_root() {
+        let root = std::path::Path::new("/data/art");
+        assert!(art_inside(Some(root), "/data/art/cache/dolphin/k.png"));
+        assert!(!art_inside(Some(root), "/etc/passwd"));
+        assert!(!art_inside(Some(root), "/data/art/../secret.png"));
+        assert!(!art_inside(None, "/data/art/cache/k.png"));
+    }
     use std::path::PathBuf;
     use std::sync::Arc;
     use tokio::sync::Semaphore;

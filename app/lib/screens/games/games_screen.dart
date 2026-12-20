@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_controller.dart';
 import '../../app/app_scope.dart';
+import '../../app/call_result.dart';
+import '../../app/config_value.dart';
+import '../../bridge/link/art_model.dart' show ArtFetchDto;
+import '../../bridge/link/config_model.dart' show ConfigValueDto;
 import '../../bridge/link/model.dart' as dto;
 import '../../design/components/empty_state.dart';
+import '../../design/components/ls_banner.dart';
+import '../../design/status.dart';
 import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -38,12 +45,20 @@ class _GamesScreenState extends State<GamesScreen> {
   FocusNode? _opener;
   bool? _wasWide;
 
+  /// `art.download` was unset when the screen opened: ask once, inline.
+  bool _askArt = false;
+  bool _artStarted = false;
+
   bool _isWide(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= LsSize.breakpointExpanded;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_artStarted) {
+      _artStarted = true;
+      _loadArt(AppScope.of(context));
+    }
     final wide = _isWide(context);
     final was = _wasWide;
     _wasWide = wide;
@@ -63,6 +78,44 @@ class _GamesScreenState extends State<GamesScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (route.isActive) route.navigator?.removeRoute(route);
       });
+    }
+  }
+
+  /// Reads `art.download`: unset shows the banner, `true` fetches in the
+  /// background. Failures stay quiet: art is cosmetic.
+  Future<void> _loadArt(AppController app) async {
+    try {
+      final r = await app.link.configGet('art.download');
+      if (!mounted || r is! CallOk<ConfigValueDto>) return;
+      final v = r.value.decoded();
+      if (v == null) {
+        setState(() => _askArt = true);
+      } else if (v == true) {
+        await _fetchArt(app);
+      }
+    } on Object {
+      // Quiet.
+    }
+  }
+
+  Future<void> _fetchArt(AppController app) async {
+    try {
+      final r = await app.link.artFetch();
+      if (r is CallOk<ArtFetchDto> && r.value.fetched > 0) await app.refresh();
+    } on Object {
+      // Quiet.
+    }
+  }
+
+  Future<void> _answerArt(bool on) async {
+    final app = AppScope.of(context);
+    try {
+      final r = await app.link.configSet('art.download', [on.toString()]);
+      if (!mounted || r is! CallOk) return;
+      setState(() => _askArt = false);
+      if (on) await _fetchArt(app);
+    } on Object {
+      // Quiet: the banner stays and can be answered again.
     }
   }
 
@@ -147,6 +200,30 @@ class _GamesScreenState extends State<GamesScreen> {
             flex: 3,
             child: Column(
               children: [
+                if (_askArt)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      LsSpace.lg,
+                      LsSpace.lg,
+                      LsSpace.lg,
+                      0,
+                    ),
+                    child: LsBanner(
+                      key: const ValueKey('art-banner'),
+                      tone: LsStatus.synced,
+                      message: l.gamesArtBanner,
+                      actionLabel: l.gamesArtTurnOn,
+                      onAction: () => _answerArt(true),
+                      detail: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          key: const ValueKey('art-not-now'),
+                          onPressed: () => _answerArt(false),
+                          child: Text(l.gamesArtNotNow),
+                        ),
+                      ),
+                    ),
+                  ),
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: LsSpace.lg),
                   child: PlayResultBanner(),

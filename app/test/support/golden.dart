@@ -23,6 +23,11 @@ Future<void> goldenMatrix(
     for (final loc in locales) {
       final locale = loc.languageCode;
       for (final size in sizes) {
+        // Keeps the file-image variants independent across the matrix: the test
+        // binding would otherwise hand one variant's decoded image to the next.
+        PaintingBinding.instance.imageCache
+          ..clear()
+          ..clearLiveImages();
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         await tester.pumpWidget(
@@ -63,4 +68,39 @@ Future<void> goldenMatrix(
       }
     }
   }
+}
+
+/// Lets the file images on screen load for real (outside the fake clock) and
+/// pumps until each has a frame, up to about five seconds.
+Future<void> settleFileImages(WidgetTester tester) async {
+  // The cache is keyed by the provider's resolved key, not the provider.
+  final images = tester
+      .widgetList<Image>(find.byType(Image))
+      .where((i) => i.image is ResizeImage)
+      .toList();
+  final keys = await tester.runAsync(() async {
+    final out = <Object>[];
+    for (final i in images) {
+      out.add(await i.image.obtainKey(ImageConfiguration.empty));
+    }
+    return out;
+  });
+  bool pending() {
+    final cache = PaintingBinding.instance.imageCache;
+    return (keys ?? const <Object>[]).any((k) {
+      final st = cache.statusForKey(k);
+      // A live entry exists from the start; it is loaded once not pending.
+      return st.pending || (!st.live && !st.keepAlive);
+    });
+  }
+
+  for (var i = 0; i < 50 && (i == 0 || pending()); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+  }
+  // Paint the decoded frames.
+  await tester.pump();
+  await tester.pump();
 }

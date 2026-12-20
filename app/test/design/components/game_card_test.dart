@@ -210,7 +210,7 @@ void main() {
       ),
     );
     expect(t.takeException(), isNull);
-    expect(t.getSize(find.byType(GameCard)).height, lessThan(300));
+    expect(t.getSize(find.byType(GameCard)).height, lessThan(400));
   });
 
   testWidgets('label adds last synced; badge and info are not extra nodes', (

@@ -58,7 +58,7 @@ void main() {
       ..nextLeases = CallOk([
         LeaseDto(
           player: 'p1',
-          emulator: 'ryujinx',
+          emulator: 'dolphin',
           game: 'botw',
           device: 'phone',
           renewedMs: ago(const Duration(minutes: 20)),
@@ -79,6 +79,7 @@ void main() {
             entry(
               'botw',
               name: 'Zelda: Breath of the Wild',
+              emulator: 'dolphin',
               streams: [
                 ago(const Duration(minutes: 12)),
                 ago(const Duration(hours: 5)),
@@ -100,6 +101,12 @@ void main() {
         locale: locale,
         picker: android ? FakeFolderPicker(needsApply: true) : null,
         disableAnimations: true,
+      ),
+    );
+    await t.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/emulators/dolphin.png'),
+        t.element(find.byType(Scaffold).first),
       ),
     );
     await t.pump();

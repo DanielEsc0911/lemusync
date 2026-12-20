@@ -1,6 +1,7 @@
 //! `lemusync`: command-line interface. Spec: docs/specs/config-and-cli.md.
 
 mod activity_cmd;
+mod art_cmd;
 mod config_cmd;
 mod connection;
 mod daemon_client;
@@ -68,6 +69,10 @@ enum Cmd {
         kind: Option<activity_cmd::KindArg>,
         #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=1000))]
         limit: u32,
+    },
+    Art {
+        #[command(subcommand)]
+        cmd: art_cmd::ArtCmd,
     },
     Games {
         #[command(subcommand)]
@@ -651,6 +656,7 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
             return run_play(&mut api, cmd, t, json).await;
         }
         Cmd::Config { cmd } => config_cmd::run(&mut api, cmd, t, json).await?,
+        Cmd::Art { cmd } => art_cmd::run(&mut api, cmd, t, json).await?,
         Cmd::Service { .. }
         | Cmd::Logs { .. }
         | Cmd::Pause { .. }
@@ -894,7 +900,10 @@ async fn run(cli: &Cli, t: &I18n) -> Result<u8, EngineError> {
                 }
             }
             let created = live
-                .run(t, api.create_account(player, emulator, name.as_deref()))
+                .run(
+                    t,
+                    Box::pin(api.create_account(player, emulator, name.as_deref())),
+                )
                 .await?;
             if json {
                 output::json(&created);

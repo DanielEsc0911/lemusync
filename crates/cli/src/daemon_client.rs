@@ -403,6 +403,24 @@ impl Api {
         }
     }
 
+    /// The art plan of one game (`game`: emulator and key) or of every game. The daemon only
+    /// plans; downloads and imports run in this process (game-art spec).
+    pub async fn art_plan(
+        &mut self,
+        game: Option<(String, String)>,
+    ) -> Result<lemusync_engine::art::ArtPlan, EngineError> {
+        match self {
+            Api::Local(e) => e.art_plan(game),
+            Api::Daemon(d) => {
+                let (emulator, key) = game.unzip();
+                let r = call!(d, Request::ArtPlan { emulator, key }, Response::ArtPlan(r) => r)?;
+                // The cache is written here, so the root is this process's, never the wire's.
+                let root = lemusync_engine::art_root_of(&crate::env()?.locations);
+                Ok(lemusync_engine::art_plan_from_report(&r, root))
+            }
+        }
+    }
+
     pub async fn devices(&mut self) -> Result<DevicesReport, EngineError> {
         match self {
             Api::Local(e) => e.devices().await,
