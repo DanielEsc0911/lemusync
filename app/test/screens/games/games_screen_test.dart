@@ -237,6 +237,22 @@ void main() {
     });
   }
 
+  test('gameColumns follows the text scale', () {
+    expect(gameColumns(390 - 2 * LsSpace.lg, textScale: 2), 1);
+    expect(gameColumns(1400, textScale: 2), lessThan(gameColumns(1400)));
+  });
+
+  testWidgets('at 200% text and 390 wide the grid is one card per row', (
+    t,
+  ) async {
+    await pump(t, [for (var i = 0; i < 4; i++) entry('g$i')], scale: 2);
+    final xs = {
+      for (final e in find.byType(GameCard).evaluate())
+        t.getTopLeft(find.byWidget(e.widget)).dx,
+    };
+    expect(xs.length, 1);
+  });
+
   testWidgets('a row is as tall as its tallest cell, no fixed extent', (
     t,
   ) async {

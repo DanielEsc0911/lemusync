@@ -87,7 +87,10 @@ class _GameGridSliverState extends State<GameGridSliver> {
     }
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final cols = gameColumns(constraints.crossAxisExtent);
+        final cols = gameColumns(
+          constraints.crossAxisExtent,
+          textScale: MediaQuery.textScalerOf(context).scale(1),
+        );
         final rows = (games.length + cols - 1) ~/ cols;
         return SliverList.separated(
           itemCount: rows,
@@ -185,6 +188,9 @@ class _Cell extends StatelessWidget {
 }
 
 /// Columns for [width] under the max-extent rule: every card at most
-/// `LsSize.cardMaxWidth` wide, `LsSpace.md` apart.
-int gameColumns(double width) =>
-    (width / (LsSize.cardMaxWidth + LsSpace.md)).ceil().clamp(1, 1 << 20);
+/// `LsSize.cardMaxWidth` (grown with [textScale], capped at 2x) wide,
+/// `LsSpace.md` apart.
+int gameColumns(double width, {double textScale = 1}) =>
+    (width / (LsSize.cardMaxWidth * textScale.clamp(1.0, 2.0) + LsSpace.md))
+        .ceil()
+        .clamp(1, 1 << 20);
