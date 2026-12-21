@@ -375,5 +375,7 @@
   "gamesSortSynced": "Última sincronización",
   "gamesSearchNone": "Ningún juego coincide con “{query}”",
   "gamesSearchClear": "Borrar búsqueda",
-  "gamesSortSaveError": "No se pudo guardar el orden."
+  "gamesSortSaveError": "No se pudo guardar el orden.",
+  "historyShowMore": "Ver más ({count})",
+  "historyShowLess": "Ver menos"
 }

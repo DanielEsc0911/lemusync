@@ -100,4 +100,56 @@ void main() {
     });
     expect(counts[GameHero] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
   });
+
+  testWidgets('game detail with 50 versions builds 3 timeline rows', (t) async {
+    t.view.physicalSize = const Size(1200, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final link = FakeDaemonLink()
+      ..nextHistory = CallOk(
+        HistoryDto(
+          name: 'Zelda',
+          versions: [
+            for (var i = 0; i < 50; i++)
+              VersionDto(
+                id: 'v$i',
+                createdMs: BigInt.from(ago(Duration(hours: i + 1))),
+                device: 'dev$i',
+                files: 1,
+                bytes: BigInt.from(1000),
+                head: i == 0,
+                tookOver: false,
+              ),
+          ],
+          backups: const [],
+        ),
+      )
+      ..nextLeases = const CallOk([]);
+    final c = AppController(link)..start();
+    addTearDown(c.dispose);
+    await feed(t, link, st: status(dto.StateDto.synced, lastSyncMs: 1));
+    link.emit(
+      dto.LinkEvent.games(
+        dto.GamesDto(
+          games: [
+            entry('botw', name: 'Zelda', streams: [0]),
+          ],
+          recent: const [],
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pumpWidget(
+      harness(
+        c,
+        const GameDetail(emulator: 'ryujinx', gameKey: 'botw'),
+        width: 1200,
+        height: 3000,
+      ),
+    );
+    await t.pump();
+    await t.pump();
+    expect(find.textContaining('dev'), findsNWidgets(3));
+    expect(find.text('Show more (48)'), findsOneWidget);
+  });
 }
