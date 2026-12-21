@@ -15,6 +15,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - The project is renamed from LeemuSync to LemuSync (lemur + emu + sync). Binaries, app id, env vars, local folders and the remote storage prefix change with no migration ([D33](docs/decisions.md#d33-the-project-is-named-lemusync-2026-10-27)).
 
 ### Added
+- The game page opens with a banner of the game's art, with its title and actions over it.
+- Games without art show their title on a coloured tile, a different colour for each game.
+- Search and sort on Games (needs attention, name, last synced); the sort is remembered per device in `ui.games.sort`. `lemusync games --search <text>` finds games from the terminal ([D75–D77](docs/decisions.md#d75-the-game-page-header-is-a-banner-with-a-scrim-no-blur-2026-12-20)).
 - Game art in the library: each game card shows an image on its label, horizontal first (libretro-thumbnails title screens and snaps, then box art and GameTDB covers). Downloads start only after you agree; the Games screen asks once, and Settings → Advanced has the switch. Change a game's image or upload your own (PNG, JPEG or WebP; 1280 × 720 or larger recommended, up to 8 MB and 4096 px) from the game's detail. The CLI has `lemusync art list|set|fetch`; the config has `art.download` and `art.choice.<emulator>.<game>` ([D71–D74](docs/decisions.md#d71-game-art-comes-from-gametdb-and-libretro-thumbnails-downloaded-only-after-the-user-agrees-2026-12-20)).
 - Emulator icons (Dolphin, Cemu) beside the emulator name on game cards and in the game detail.
 - The tray's "Open library" ("Abrir biblioteca"), right below "Sync now", opens the desktop app on Games; a second launch raises the open window. The app runs in its own systemd scope, so restarting the daemon never closes it ([D53](docs/decisions.md#d53-the-trays-open-library-starts-the-desktop-app-with-lemusyncgames-2026-11-29)).

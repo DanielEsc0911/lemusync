@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +10,9 @@ import 'package:lemusync/app/folders.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/game_card.dart';
+import 'package:lemusync/design/components/game_hero.dart';
 import 'package:lemusync/design/components/lease_badge.dart';
+import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/screens/command_line.dart';
 import 'package:lemusync/screens/games/game_detail.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
@@ -55,6 +59,8 @@ void main() {
     FoldersController? folders,
     FolderPicker? picker,
     List<int?> streams = const [0],
+    String? art,
+    LsColors colors = LsColors.light,
   }) async {
     t.view.physicalSize = Size(width, 900);
     t.view.devicePixelRatio = 1;
@@ -70,7 +76,7 @@ void main() {
       dto.LinkEvent.games(
         dto.GamesDto(
           games: [
-            entry('botw', name: 'Zelda', streams: streams),
+            entry('botw', name: 'Zelda', streams: streams, art: art),
             entry('mk8', name: 'Mario Kart'),
           ],
           recent: const [],
@@ -84,6 +90,7 @@ void main() {
         GamesScreen(clock: () => now),
         width: width,
         height: 900,
+        colors: colors,
         locale: locale,
         folders: folders,
         picker: picker,
@@ -93,7 +100,7 @@ void main() {
   }
 
   Future<void> open(WidgetTester t) async {
-    await t.tap(find.byType(GameCard).first);
+    await t.tap(find.widgetWithText(GameCard, 'Zelda'));
     await t.pumpAndSettle();
   }
 
@@ -114,7 +121,9 @@ void main() {
 
   testWidgets('Enter on a focused card opens the detail', (t) async {
     await pump(t);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
@@ -123,7 +132,9 @@ void main() {
 
   testWidgets('Back returns focus to the card', (t) async {
     await pump(t);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
@@ -189,7 +200,9 @@ void main() {
 
   testWidgets('Close in the pane returns focus to the card', (t) async {
     await pump(t, width: 1400);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
@@ -389,6 +402,74 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.byType(CommandLine), findsNothing);
+    });
+  });
+
+  group('header with art', () {
+    final art = File('test/fixtures/art/horizontal.png').absolute.path;
+
+    testWidgets('shows the banner with title, Play and Change image', (
+      t,
+    ) async {
+      await pump(t, width: 1400, art: art, streams: const []);
+      await open(t);
+      expect(find.byType(GameHero), findsOneWidget);
+      expect(find.byKey(const ValueKey('game-hero-image')), findsOneWidget);
+      expect(find.text('Change image'), findsOneWidget);
+      expect(find.text('Play'), findsOneWidget);
+      // The title is drawn once, in the header.
+      expect(find.text('Zelda'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(GameHero),
+          matching: find.text('Zelda'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('with streams the hero has no Play', (t) async {
+      await pump(t, width: 1400, art: art, streams: const [0]);
+      await open(t);
+      expect(find.byType(GameHero), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(GameHero), matching: find.text('Play')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('without art the page has no banner', (t) async {
+      await pump(t, streams: const []);
+      await open(t);
+      expect(find.byType(GameHero), findsNothing);
+      expect(find.text('Change image'), findsOneWidget);
+    });
+
+    testWidgets('high contrast shows no image', (t) async {
+      await pump(
+        t,
+        art: art,
+        streams: const [],
+        colors: LsColors.darkHighContrast,
+      );
+      await open(t);
+      expect(find.byKey(const ValueKey('game-hero-image')), findsNothing);
+      expect(find.text('Change image'), findsOneWidget);
+    });
+
+    testWidgets('a broken file falls back to the page without a banner', (
+      t,
+    ) async {
+      await pump(t, art: 'test/fixtures/art/missing.png', streams: const []);
+      await t.tap(find.widgetWithText(GameCard, 'Zelda'));
+      await t.pump();
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await t.pumpAndSettle();
+      expect(find.byType(GameDetail), findsOneWidget);
+      expect(find.byType(GameHero), findsNothing);
+      expect(find.text('Change image'), findsOneWidget);
     });
   });
 }

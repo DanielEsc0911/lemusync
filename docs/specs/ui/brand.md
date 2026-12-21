@@ -1,6 +1,6 @@
 # Brand
 
-> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P6, P7), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [decisions](../../decisions.md) (D42) · **Code:** `brand/`, `xtask/src/brand/`, `app/lib/design/`, `app/assets/fonts/`, `app/assets/licenses/`, `crates/daemon/src/platform/icons.rs`
+> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P6, P7), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [decisions](../../decisions.md) (D42) · **Code:** `brand/` (`brand/tokens.toml`), `xtask/src/brand/`, `app/lib/design/`, `app/assets/fonts/`, `app/assets/licenses/`, `crates/daemon/src/platform/icons.rs`
 
 ## Purpose
 One brand, one source: `brand/` holds the only hand-edited brand values. `cargo xtask brand` regenerates every derived file (Dart tokens, icons, tray pixmaps) from it.
@@ -15,7 +15,7 @@ One brand, one source: `brand/` holds the only hand-edited brand values. `cargo 
 ## Palette
 The primitives (name to hex) live in `brand/tokens.toml` `[palette]`; that file is the source and the generator's contrast check has the final say.
 
-Roles (21, every theme defines all of them):
+Roles (21, every theme defines all of them; the art tints below are 7 more):
 
 | Role | Meaning | Used for |
 |---|---|---|
@@ -35,6 +35,7 @@ Roles (21, every theme defines all of them):
 | `attention`, `onAttention` | Needs the user | Conflicts, foreign leases |
 | `danger`, `onDanger` | Failed | Errors, destructive actions |
 | `offline`, `onOffline` | Not reachable or paused | Offline and paused status |
+| `artTint1`–`artTint6`, `onArtTint` | Calm tinted surfaces and their text | The recess of a game card with no art ([D76](../../decisions.md#d76-a-card-without-art-shows-its-title-on-one-of-six-tints-2026-12-20), [game-art §UI](game-art.md#ui)); `onArtTint` is checked as text on all six; in the high-contrast themes every tint equals `surfaceSunken` |
 
 `brightness` is not a role: it is `dark` for themes whose name starts with `dark`. Themes: `light`, `dark`, `lightHighContrast`, `darkHighContrast`. Flutter sets `MediaQuery.highContrast` only on iOS and Android API 34+ (`dart:ui` `window.dart`, `accessibilityFeatures.highContrast`, Flutter 3.47.6), so desktop gets the HC themes through an in-app theme override planned for Phase 3d ([roadmap](../../progress/roadmap.md#phase-3-flutter-app-desktop); P5: also config and CLI).
 

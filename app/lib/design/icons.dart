@@ -24,6 +24,7 @@ abstract final class LsIcons {
   static const IconData lock = LucideIcons.lock;
   static const IconData show = LucideIcons.eye;
   static const IconData hide = LucideIcons.eyeOff;
+  static const IconData chevronDown = LucideIcons.chevronDown;
   static const IconData chevronRight = LucideIcons.chevronRight;
   static const IconData close = LucideIcons.x;
   static const IconData theme = LucideIcons.palette;

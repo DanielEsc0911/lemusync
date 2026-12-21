@@ -25,6 +25,7 @@ enum Key {
     LeaseTtl,
     UiTheme,
     UiLanguage,
+    UiGamesSort,
     /// `notifications.enabled` or one class (always from the fixed list).
     Notification(&'static str),
     Root(String),
@@ -47,6 +48,7 @@ impl Key {
             Self::LeaseTtl => (vec!["leases"], "ttl_secs"),
             Self::UiTheme => (vec!["ui"], "theme"),
             Self::UiLanguage => (vec!["ui"], "language"),
+            Self::UiGamesSort => (vec!["ui", "games"], "sort"),
             Self::Notification(k) => (vec!["notifications"], k),
             Self::Root(id) => (vec!["emulators", id], "root"),
             Self::Exe(id) => (vec!["emulators", id], "exe"),
@@ -109,6 +111,7 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
         "leases.ttl_secs" => return Ok(Key::LeaseTtl),
         "ui.theme" => return Ok(Key::UiTheme),
         "ui.language" => return Ok(Key::UiLanguage),
+        "ui.games.sort" => return Ok(Key::UiGamesSort),
         "notifications.enabled" => return Ok(Key::Notification("enabled")),
         "art.download" => return Ok(Key::ArtDownload),
         _ => {}
@@ -207,7 +210,8 @@ fn is_table(key: &str) -> Result<bool, EngineError> {
     let parts: Vec<&str> = key.split('.').collect();
     Ok(match parts.as_slice() {
         ["leases" | "emulators" | "aliases" | "names" | "ui" | "notifications" | "art"]
-        | ["art", "choice"] => true,
+        | ["art", "choice"]
+        | ["ui", "games"] => true,
         ["emulators" | "names", id] | ["emulators", id, "games"] | ["art", "choice", id] => {
             profiles::bundled()?.iter().any(|p| p.id == *id)
         }
@@ -234,6 +238,12 @@ fn typed_value(key: &Key, raw_key: &str, values: &[String]) -> Result<Item, Engi
         Key::UiTheme => {
             let v = one()?;
             serde_json::from_value::<Theme>(Json::String(v.to_owned()))
+                .map_err(|_| bad_value(raw_key))?;
+            Ok(toml_edit::value(v))
+        }
+        Key::UiGamesSort => {
+            let v = one()?;
+            serde_json::from_value::<crate::local_config::GamesSort>(Json::String(v.to_owned()))
                 .map_err(|_| bad_value(raw_key))?;
             Ok(toml_edit::value(v))
         }

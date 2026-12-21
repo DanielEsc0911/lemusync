@@ -9,6 +9,7 @@ import 'package:lemusync/bridge/link/config_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/game_card.dart';
 import 'package:lemusync/design/components/ls_banner.dart';
+import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
 
 import '../../support/fake_link.dart';
@@ -74,6 +75,30 @@ void main() {
         .widgetList(find.byType(GameCard))
         .map((w) => t.getSize(find.byWidget(w)).height);
     expect(sizes.toSet().length, 1);
+  });
+
+  testWidgets('the tint follows emulator/key, not the name', (t) async {
+    final keys = [for (var i = 0; i < 6; i++) 'KEY$i'];
+    await open(t, games: [for (final k in keys) entry(k, name: 'Same')]);
+    final tints = <Color>{};
+    final cards = find.byType(GameCard);
+    expect(cards, findsNWidgets(keys.length));
+    for (var i = 0; i < keys.length; i++) {
+      final recess = find.descendant(
+        of: cards.at(i),
+        matching: find.byKey(const ValueKey('game-card-art')),
+      );
+      final box = t.widget<ColoredBox>(
+        find.descendant(of: recess, matching: find.byType(ColoredBox)).first,
+      );
+      final want = artTint(
+        Theme.of(t.element(recess)).extension<LsColors>()!,
+        artTintIndex('ryujinx', keys[i]),
+      );
+      expect(box.color, want);
+      tints.add(box.color);
+    }
+    expect(tints.length, greaterThan(1));
   });
 
   group('opt-in banner', () {

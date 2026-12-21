@@ -20,6 +20,7 @@ class GameGridSliver extends StatefulWidget {
     super.key,
     required this.state,
     required this.now,
+    this.games,
     this.onOpen,
     this.onPlay,
     this.selected,
@@ -27,6 +28,9 @@ class GameGridSliver extends StatefulWidget {
 
   final AppState state;
   final DateTime now;
+
+  /// The games to show, in order; null shows `state.games` as they are.
+  final List<dto.GameEntry>? games;
 
   /// Opens a game's detail (the card's tap and Enter). Give a callback with a
   /// stable identity, as cells are reused while their inputs are equal.
@@ -72,7 +76,7 @@ class _GameGridSliverState extends State<GameGridSliver> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final now = widget.now;
-    final games = state.games;
+    final games = widget.games ?? state.games;
     final l = AppLocalizations.of(context);
     final reserveNote = games.any((g) => !g.launchable);
     // Forget cells of games that left the library, so the cache stays the
@@ -83,7 +87,10 @@ class _GameGridSliverState extends State<GameGridSliver> {
     }
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final cols = gameColumns(constraints.crossAxisExtent);
+        final cols = gameColumns(
+          constraints.crossAxisExtent,
+          textScale: MediaQuery.textScalerOf(context).scale(1),
+        );
         final rows = (games.length + cols - 1) ~/ cols;
         return SliverList.separated(
           itemCount: rows,
@@ -167,6 +174,7 @@ class _Cell extends StatelessWidget {
       title: gameTitle(game.name, game.key),
       emulator: emulator,
       emulatorId: game.emulator,
+      gameKey: game.key,
       art: game.art,
       status: status,
       lastSynced: lastSynced,
@@ -180,6 +188,9 @@ class _Cell extends StatelessWidget {
 }
 
 /// Columns for [width] under the max-extent rule: every card at most
-/// `LsSize.cardMaxWidth` wide, `LsSpace.md` apart.
-int gameColumns(double width) =>
-    (width / (LsSize.cardMaxWidth + LsSpace.md)).ceil().clamp(1, 1 << 20);
+/// `LsSize.cardMaxWidth` (grown with [textScale], capped at 2x) wide,
+/// `LsSpace.md` apart.
+int gameColumns(double width, {double textScale = 1}) =>
+    (width / (LsSize.cardMaxWidth * textScale.clamp(1.0, 2.0) + LsSpace.md))
+        .ceil()
+        .clamp(1, 1 << 20);

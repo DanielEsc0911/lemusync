@@ -127,7 +127,9 @@ void main() {
   void noOverflow(WidgetTester t) => expect(t.takeException(), isNull);
 
   Future<void> openDetail(WidgetTester t) async {
-    await t.tap(find.byType(GameCard).first);
+    await t.tap(
+      find.widgetWithText(GameCard, 'The Legend of Zelda: Breath of the Wild'),
+    );
     await settle(t);
   }
 

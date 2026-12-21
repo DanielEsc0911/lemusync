@@ -102,7 +102,7 @@ void main() {
 
   /// Taps Play on the first card (Zelda) and returns its session.
   Future<FakePlaySession> play(WidgetTester t) async {
-    await t.tap(find.byTooltip('Play').first);
+    await t.tap(find.byTooltip('Play').last);
     await settle(t);
     return link.plays.last;
   }
@@ -443,7 +443,7 @@ void main() {
     testWidgets('no Play on Android, card or detail', (t) async {
       await pump(t, picker: FakeFolderPicker(needsApply: true));
       expect(find.byTooltip('Play'), findsNothing);
-      await t.tap(find.byType(GameCard).first);
+      await t.tap(find.widgetWithText(GameCard, 'Zelda'));
       await settle(t);
       expect(find.text('Play'), findsNothing);
       expect(find.text('Play as…'), findsNothing);
@@ -451,7 +451,7 @@ void main() {
 
     testWidgets('one player: Play; several: Play as… with a picker', (t) async {
       await pump(t);
-      await t.tap(find.byType(GameCard).first);
+      await t.tap(find.widgetWithText(GameCard, 'Zelda'));
       await settle(t);
       expect(find.text('Play'), findsOneWidget);
       expect(find.text('Play as…'), findsNothing);
@@ -459,7 +459,7 @@ void main() {
 
     testWidgets('several players: no implicit default', (t) async {
       await pump(t, players: ['Daniel', 'Ana']);
-      await t.tap(find.byType(GameCard).last);
+      await t.tap(find.widgetWithText(GameCard, 'Mario Kart'));
       await settle(t);
       expect(find.text('Play as…'), findsOneWidget);
       await t.tap(find.text('Play as…'));
@@ -484,7 +484,7 @@ void main() {
         ),
       );
       await t.pump();
-      await t.tap(find.byType(GameCard).first);
+      await t.tap(find.widgetWithText(GameCard, 'Zelda'));
       await settle(t);
       expect(find.text('Play'), findsNWidgets(2));
       await t.tap(find.text('Play').last);
@@ -495,7 +495,7 @@ void main() {
 
     testWidgets('a game with no streams plays from its detail', (t) async {
       await pump(t);
-      await t.tap(find.byType(GameCard).last);
+      await t.tap(find.widgetWithText(GameCard, 'Mario Kart'));
       await settle(t);
       expect(find.text('Play'), findsOneWidget);
       await t.tap(find.text('Play'));
@@ -505,14 +505,14 @@ void main() {
 
     testWidgets('no-stream detail with several players asks who', (t) async {
       await pump(t, players: ['Daniel', 'Ana']);
-      await t.tap(find.byType(GameCard).last);
+      await t.tap(find.widgetWithText(GameCard, 'Mario Kart'));
       await settle(t);
       expect(find.text('Play as…'), findsOneWidget);
     });
 
     testWidgets('cancelling the picker starts nothing', (t) async {
       await pump(t, players: ['Daniel', 'Ana']);
-      await t.tap(find.byTooltip('Play').first);
+      await t.tap(find.byTooltip('Play').last);
       await settle(t);
       await t.tapAt(const Offset(5, 5));
       await settle(t);
@@ -527,7 +527,7 @@ void main() {
       s.push(const PlayUpdate.step(PlayStepDto.playing));
       await t.pump();
       await dismiss(t);
-      await t.tap(find.byTooltip('Play').last);
+      await t.tap(find.byTooltip('Play').first);
       await settle(t);
       expect(link.plays, hasLength(1));
       expect(find.textContaining('Another game is already running'), findsOne);
@@ -539,7 +539,7 @@ void main() {
       s.push(const PlayUpdate.step(PlayStepDto.playing));
       await t.pump();
       await dismiss(t);
-      await t.tap(find.byTooltip('Play').first);
+      await t.tap(find.byTooltip('Play').last);
       await settle(t);
       expect(link.plays, hasLength(1));
       expect(find.textContaining('The emulator is running'), findsOneWidget);
@@ -567,7 +567,7 @@ void main() {
         picker: android ? FakeFolderPicker(needsApply: true) : null,
       );
       link.nextLeases = CallOk([l]);
-      await t.tap(find.byType(GameCard).first);
+      await t.tap(find.widgetWithText(GameCard, 'Zelda'));
       await settle(t);
     }
 

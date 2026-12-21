@@ -15,6 +15,7 @@ import 'package:lemusync/screens/games/games_screen.dart';
 
 import '../../support/fake_link.dart';
 import '../../support/fonts.dart';
+import '../../support/golden.dart' show settleFileImages;
 import '../harness.dart';
 import 'games_screen_test.dart' show entry;
 
@@ -39,6 +40,7 @@ void main() {
     required double height,
     required String locale,
     bool android = false,
+    String? art,
   }) async {
     t.view.physicalSize = Size(width, height);
     t.view.devicePixelRatio = 1;
@@ -80,6 +82,7 @@ void main() {
               'botw',
               name: 'Zelda: Breath of the Wild',
               emulator: 'dolphin',
+              art: art,
               streams: [
                 ago(const Duration(minutes: 12)),
                 ago(const Duration(hours: 5)),
@@ -112,6 +115,24 @@ void main() {
     await t.pump();
     await t.tap(find.byType(GameCard).first);
     await t.pumpAndSettle();
+    if (art != null) {
+      await settleFileImages(t);
+      // The hero image is built after the route settles: decode it too.
+      final hero = find.byKey(const ValueKey('game-hero-image'));
+      if (hero.evaluate().isNotEmpty) {
+        final image = t.widget<Image>(hero).image;
+        await t.runAsync(() => precacheImage(image, t.element(hero)));
+      }
+      // The shape probe is a second, smaller decode.
+      for (var i = 0; i < 10; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await t.pump();
+      }
+      // Let the image fade in finish.
+      await t.pumpAndSettle();
+    }
     if (android) {
       await t.tap(find.text('Restore').first);
       await t.pumpAndSettle();
@@ -153,4 +174,17 @@ void main() {
       android: true,
     );
   }, skip: !Platform.isLinux);
+
+  for (final (w, h) in [(390.0, 844.0), (1400.0, 900.0)]) {
+    testWidgets('game detail art $w', (t) async {
+      await shoot(
+        t,
+        'game_detail_art.light.en.${w.toInt()}x${h.toInt()}',
+        width: w,
+        height: h,
+        locale: 'en',
+        art: File('test/fixtures/art/horizontal.png').absolute.path,
+      );
+    }, skip: !Platform.isLinux);
+  }
 }

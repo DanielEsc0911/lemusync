@@ -255,7 +255,7 @@ void main() {
     );
     expect(t.takeException(), isNull);
     final text = t.widget<Text>(find.textContaining('La leyenda'));
-    expect(text.maxLines, 2);
+    expect(text.maxLines, 3); // in the recess (no art)
     expect(text.overflow, TextOverflow.ellipsis);
     expect(find.text('Sincronizado hace 2 min'), findsOneWidget);
   });

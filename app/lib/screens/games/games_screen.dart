@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_controller.dart';
 import '../../app/app_scope.dart';
+import '../../app/app_state.dart';
 import '../../app/call_result.dart';
 import '../../app/config_value.dart';
+import '../../app/shortcuts.dart' show FindRequests, FindScope;
 import '../../bridge/link/art_model.dart' show ArtFetchDto;
 import '../../bridge/link/config_model.dart' show ConfigValueDto;
 import '../../bridge/link/model.dart' as dto;
@@ -20,6 +22,8 @@ import '../flows/play_sheet.dart';
 import '../home/home_screen.dart' show Clock;
 import 'game_detail.dart';
 import 'game_grid.dart';
+import 'games_toolbar.dart';
+import 'games_view.dart';
 
 /// Games: the library as cards. A card opens the game's detail: a pushed
 /// full-screen route below `LsSize.breakpointExpanded`, a side pane from it
@@ -33,7 +37,18 @@ class GamesScreen extends StatefulWidget {
   State<GamesScreen> createState() => _GamesScreenState();
 }
 
-class _GamesScreenState extends State<GamesScreen> {
+class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  GamesSort _sort = GamesSort.attention;
+
+  /// The cached order as game ids. Recomputed only on open, resume, a sort
+  /// or search change and a change of the id set (D77); status updates
+  /// repaint in place.
+  List<String> _order = const [];
+  Set<String> _ids = const {};
+  bool _dirty = true;
+
   /// The game shown in the side pane, as (emulator, key).
   (String, String)? _pane;
 
@@ -48,16 +63,110 @@ class _GamesScreenState extends State<GamesScreen> {
   /// `art.download` was unset when the screen opened: ask once, inline.
   bool _askArt = false;
   bool _artStarted = false;
+  FindRequests? _finds;
 
   bool _isWide(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= LsSize.breakpointExpanded;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _finds?.removeListener(_searchFocus.requestFocus);
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadSort(AppScope.of(context), resume: true);
+    }
+  }
+
+  /// Reads `ui.games.sort`. Unknown or unreadable keeps the current order.
+  Future<void> _loadSort(AppController app, {bool resume = false}) async {
+    try {
+      final r = await app.link.configGet('ui.games.sort');
+      if (!mounted) return;
+      final next = r is CallOk<ConfigValueDto>
+          ? GamesSort.parse(r.value.decoded())
+          : _sort;
+      setState(() {
+        _sort = next;
+        _dirty = true;
+      });
+    } on Object {
+      if (mounted && resume) setState(() => _dirty = true);
+    }
+  }
+
+  Future<void> _chooseSort(GamesSort sort) async {
+    final app = AppScope.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failed = AppLocalizations.of(context).gamesSortSaveError;
+    setState(() {
+      _sort = sort;
+      _dirty = true;
+    });
+    var ok = false;
+    try {
+      ok = await app.link.configSet('ui.games.sort', [sort.config]) is CallOk;
+    } on Object {
+      ok = false;
+    }
+    if (!ok && mounted) {
+      messenger?.showSnackBar(SnackBar(content: Text(failed)));
+    }
+  }
+
+  void _query(String _) => setState(() => _dirty = true);
+
+  void _clearSearch() {
+    if (_search.text.isEmpty) return;
+    _search.clear();
+    _query('');
+  }
+
+  /// The ordered games: the cached order, refreshed with the current entries.
+  List<dto.GameEntry> _view(AppState state) {
+    final games = state.games;
+    final ids = {for (final g in games) '${g.emulator}/${g.key}'};
+    if (_dirty || ids.length != _ids.length || !ids.containsAll(_ids)) {
+      _ids = ids;
+      _dirty = false;
+      _order = [
+        for (final g in gamesView(
+          games,
+          query: _search.text,
+          sort: _sort,
+          statusOf: state.cardStatus,
+        ))
+          '${g.emulator}/${g.key}',
+      ];
+    }
+    final byId = {for (final g in games) '${g.emulator}/${g.key}': g};
+    return [for (final id in _order) ?byId[id]];
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final finds = FindScope.maybeOf(context);
+    if (finds != _finds) {
+      _finds?.removeListener(_searchFocus.requestFocus);
+      _finds = finds?..addListener(_searchFocus.requestFocus);
+    }
     if (!_artStarted) {
       _artStarted = true;
       _loadArt(AppScope.of(context));
+      _loadSort(AppScope.of(context));
     }
     final wide = _isWide(context);
     final was = _wasWide;
@@ -159,6 +268,7 @@ class _GamesScreenState extends State<GamesScreen> {
     final l = AppLocalizations.of(context);
     final wide = _isWide(context);
     final pane = wide ? _pane : null;
+    final view = _view(state);
     final grid = state.games.isEmpty
         ? Center(
             child: SingleChildScrollView(
@@ -173,12 +283,33 @@ class _GamesScreenState extends State<GamesScreen> {
               ),
             ),
           )
+        : view.isEmpty
+        ? Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(LsSpace.lg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: LsSpace.md,
+                children: [
+                  Text(
+                    l.gamesSearchNone(_search.text),
+                    textAlign: TextAlign.center,
+                  ),
+                  TextButton(
+                    onPressed: _clearSearch,
+                    child: Text(l.gamesSearchClear),
+                  ),
+                ],
+              ),
+            ),
+          )
         : CustomScrollView(
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.all(LsSpace.lg),
                 sliver: GameGridSliver(
                   state: state,
+                  games: view,
                   now: widget.clock(),
                   onOpen: _open,
                   onPlay:
@@ -228,6 +359,15 @@ class _GamesScreenState extends State<GamesScreen> {
                   padding: EdgeInsets.symmetric(horizontal: LsSpace.lg),
                   child: PlayResultBanner(),
                 ),
+                if (state.games.isNotEmpty)
+                  GamesToolbar(
+                    search: _search,
+                    searchFocus: _searchFocus,
+                    sort: _sort,
+                    onQuery: _query,
+                    onClear: _clearSearch,
+                    onSort: _chooseSort,
+                  ),
                 Expanded(child: grid),
               ],
             ),

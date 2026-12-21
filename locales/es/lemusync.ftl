@@ -332,8 +332,10 @@ error-usage-config_one_value = { $detail } acepta un solo valor.
 
 ## games
 help-games = Muestra los juegos instalados en este dispositivo, con sus nombres y rutas. Es local, no usa el almacenamiento.
+help-games-search = Solo muestra los juegos cuyo nombre o clave contiene este texto. Se ignoran acentos y mayúsculas.
 games-line = { $emulator } · { $name } · { $key } · { $path } · { $source }
 games-none = No se encontraron juegos. Agrega tus carpetas de juegos en el emulador, o agrega una con `lemusync config set emulators.<id>.game_dirs <carpeta>`.
+games-search-none = Ningún juego coincide con “{ $text }”.
 games-no-path = (sin ruta)
 games-source-config = de la configuración
 games-source-emulator = del emulador

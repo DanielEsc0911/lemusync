@@ -59,7 +59,11 @@ void main() {
   late FakeDaemonLink link;
   late AppController c;
 
-  Future<void> start(WidgetTester t, Widget screen) async {
+  Future<void> start(
+    WidgetTester t,
+    Widget screen, {
+    bool noArt = false,
+  }) async {
     t.view.physicalSize = const Size(1200, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -76,11 +80,13 @@ void main() {
               entry(
                 'g$i',
                 name: 'Game $i',
-                art: File(
-                  i.isEven
-                      ? 'test/fixtures/art/horizontal.png'
-                      : 'test/fixtures/art/vertical.png',
-                ).absolute.path,
+                art: noArt
+                    ? null
+                    : File(
+                        i.isEven
+                            ? 'test/fixtures/art/horizontal.png'
+                            : 'test/fixtures/art/vertical.png',
+                      ).absolute.path,
               ),
           ],
           recent: [for (var i = 0; i < 8; i++) recentGame('g$i', name: 'G$i')],
@@ -116,6 +122,42 @@ void main() {
       }
     });
     expect(counts[GameCard] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+  });
+
+  testWidgets('200 Progress events, 40 cards without art: one card at most', (
+    t,
+  ) async {
+    await start(t, GamesScreen(clock: () => now), noArt: true);
+    expect(t.widgetList(find.byType(GameCard)).length, greaterThan(4));
+    final counts = await _count(() async {
+      for (var i = 0; i < 200; i++) {
+        link.emit(dto.LinkEvent.progress(_progress('g1', i)));
+        await t.pump();
+      }
+    });
+    expect(counts[GameCard] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+  });
+
+  testWidgets('Games: typing five characters and a sort change stay bounded', (
+    t,
+  ) async {
+    await start(t, GamesScreen(clock: () => now));
+    link.nextConfigSet = const CallOk(null);
+    final field = find.byKey(const ValueKey('games-search'));
+    final counts = await _count(() async {
+      for (final text in ['g', 'ga', 'gam', 'game', 'game ']) {
+        await t.enterText(field, text);
+        await t.pump();
+      }
+      await t.tap(find.byKey(const ValueKey('games-sort')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Name').last);
+      await t.pumpAndSettle();
+    });
+    // Cells are reused by game id: no card rebuilds, one screen build per step.
+    expect(counts[GameCard] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+    expect(counts[GamesScreen] ?? 0, lessThanOrEqualTo(8), reason: '$counts');
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('200 Progress events: Home rebuilds the hero at most once', (
