@@ -7,12 +7,15 @@ import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/app/folder_picker.dart';
 import 'package:lemusync/app/folders.dart';
+import 'package:lemusync/bridge/link/art_model.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/game_card.dart';
 import 'package:lemusync/design/components/game_hero.dart';
 import 'package:lemusync/design/components/lease_badge.dart';
+import 'package:lemusync/design/icons.dart';
 import 'package:lemusync/design/tokens/colors.g.dart';
+import 'package:lemusync/design/tokens/size.g.dart';
 import 'package:lemusync/screens/command_line.dart';
 import 'package:lemusync/screens/games/game_detail.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
@@ -43,6 +46,20 @@ HistoryDto history2() => HistoryDto(
   backups: const ['local-backup-1'],
 );
 
+/// [g] with the page banner set (the shared `entry` has no banner).
+dto.GameEntry withBanner(dto.GameEntry g, String? banner) => dto.GameEntry(
+  emulator: g.emulator,
+  key: g.key,
+  name: g.name,
+  launchable: g.launchable,
+  art: g.art,
+  path: g.path,
+  source: g.source,
+  aliases: g.aliases,
+  banner: banner,
+  streams: g.streams,
+);
+
 MovedDto moved() =>
     MovedDto(version: 'v1', files: 2, bytes: BigInt.from(1500000));
 
@@ -60,6 +77,7 @@ void main() {
     FolderPicker? picker,
     List<int?> streams = const [0],
     String? art,
+    String? banner,
     LsColors colors = LsColors.light,
   }) async {
     t.view.physicalSize = Size(width, 900);
@@ -76,7 +94,10 @@ void main() {
       dto.LinkEvent.games(
         dto.GamesDto(
           games: [
-            entry('botw', name: 'Zelda', streams: streams, art: art),
+            withBanner(
+              entry('botw', name: 'Zelda', streams: streams, art: art),
+              banner,
+            ),
             entry('mk8', name: 'Mario Kart'),
           ],
           recent: const [],
@@ -405,20 +426,18 @@ void main() {
     });
   });
 
-  group('header with art', () {
+  group('header with banner', () {
     final art = File('test/fixtures/art/horizontal.png').absolute.path;
 
-    testWidgets('shows the banner with title, Play and Change image', (
+    testWidgets('shows the banner with title and Play, no Change image', (
       t,
     ) async {
-      await pump(t, width: 1400, art: art, streams: const []);
+      await pump(t, width: 1400, banner: art, streams: const []);
       await open(t);
       expect(find.byType(GameHero), findsOneWidget);
       expect(find.byKey(const ValueKey('game-hero-image')), findsOneWidget);
-      expect(find.text('Change image'), findsOneWidget);
+      expect(find.text('Change image'), findsNothing);
       expect(find.text('Play'), findsOneWidget);
-      // The title is drawn once, in the header.
-      expect(find.text('Zelda'), findsWidgets);
       expect(
         find.descendant(
           of: find.byType(GameHero),
@@ -429,7 +448,7 @@ void main() {
     });
 
     testWidgets('with streams the hero has no Play', (t) async {
-      await pump(t, width: 1400, art: art, streams: const [0]);
+      await pump(t, width: 1400, banner: art, streams: const [0]);
       await open(t);
       expect(find.byType(GameHero), findsOneWidget);
       expect(
@@ -438,29 +457,33 @@ void main() {
       );
     });
 
-    testWidgets('without art the page has no banner', (t) async {
+    testWidgets('the header uses the banner, not the card art', (t) async {
+      await pump(t, width: 1400, art: art, streams: const []);
+      await open(t);
+      expect(find.byType(GameHero), findsNothing);
+      expect(find.byKey(const ValueKey('game-hero-image')), findsNothing);
+    });
+
+    testWidgets('without a banner the page has no hero', (t) async {
       await pump(t, streams: const []);
       await open(t);
       expect(find.byType(GameHero), findsNothing);
-      expect(find.text('Change image'), findsOneWidget);
+      expect(find.text('Change image'), findsNothing);
     });
 
     testWidgets('high contrast shows no image', (t) async {
       await pump(
         t,
-        art: art,
+        banner: art,
         streams: const [],
         colors: LsColors.darkHighContrast,
       );
       await open(t);
       expect(find.byKey(const ValueKey('game-hero-image')), findsNothing);
-      expect(find.text('Change image'), findsOneWidget);
     });
 
-    testWidgets('a broken file falls back to the page without a banner', (
-      t,
-    ) async {
-      await pump(t, art: 'test/fixtures/art/missing.png', streams: const []);
+    testWidgets('a broken banner file falls back to no hero', (t) async {
+      await pump(t, banner: 'test/fixtures/art/missing.png', streams: const []);
       await t.tap(find.widgetWithText(GameCard, 'Zelda'));
       await t.pump();
       await t.runAsync(
@@ -469,7 +492,177 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(GameDetail), findsOneWidget);
       expect(find.byType(GameHero), findsNothing);
-      expect(find.text('Change image'), findsOneWidget);
+      expect(find.byTooltip('More options for Zelda'), findsOneWidget);
+    });
+  });
+
+  group('game menu', () {
+    final art = File('test/fixtures/art/horizontal.png').absolute.path;
+    const tip = 'More options for Zelda';
+
+    for (final (w, where) in [(1400.0, 'pane'), (390.0, 'page')]) {
+      for (final withArt in [true, false]) {
+        testWidgets(
+          'one menu button, $where, ${withArt ? 'banner' : 'no art'}',
+          (t) async {
+            await pump(
+              t,
+              width: w,
+              banner: withArt ? art : null,
+              streams: const [],
+            );
+            await open(t);
+            expect(find.byType(GameHero).evaluate().length, withArt ? 1 : 0);
+            expect(find.byTooltip(tip), findsOneWidget);
+            expect(
+              find.bySemanticsLabel(RegExp('More options for Zelda')),
+              findsOneWidget,
+            );
+            expect(find.text('Change image'), findsNothing);
+            expect(
+              t.getSize(find.byTooltip(tip)).shortestSide,
+              greaterThanOrEqualTo(LsSize.target),
+            );
+            if (where == 'pane') {
+              // Next to Close.
+              expect(find.byTooltip('Close details'), findsOneWidget);
+              expect(
+                (t.getCenter(find.byTooltip(tip)).dy -
+                        t.getCenter(find.byTooltip('Close details')).dy)
+                    .abs(),
+                lessThan(8),
+              );
+            }
+          },
+        );
+      }
+    }
+
+    testWidgets('the page keeps the menu in the body, not the app bar', (
+      t,
+    ) async {
+      await pump(t);
+      await open(t);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.byTooltip(tip)),
+        findsNothing,
+      );
+    });
+
+    testWidgets('only Change banner shows while the callbacks are null', (
+      t,
+    ) async {
+      await pump(t, width: 1400);
+      await open(t);
+      await t.tap(find.byTooltip(tip));
+      await t.pumpAndSettle();
+      expect(find.byType(MenuItemButton).evaluate().length, 1);
+      expect(find.text('Change banner…'), findsOneWidget);
+      expect(find.text('Rename…'), findsNothing);
+      expect(find.text('Aliases…'), findsNothing);
+      expect(find.text('Game info'), findsNothing);
+    });
+
+    testWidgets('four items in order, each calling its callback', (t) async {
+      final calls = <String>[];
+      t.view.physicalSize = const Size(900, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      link = FakeDaemonLink()
+        ..nextHistory = CallOk(history2())
+        ..nextLeases = const CallOk([]);
+      c = AppController(link)..start();
+      addTearDown(c.dispose);
+      await feed(t, link, st: status(dto.StateDto.synced, lastSyncMs: 1));
+      link.emit(
+        dto.LinkEvent.games(
+          dto.GamesDto(
+            games: [entry('botw', name: 'Zelda')],
+            recent: const [],
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pumpWidget(
+        harness(
+          c,
+          GameDetail(
+            emulator: 'ryujinx',
+            gameKey: 'botw',
+            clock: () => now,
+            onRename: (g) => calls.add('rename ${g.key}'),
+            onAliases: (g) => calls.add('aliases ${g.key}'),
+            onInfo: (g) => calls.add('info ${g.key}'),
+          ),
+          width: 900,
+          height: 900,
+        ),
+      );
+      await t.pump();
+      await t.tap(find.byTooltip(tip));
+      await t.pumpAndSettle();
+      final labels = [
+        for (final w in t.widgetList<MenuItemButton>(
+          find.byType(MenuItemButton),
+        ))
+          ((w.child as Text).data),
+      ];
+      expect(labels, ['Change banner…', 'Rename…', 'Aliases…', 'Game info']);
+      var first = true;
+      for (final name in ['Rename…', 'Aliases…', 'Game info']) {
+        if (!first) {
+          await t.tap(find.byTooltip(tip));
+          await t.pumpAndSettle();
+        }
+        first = false;
+        await t.tap(find.text(name));
+        await t.pumpAndSettle();
+      }
+      expect(calls, ['rename botw', 'aliases botw', 'info botw']);
+    });
+
+    testWidgets('keyboard: Enter opens, Esc closes, focus returns', (t) async {
+      await pump(t, width: 1400);
+      await open(t);
+      Focus.of(t.element(find.byIcon(LsIcons.more))).requestFocus();
+      bool onButton() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<IconButton>() !=
+          null;
+      await t.pump();
+      expect(onButton(), isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(find.text('Change banner…'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('Change banner…'), findsNothing);
+      expect(onButton(), isTrue);
+    });
+
+    testWidgets('Change banner opens the banner picker and refreshes', (
+      t,
+    ) async {
+      await pump(t, width: 1400);
+      link
+        ..nextArtFetch = const CallOk(
+          ArtFetchDto(fetched: 0, missing: 0, failed: 0),
+        )
+        ..nextArtListing = const CallOk(
+          ArtListingDto(download: true, items: []),
+        )
+        ..nextArtChoose = const CallOk(null);
+      await open(t);
+      await t.tap(find.byTooltip(tip));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Change banner…'));
+      await t.pumpAndSettle();
+      expect(find.text('Change banner'), findsOneWidget);
+      expect(link.calls, contains('art_listing ryujinx botw banner'));
+      await t.tap(find.text('No banner'));
+      await t.pumpAndSettle();
+      expect(link.calls, contains('art_choose ryujinx botw none banner'));
+      expect(link.gamesCalls, greaterThan(0));
     });
   });
 }

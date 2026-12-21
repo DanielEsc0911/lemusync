@@ -45,11 +45,13 @@ Future<bool> showArtPicker(
   required String emulator,
   required String gameKey,
   ArtFileChooser? chooser,
+  bool banner = false,
 }) async {
   Widget body() => ArtPicker(
     emulator: emulator,
     gameKey: gameKey,
     chooser: chooser ?? _systemChooser,
+    banner: banner,
   );
   final wide = MediaQuery.sizeOf(context).width >= LsSize.breakpointMedium;
   bool? result;
@@ -83,11 +85,15 @@ class ArtPicker extends StatefulWidget {
     required this.emulator,
     required this.gameKey,
     required this.chooser,
+    this.banner = false,
   });
 
   final String emulator;
   final String gameKey;
   final ArtFileChooser chooser;
+
+  /// Picks the page banner instead of the card image; adds **No banner**.
+  final bool banner;
 
   @override
   State<ArtPicker> createState() => _ArtPickerState();
@@ -114,6 +120,8 @@ class _ArtPickerState extends State<ArtPicker> {
     dto.ConnectionState_Failed(code: 'art_not_found') => l.artErrorNotFound,
     dto.ConnectionState_Failed(code: 'art_network') => l.artErrorNetwork,
     dto.ConnectionState_Failed(code: 'art_io') => l.artErrorIo,
+    dto.ConnectionState_Failed(code: 'config_unknown_key') =>
+      l.artErrorOldDaemon,
     _ => l.artErrorOther,
   };
 
@@ -125,7 +133,11 @@ class _ArtPickerState extends State<ArtPicker> {
       key: widget.gameKey,
       all: true,
     );
-    final listing = await link.artListing(widget.emulator, widget.gameKey);
+    final listing = await link.artListing(
+      widget.emulator,
+      widget.gameKey,
+      banner: widget.banner,
+    );
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -167,7 +179,14 @@ class _ArtPickerState extends State<ArtPicker> {
     final link = AppScope.of(context).link;
     final path = await widget.chooser();
     if (path == null || !mounted) return;
-    await _change(() => link.artImport(widget.emulator, widget.gameKey, path));
+    await _change(
+      () => link.artImport(
+        widget.emulator,
+        widget.gameKey,
+        path,
+        banner: widget.banner,
+      ),
+    );
   }
 
   void _openSettings() {
@@ -203,7 +222,7 @@ class _ArtPickerState extends State<ArtPicker> {
             Semantics(
               header: true,
               child: Text(
-                l.artPickerTitle,
+                widget.banner ? l.artBannerTitle : l.artPickerTitle,
                 style: LsType.headline.copyWith(color: c.onSurface),
               ),
             ),
@@ -270,6 +289,7 @@ class _ArtPickerState extends State<ArtPicker> {
                                               widget.emulator,
                                               widget.gameKey,
                                               item.id,
+                                              banner: widget.banner,
                                             ),
                                           ),
                                   ),
@@ -296,10 +316,25 @@ class _ArtPickerState extends State<ArtPicker> {
                                     widget.emulator,
                                     widget.gameKey,
                                     null,
+                                    banner: widget.banner,
                                   ),
                                 ),
                           child: Text(l.artUseAutomatic),
                         ),
+                        if (widget.banner)
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _change(
+                                    () => link.artChoose(
+                                      widget.emulator,
+                                      widget.gameKey,
+                                      'none',
+                                      banner: true,
+                                    ),
+                                  ),
+                            child: Text(l.artNoBanner),
+                          ),
                       ],
                     ),
                     Text(

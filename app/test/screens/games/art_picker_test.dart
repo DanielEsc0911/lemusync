@@ -97,22 +97,24 @@ Future<FakeDaemonLink> pumpDetail(
 }
 
 Future<void> openPicker(WidgetTester t) async {
-  await t.tap(find.text('Change image'));
+  await t.tap(find.byTooltip('More options for Zelda'));
+  await t.pumpAndSettle();
+  await t.tap(find.text('Change banner…'));
   await t.pumpAndSettle();
 }
 
 void main() {
   setUpAll(loadBrandFonts);
 
-  testWidgets('Change image opens the picker and fetches then lists', (
+  testWidgets('Change banner opens the picker and fetches then lists', (
     t,
   ) async {
     final link = await pumpDetail(t);
     await openPicker(t);
-    expect(find.text('Game image'), findsOneWidget);
+    expect(find.text('Change banner'), findsOneWidget);
     expect(link.calls.where((x) => x.startsWith('art_')), [
       'art_fetch ryujinx botw all',
-      'art_listing ryujinx botw',
+      'art_listing ryujinx botw banner',
     ]);
   });
 
@@ -145,8 +147,8 @@ void main() {
     await openPicker(t);
     await t.tap(find.byKey(const ValueKey('art-libretro-box')));
     await t.pumpAndSettle();
-    expect(link.calls, contains('art_choose ryujinx botw libretro-box'));
-    expect(find.text('Game image'), findsNothing);
+    expect(link.calls, contains('art_choose ryujinx botw libretro-box banner'));
+    expect(find.text('Change banner'), findsNothing);
     // A change refreshes the games.
     expect(link.gamesCalls, 1);
   });
@@ -156,8 +158,11 @@ void main() {
     await openPicker(t);
     await t.tap(find.text('Upload image…'));
     await t.pumpAndSettle();
-    expect(link.calls, contains('art_import ryujinx botw /tmp/mine.png'));
-    expect(find.text('Game image'), findsNothing);
+    expect(
+      link.calls,
+      contains('art_import ryujinx botw /tmp/mine.png banner'),
+    );
+    expect(find.text('Change banner'), findsNothing);
   });
 
   testWidgets('a cancelled chooser imports nothing', (t) async {
@@ -166,7 +171,7 @@ void main() {
     await t.tap(find.text('Upload image…'));
     await t.pumpAndSettle();
     expect(link.calls.where((x) => x.startsWith('art_import')), isEmpty);
-    expect(find.text('Game image'), findsOneWidget);
+    expect(find.text('Change banner'), findsOneWidget);
   });
 
   testWidgets('the upload hint is exact', (t) async {
@@ -213,7 +218,7 @@ void main() {
     await openPicker(t);
     await t.tap(find.text('Use automatic'));
     await t.pumpAndSettle();
-    expect(link.calls, contains('art_choose ryujinx botw -'));
+    expect(link.calls, contains('art_choose ryujinx botw - banner'));
   });
 
   testWidgets('download off still offers Upload and a Settings link', (
@@ -237,7 +242,7 @@ void main() {
     await openPicker(t);
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
-    expect(find.text('Game image'), findsNothing);
+    expect(find.text('Change banner'), findsNothing);
     expect(link.gamesCalls, 0);
     expect(link.calls.where((x) => x.startsWith('art_choose')), isEmpty);
   });
@@ -246,10 +251,10 @@ void main() {
     testWidgets('Esc closes the picker at $width', (t) async {
       await pumpDetail(t, width: width);
       await openPicker(t);
-      expect(find.text('Game image'), findsOneWidget);
+      expect(find.text('Change banner'), findsOneWidget);
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
-      expect(find.text('Game image'), findsNothing);
+      expect(find.text('Change banner'), findsNothing);
     });
   }
 
@@ -264,5 +269,28 @@ void main() {
     await openPicker(t);
     expect(find.byType(Dialog), findsNothing);
     expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
+  testWidgets('No banner calls artChoose(banner, none) and closes', (t) async {
+    final link = await pumpDetail(t);
+    await openPicker(t);
+    await t.tap(find.text('No banner'));
+    await t.pumpAndSettle();
+    expect(link.calls, contains('art_choose ryujinx botw none banner'));
+    expect(find.text('Change banner'), findsNothing);
+    expect(link.gamesCalls, 1);
+  });
+
+  testWidgets('an older daemon (config_unknown_key) shows text, no change', (
+    t,
+  ) async {
+    final link = await pumpDetail(t);
+    await openPicker(t);
+    link.nextArtChoose = failed<void>('config_unknown_key');
+    await t.tap(find.text('No banner'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('update the LemuSync daemon'), findsOneWidget);
+    expect(find.text('Change banner'), findsOneWidget);
+    expect(link.gamesCalls, 0);
   });
 }

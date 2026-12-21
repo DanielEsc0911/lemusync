@@ -87,6 +87,9 @@ class GameDetail extends StatefulWidget {
     this.showTitle = true,
     this.streamActions,
     this.artChooser,
+    this.onRename,
+    this.onAliases,
+    this.onInfo,
   });
 
   final String emulator;
@@ -95,6 +98,11 @@ class GameDetail extends StatefulWidget {
 
   /// Replaces the system file chooser of the image picker (tests).
   final ArtFileChooser? artChooser;
+
+  /// Menu actions wired by the caller; a null one hides its item.
+  final void Function(dto.GameEntry game)? onRename;
+  final void Function(dto.GameEntry game)? onAliases;
+  final void Function(dto.GameEntry game)? onInfo;
   final VoidCallback? onClose;
   final bool showTitle;
   final StreamActionsBuilder? streamActions;
@@ -279,15 +287,59 @@ class _GameDetailState extends State<GameDetail> {
     );
   }
 
-  Future<void> _changeImage() async {
+  Future<void> _changeBanner() async {
     final app = AppScope.of(context);
     final changed = await showArtPicker(
       context,
       emulator: widget.emulator,
       gameKey: widget.gameKey,
       chooser: widget.artChooser,
+      banner: true,
     );
     if (changed) await app.refresh();
+  }
+
+  /// The three-dot game menu (D79), null until the game is known.
+  Widget? _menu(dto.GameEntry? game) {
+    if (game == null) return null;
+    final l = AppLocalizations.of(context);
+    final label = l.gameMenuTooltip(gameTitle(game.name, widget.gameKey));
+    final rename = widget.onRename;
+    final aliases = widget.onAliases;
+    final info = widget.onInfo;
+    return MenuAnchor(
+      menuChildren: [
+        MenuItemButton(
+          onPressed: _changeBanner,
+          child: Text(l.gameMenuChangeBanner),
+        ),
+        if (rename != null)
+          MenuItemButton(
+            onPressed: () => rename(game),
+            child: Text(l.gameMenuRename),
+          ),
+        if (aliases != null)
+          MenuItemButton(
+            onPressed: () => aliases(game),
+            child: Text(l.gameMenuAliases),
+          ),
+        if (info != null)
+          MenuItemButton(
+            onPressed: () => info(game),
+            child: Text(l.gameMenuInfo),
+          ),
+      ],
+      builder: (context, controller, _) => IconButton(
+        tooltip: label,
+        constraints: const BoxConstraints(
+          minWidth: LsSize.target,
+          minHeight: LsSize.target,
+        ),
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: Icon(LsIcons.more, semanticLabel: label),
+      ),
+    );
   }
 
   String? _cli(String player) {
@@ -307,7 +359,7 @@ class _GameDetailState extends State<GameDetail> {
     final android = AppScope.pickerOf(context)?.needsApply == true;
     final now = widget.clock();
     final restoreError = restore.error;
-    final art = game?.art;
+    final art = game?.banner;
     final hero = art != null && art != _failedArt;
     final canPlayNow =
         game != null && game.streams.isEmpty && canPlay(context, game);
@@ -332,19 +384,19 @@ class _GameDetailState extends State<GameDetail> {
                         playGame(context, game, clock: widget.clock),
                     child: Text(playLabel(context)),
                   ),
-                TextButton.icon(
-                  onPressed: _changeImage,
-                  icon: const Icon(LsIcons.image),
-                  label: Text(l.artChange),
-                ),
               ],
-              trailing: widget.onClose == null
-                  ? null
-                  : IconButton(
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ?_menu(game),
+                  if (widget.onClose != null)
+                    IconButton(
                       tooltip: l.detailClose,
                       onPressed: widget.onClose,
                       icon: const Icon(Icons.close),
                     ),
+                ],
+              ),
             ),
           ),
         SliverPadding(
@@ -388,11 +440,6 @@ class _GameDetailState extends State<GameDetail> {
                                 ),
                               ],
                             ),
-                            TextButton.icon(
-                              onPressed: _changeImage,
-                              icon: const Icon(LsIcons.image),
-                              label: Text(l.artChange),
-                            ),
                           ],
                         ),
                       ),
@@ -404,6 +451,7 @@ class _GameDetailState extends State<GameDetail> {
                               playGame(context, game, clock: widget.clock),
                           child: Text(playLabel(context)),
                         ),
+                      ?_menu(game),
                       if (widget.onClose != null)
                         IconButton(
                           tooltip: l.detailClose,

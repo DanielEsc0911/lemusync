@@ -347,7 +347,6 @@
   "gamesArtNotNow": "Ahora no",
   "settingsAdvancedArt": "Descargar imágenes de los juegos",
   "settingsAdvancedArtHelp": "Las imágenes vienen de GameTDB y libretro-thumbnails. Esos sitios ven qué juegos tienes.",
-  "artChange": "Cambiar imagen",
   "artPickerTitle": "Imagen del juego",
   "artPickerLoading": "Buscando imágenes…",
   "artPickerEmpty": "Aún no hay imágenes. Sube la tuya o usa la automática.",
@@ -377,5 +376,13 @@
   "gamesSearchClear": "Borrar búsqueda",
   "gamesSortSaveError": "No se pudo guardar el orden.",
   "historyShowMore": "Ver más ({count})",
-  "historyShowLess": "Ver menos"
+  "historyShowLess": "Ver menos",
+  "gameMenuTooltip": "Más opciones para {game}",
+  "gameMenuChangeBanner": "Cambiar portada…",
+  "gameMenuRename": "Renombrar…",
+  "gameMenuAliases": "Alias…",
+  "gameMenuInfo": "Información del juego",
+  "artNoBanner": "Sin portada",
+  "artBannerTitle": "Cambiar portada",
+  "artErrorOldDaemon": "Las portadas necesitan una versión más nueva. Actualiza el daemon de LemuSync e inténtalo de nuevo."
 }
