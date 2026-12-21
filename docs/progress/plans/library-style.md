@@ -64,11 +64,11 @@ Order: Task 1 first (gate). Then Tasks 2, 3 and 4 in parallel. Task 5 after Task
 
 **Files:** Create `app/lib/design/components/game_hero.dart`; Modify `app/lib/screens/games/game_detail.dart` (with art, the header replaces the title row and holds Play and **Change image**; without art, nothing changes); Test: `app/test/design/components/game_hero_test.dart`, `app/test/screens/games/game_detail_test.dart`, goldens (wide and narrow, horizontal art, vertical art, no art, high contrast, 200 % text). Reuses existing strings (`artChange`, the play label); adds none.
 
-- [ ] **Step 1:** Failing tests: with art the header shows the image, title (`Semantics(header: true)`), emulator mark, Play and Change image; without art the page is unchanged; high contrast shows no image; a broken file falls back to no banner.
-- [ ] **Step 2:** Implement `GameHero` per D75 (`Image.file` with quantised `cacheWidth`, `gaplessPlayback`, error builder, fade skipped under reduced motion). The image shape is detected in `initState`/`didUpdateWidget`, never during layout, as `GameCard` does.
-- [ ] **Step 3:** A contrast test: `onSurface` over the scrim's value behind the title, composited over a pure white and a pure black image, reaches 4.5:1 in light and dark.
-- [ ] **Step 4:** Goldens; the architect opens every PNG. Perf: opening game detail with art stays within budget.
-- [ ] **Step 5:** `just check` green. Commit; tick.
+- [x] **Step 1:** Failing tests: with art the header shows the image, title (`Semantics(header: true)`), emulator mark, Play and Change image; without art the page is unchanged; high contrast shows no image; a broken file falls back to no banner.
+- [x] **Step 2:** Implement `GameHero` per D75 (`Image.file` with quantised `cacheWidth`, `gaplessPlayback`, error builder, fade skipped under reduced motion). The image shape is detected in `initState`/`didUpdateWidget`, never during layout, as `GameCard` does.
+- [x] **Step 3:** A contrast test: `onSurface` over the scrim's value behind the title, composited over a pure white and a pure black image, reaches 4.5:1 in light and dark.
+- [x] **Step 4:** Goldens; the architect opens every PNG. Perf: opening game detail with art stays within budget.
+- [x] **Step 5:** `just check` green. Commit; tick.
 
 ### Task 4: sort key and CLI search
 
