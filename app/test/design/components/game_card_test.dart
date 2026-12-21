@@ -323,4 +323,32 @@ void main() {
     await t.tap(find.text('Zelda'));
     expect(taps, 1);
   });
+
+  testWidgets('a given focusNode focuses the card tap target', (t) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await t.pumpWidget(
+      _app(
+        LsColors.dark,
+        GameCard(
+          title: 'Zelda',
+          emulator: 'Dolphin',
+          focusNode: node,
+          onTap: () {},
+        ),
+      ),
+    );
+    node.requestFocus();
+    await t.pump();
+    expect(node.hasPrimaryFocus, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(GameCard),
+        matching: find.byWidgetPredicate(
+          (w) => w is InkWell && w.focusNode == node,
+        ),
+      ),
+      findsOneWidget,
+    );
+  });
 }
