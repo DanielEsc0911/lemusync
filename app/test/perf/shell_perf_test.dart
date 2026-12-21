@@ -138,6 +138,28 @@ void main() {
     expect(counts[GameCard] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
   });
 
+  testWidgets('Games: typing five characters and a sort change stay bounded', (
+    t,
+  ) async {
+    await start(t, GamesScreen(clock: () => now));
+    link.nextConfigSet = const CallOk(null);
+    final field = find.byKey(const ValueKey('games-search'));
+    final counts = await _count(() async {
+      for (final text in ['g', 'ga', 'gam', 'game', 'game ']) {
+        await t.enterText(field, text);
+        await t.pump();
+      }
+      await t.tap(find.byKey(const ValueKey('games-sort')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Name').last);
+      await t.pumpAndSettle();
+    });
+    // Cells are reused by game id: no card rebuilds, one screen build per step.
+    expect(counts[GameCard] ?? 0, lessThanOrEqualTo(1), reason: '$counts');
+    expect(counts[GamesScreen] ?? 0, lessThanOrEqualTo(8), reason: '$counts');
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('200 Progress events: Home rebuilds the hero at most once', (
     t,
   ) async {

@@ -86,11 +86,11 @@ Order: Task 1 first (gate). Then Tasks 2, 3 and 4 in parallel. Task 5 after Task
 
 **Arb keys (en / es):** `gamesSearchHint` "Search games" / "Buscar juegos"; `gamesSortLabel` "Sort" / "Ordenar"; `gamesSortAttention` "Needs attention first" / "Primero los que requieren atención"; `gamesSortName` "Name" / "Nombre"; `gamesSortSynced` "Last synced" / "Última sincronización"; `gamesSearchNone` "No games match “{query}”" / "Ningún juego coincide con “{query}”"; `gamesSearchClear` "Clear search" / "Borrar búsqueda"; `gamesSortSaveError` "Couldn't save the sort order." / "No se pudo guardar el orden.". `@gamesSearchNone` declares `placeholders.query` (String).
 
-- [ ] **Step 1:** Failing unit tests for `gamesView`: the folding test vectors from config-and-cli, each sort order from D77, ties, never-synced last.
-- [ ] **Step 2:** Implement the view, then the toolbar: a search field and a sort menu, both `LsSize.target` tall with labels. On desktop `Ctrl/Cmd+F` focuses search and Esc in the field clears it. An empty result shows `gamesSearchNone` with **Clear search**.
-- [ ] **Step 3:** Read `ui.games.sort` on open and on resume, write it on change (pattern: `app/lib/screens/settings/language_controller.dart`). An unknown value means `attention`. A write failure shows `gamesSortSaveError` quietly and keeps the chosen order for the session. The order is recomputed only on open, resume, sort change, search change and a change in the set of game ids (D77); a test in `games_screen_test.dart` shows a status change does not reorder and a new game does.
-- [ ] **Step 4:** Goldens; the architect opens every PNG. The perf test adds typing five characters and one sort change.
-- [ ] **Step 5:** `cargo xtask i18n-check` and `just check` green. Commit; tick.
+- [x] **Step 1:** Failing unit tests for `gamesView`: the folding test vectors from config-and-cli, each sort order from D77, ties, never-synced last.
+- [x] **Step 2:** Implement the view, then the toolbar: a search field and a sort menu, both `LsSize.target` tall with labels. On desktop `Ctrl/Cmd+F` focuses search and Esc in the field clears it. An empty result shows `gamesSearchNone` with **Clear search**.
+- [x] **Step 3:** Read `ui.games.sort` on open and on resume, write it on change (pattern: `app/lib/screens/settings/language_controller.dart`). An unknown value means `attention`. A write failure shows `gamesSortSaveError` quietly and keeps the chosen order for the session. The order is recomputed only on open, resume, sort change, search change and a change in the set of game ids (D77); a test in `games_screen_test.dart` shows a status change does not reorder and a new game does.
+- [x] **Step 4:** Goldens; the architect opens every PNG. The perf test adds typing five characters and one sort change.
+- [x] **Step 5:** `cargo xtask i18n-check` and `just check` green. Commit; tick.
 
 ### Task 6: closure
 

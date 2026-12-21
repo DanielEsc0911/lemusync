@@ -57,7 +57,7 @@ fn source_key(source: GameSource) -> &'static str {
 /// Folds text for search (config-and-cli §Commands `games`, "Search folding"): lowercase, then
 /// only these letters change, upper-case forms included: á à â ä ã å → a, é è ê ë → e,
 /// í ì î ï → i, ó ò ô ö õ → o, ú ù û ü → u, ñ → n, ç → c. No Unicode normalization.
-/// The app's Dart `foldSearch` must agree; both suites copy the spec vectors.
+/// The app's Dart `fold` (`app/lib/screens/games/games_view.dart`) must agree; both suites copy the spec vectors.
 pub fn fold(s: &str) -> String {
     s.to_lowercase()
         .chars()

@@ -20,6 +20,7 @@ class GameGridSliver extends StatefulWidget {
     super.key,
     required this.state,
     required this.now,
+    this.games,
     this.onOpen,
     this.onPlay,
     this.selected,
@@ -27,6 +28,9 @@ class GameGridSliver extends StatefulWidget {
 
   final AppState state;
   final DateTime now;
+
+  /// The games to show, in order; null shows `state.games` as they are.
+  final List<dto.GameEntry>? games;
 
   /// Opens a game's detail (the card's tap and Enter). Give a callback with a
   /// stable identity, as cells are reused while their inputs are equal.
@@ -72,7 +76,7 @@ class _GameGridSliverState extends State<GameGridSliver> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final now = widget.now;
-    final games = state.games;
+    final games = widget.games ?? state.games;
     final l = AppLocalizations.of(context);
     final reserveNote = games.any((g) => !g.launchable);
     // Forget cells of games that left the library, so the cache stays the

@@ -23,7 +23,7 @@ Destination builtOrHome(Destination d, [List<Destination>? built]) =>
 
 /// The destinations as bottom bar, rail or sidebar by width (navigation.md,
 /// Adaptive containers). Only the active body is built.
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.current,
@@ -40,7 +40,23 @@ class AppShell extends StatelessWidget {
   final Widget body;
 
   @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  final _find = FindRequests();
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final current = widget.current;
+    final built = widget.built;
+    final onSelect = widget.onSelect;
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
     assert(built.contains(current), '$current is not in the built list');
@@ -48,7 +64,9 @@ class AppShell extends StatelessWidget {
     void select(int i) => onSelect(built[i]);
     final content = FocusTraversalOrder(
       order: const NumericFocusOrder(1),
-      child: FocusTraversalGroup(child: body),
+      child: FocusTraversalGroup(
+        child: FindScope(requests: _find, child: widget.body),
+      ),
     );
 
     final Widget layout;
@@ -101,7 +119,11 @@ class AppShell extends StatelessWidget {
     }
 
     return Shortcuts(
-      shortcuts: {...destinationShortcuts(built), ...syncShortcuts},
+      shortcuts: {
+        ...destinationShortcuts(built),
+        ...syncShortcuts,
+        ...findShortcuts(),
+      },
       child: Actions(
         actions: {
           SyncNowIntent: CallbackAction<SyncNowIntent>(
@@ -109,6 +131,12 @@ class AppShell extends StatelessWidget {
               // No-op unless the daemon is up; never an error dialog.
               final c = AppScope.maybeRead(context);
               if (c != null && c.state.online) c.syncNow();
+              return null;
+            },
+          ),
+          FindIntent: CallbackAction<FindIntent>(
+            onInvoke: (_) {
+              if (current == Destination.games) _find.request();
               return null;
             },
           ),

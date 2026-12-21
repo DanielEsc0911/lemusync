@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -46,3 +47,41 @@ final Map<ShortcutActivator, Intent> syncShortcuts = {
   const SingleActivator(LogicalKeyboardKey.keyR, meta: true):
       const SyncNowIntent(),
 };
+
+/// Ctrl/Cmd+F: focus the Games search field (desktop only).
+class FindIntent extends Intent {
+  const FindIntent();
+}
+
+/// Ctrl+F on Linux and Windows, Cmd+F on macOS. Nothing on Android and iOS,
+/// where there is no hardware shortcut to promise.
+Map<ShortcutActivator, Intent> findShortcuts() =>
+    switch (defaultTargetPlatform) {
+      TargetPlatform.linux || TargetPlatform.windows => {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            const FindIntent(),
+      },
+      TargetPlatform.macOS => {
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+            const FindIntent(),
+      },
+      _ => const {},
+    };
+
+/// Carries a find request from the shell to the screen showing a search field.
+class FindRequests extends ChangeNotifier {
+  void request() => notifyListeners();
+}
+
+/// Hands the shell's [FindRequests] down to its body.
+class FindScope extends InheritedWidget {
+  const FindScope({super.key, required this.requests, required super.child});
+
+  final FindRequests requests;
+
+  static FindRequests? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FindScope>()?.requests;
+
+  @override
+  bool updateShouldNotify(FindScope old) => requests != old.requests;
+}

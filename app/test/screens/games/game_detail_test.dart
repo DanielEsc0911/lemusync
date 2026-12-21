@@ -100,7 +100,7 @@ void main() {
   }
 
   Future<void> open(WidgetTester t) async {
-    await t.tap(find.byType(GameCard).first);
+    await t.tap(find.widgetWithText(GameCard, 'Zelda'));
     await t.pumpAndSettle();
   }
 
@@ -121,7 +121,9 @@ void main() {
 
   testWidgets('Enter on a focused card opens the detail', (t) async {
     await pump(t);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
@@ -130,7 +132,9 @@ void main() {
 
   testWidgets('Back returns focus to the card', (t) async {
     await pump(t);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
@@ -196,7 +200,9 @@ void main() {
 
   testWidgets('Close in the pane returns focus to the card', (t) async {
     await pump(t, width: 1400);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
@@ -455,7 +461,7 @@ void main() {
       t,
     ) async {
       await pump(t, art: 'test/fixtures/art/missing.png', streams: const []);
-      await t.tap(find.byType(GameCard).first);
+      await t.tap(find.widgetWithText(GameCard, 'Zelda'));
       await t.pump();
       await t.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 300)),

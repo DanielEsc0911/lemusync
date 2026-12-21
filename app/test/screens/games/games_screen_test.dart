@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_state.dart';
+import 'package:lemusync/app/call_result.dart';
 import 'package:lemusync/bridge/link/flow_model.dart' show ConflictDto;
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/game_card.dart';
@@ -100,6 +101,9 @@ void main() {
     });
   });
 
+  late FakeDaemonLink lastLink;
+  late AppController lastApp;
+
   Future<void> pump(
     WidgetTester t,
     List<dto.GameEntry> games, {
@@ -107,12 +111,16 @@ void main() {
     double scale = 1,
     String locale = 'en',
     dto.ConnectionState connection = online,
+    void Function(FakeDaemonLink)? setup,
   }) async {
     t.view.physicalSize = Size(width, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final link = FakeDaemonLink();
+    lastLink = link;
+    setup?.call(link);
     final c = AppController(link)..start();
+    lastApp = c;
     addTearDown(c.dispose);
     await feed(
       t,
@@ -269,12 +277,119 @@ void main() {
 
   testWidgets('cards are focusable since 3c (they open the detail)', (t) async {
     await pump(t, [entry('a'), entry('b')]);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await t.pump();
     final focus = FocusManager.instance.primaryFocus;
     expect(
       focus?.context?.findAncestorWidgetOfExactType<GameCard>(),
       isNotNull,
     );
+  });
+
+  group('search and sort', () {
+    List<String> titles(WidgetTester t) => [
+      for (final c in t.widgetList<GameCard>(find.byType(GameCard))) c.title,
+    ];
+    final lib = [
+      entry('a', name: 'Alpha', streams: [100]),
+      entry('b', name: 'Beta', streams: [900]),
+      entry('c', name: 'Gamma'),
+    ];
+
+    testWidgets('saved sort is read on open; unknown means attention', (
+      t,
+    ) async {
+      await pump(
+        t,
+        lib,
+        setup: (l) => l.configValues['ui.games.sort'] = '"synced"',
+      );
+      await t.pumpAndSettle();
+      expect(lastLink.calls, contains('config_get ui.games.sort'));
+      expect(titles(t), ['Beta', 'Alpha', 'Gamma']);
+    });
+
+    testWidgets('typing filters; clear restores; empty shows the message', (
+      t,
+    ) async {
+      await pump(t, lib);
+      await t.enterText(find.byKey(const ValueKey('games-search')), 'bet');
+      await t.pump();
+      expect(titles(t), ['Beta']);
+      await t.enterText(find.byKey(const ValueKey('games-search')), 'zzz');
+      await t.pump();
+      expect(find.text('No games match “zzz”'), findsOneWidget);
+      await t.tap(find.widgetWithText(TextButton, 'Clear search'));
+      await t.pump();
+      expect(titles(t), ['Alpha', 'Beta', 'Gamma']);
+    });
+
+    testWidgets('Esc in the field clears it', (t) async {
+      await pump(t, lib);
+      await t.enterText(find.byKey(const ValueKey('games-search')), 'bet');
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(titles(t), ['Alpha', 'Beta', 'Gamma']);
+    });
+
+    testWidgets('choosing a sort writes it; a failed write is quiet', (
+      t,
+    ) async {
+      await pump(t, lib, setup: (l) => l.nextConfigSet = const CallOk(null));
+      await t.tap(find.byKey(const ValueKey('games-sort')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Last synced').last);
+      await t.pumpAndSettle();
+      expect(lastLink.calls, contains('config_set ui.games.sort synced'));
+      expect(titles(t), ['Beta', 'Alpha', 'Gamma']);
+
+      lastLink.nextConfigSet = const CallFailed(
+        dto.ConnectionState.failed(code: 'x', message: ''),
+      );
+      await t.tap(find.byKey(const ValueKey('games-sort')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Name').last);
+      await t.pumpAndSettle();
+      expect(find.text("Couldn't save the sort order."), findsOneWidget);
+      expect(titles(t), ['Alpha', 'Beta', 'Gamma']);
+    });
+
+    testWidgets('a status change does not reorder; a new game does', (t) async {
+      await pump(t, lib);
+      expect(titles(t), ['Alpha', 'Beta', 'Gamma']);
+      lastLink.nextConflicts = const CallOk([
+        ConflictDto(player: 'p', emulator: 'ryujinx', game: 'c', heads: []),
+      ]);
+      lastLink.emit(
+        dto.LinkEvent.status(status(dto.StateDto.attention, conflicts: 1)),
+      );
+      await t.pump();
+      await lastApp.refreshConflicts();
+      await t.pump();
+      expect(titles(t), ['Alpha', 'Beta', 'Gamma']);
+      lastLink.emit(
+        dto.LinkEvent.games(
+          dto.GamesDto(
+            games: [
+              ...lib,
+              entry('d', name: 'Bravo'),
+            ],
+            recent: const [],
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump();
+      // The new game recomputes the order, so Gamma (in conflict) now leads.
+      expect(titles(t).take(3), ['Gamma', 'Alpha', 'Beta']);
+    });
+
+    testWidgets('200 % text and narrow width: no overflow', (t) async {
+      await pump(t, lib, width: 320, scale: 2);
+      expect(t.takeException(), isNull);
+    });
   });
 }
