@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/design/components/version_timeline.dart';
@@ -70,5 +71,48 @@ void main() {
       find.descendant(of: peek, matching: find.byType(ExcludeSemantics)),
       findsWidgets,
     );
+  });
+
+  testWidgets('tabbing a collapsed timeline never focuses the peek', (t) async {
+    await _pump(
+      t,
+      VersionTimeline(versions: _vs(6), limit: 2, onRestore: (_) {}),
+    );
+    final peek = find.byKey(const ValueKey('timeline-peek'));
+    for (var i = 0; i < 6; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump();
+      final f = FocusManager.instance.primaryFocus;
+      if (f?.context != null) {
+        expect(
+          find.descendant(
+            of: peek,
+            matching: find.byElementPredicate((e) => e == f!.context),
+          ),
+          findsNothing,
+        );
+        expect(
+          f!.context!.findAncestorWidgetOfExactType<ExcludeFocus>(),
+          isNull,
+        );
+      }
+    }
+  });
+
+  testWidgets('two current versions: no crash, first is the head', (t) async {
+    final vs = [
+      for (var i = 0; i < 5; i++)
+        TimelineVersion(
+          id: 'v$i',
+          device: 'dev$i',
+          when: 'w',
+          size: 's',
+          current: i == 0 || i == 3,
+        ),
+    ];
+    await _pump(t, VersionTimeline(versions: vs, limit: 2, onRestore: (_) {}));
+    expect(find.text('dev0'), findsOneWidget);
+    expect(find.text('dev1'), findsOneWidget);
+    expect(find.text('dev3'), findsNothing);
   });
 }

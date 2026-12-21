@@ -157,4 +157,14 @@ void main() {
     await t.pump();
     expect(find.textContaining('dev'), findsNWidgets(10));
   });
+
+  testWidgets('history shrinking to 2 resets the expanded state', (t) async {
+    await _pump(t, [_section('Daniel', _history(10))]);
+    await t.tap(_more(8));
+    await t.pump();
+    await _pump(t, [_section('Daniel', _history(2))]);
+    await _pump(t, [_section('Daniel', _history(10))]);
+    expect(find.textContaining('dev'), findsNWidgets(3));
+    expect(_more(8), findsOneWidget);
+  });
 }

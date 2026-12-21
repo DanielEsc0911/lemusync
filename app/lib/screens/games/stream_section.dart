@@ -57,6 +57,17 @@ class _StreamSectionState extends State<StreamSection> {
   bool _expanded = false;
 
   @override
+  void didUpdateWidget(StreamSection old) {
+    super.didUpdateWidget(old);
+    final h = widget.history;
+    if (_expanded &&
+        h is CallOk<HistoryDto> &&
+        h.value.versions.length <= _shortHistory) {
+      _expanded = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final w = widget;
     final player = w.player;
@@ -156,8 +167,10 @@ class _StreamSectionState extends State<StreamSection> {
                     ),
                 ],
                 limit: _expanded ? null : _shortHistory,
-                onRestore: (t) =>
-                    w.onRestore(value.versions.firstWhere((v) => v.id == t.id)),
+                onRestore: (t) {
+                  final v = value.versions.where((v) => v.id == t.id);
+                  if (v.isNotEmpty) w.onRestore(v.first);
+                },
               ),
               if (value.versions.length > _shortHistory)
                 SliverToBoxAdapter(

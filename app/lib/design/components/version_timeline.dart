@@ -127,27 +127,30 @@ class _Peek extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surface = Theme.of(context).extension<LsColors>()!.surface;
-    return ExcludeSemantics(
+    return ExcludeFocus(
       key: const ValueKey('timeline-peek'),
-      child: IgnorePointer(
-        child: Container(
-          foregroundDecoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                surface.withAlpha(0), // brand-literal-ok: transparent fade stop
-                surface,
-              ],
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: Container(
+            foregroundDecoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  surface.withAlpha(0), // brand-literal-ok: transparent fade stop. Same RGB at alpha 0, not
+                  // Colors.transparent (black at 0), so the gradient has no grey fringe.
+                  surface,
+                ],
+              ),
             ),
-          ),
-          child: ClipRect(
-            child: Align(
-              alignment: Alignment.topCenter,
-              heightFactor: 0.5,
-              child: SizedBox(
-                width: double.infinity,
-                child: _Row(version: version, onRestore: onRestore),
+            child: ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: 0.5,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: _Row(version: version, onRestore: onRestore),
+                ),
               ),
             ),
           ),
