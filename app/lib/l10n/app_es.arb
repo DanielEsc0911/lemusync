@@ -353,6 +353,7 @@
   "artUpload": "Subir imagen…",
   "artUploadHint": "Recomendado: 1280 × 720 (16:9) o más, PNG, JPEG o WebP, menos de 2 MB. Se aceptan hasta 8 MB y 4096 px. Otras proporciones se recortan para encajar.",
   "artUseAutomatic": "Usar automática",
+  "artSameAsCard": "Igual que la tarjeta",
   "artDownloadOff": "Las descargas de imágenes están desactivadas, así que solo se muestran las que ya están en este dispositivo. Aún puedes subir la tuya.",
   "artOpenSettings": "Abrir ajustes avanzados",
   "artHorizontal": "Horizontal",

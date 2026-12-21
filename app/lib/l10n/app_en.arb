@@ -1716,6 +1716,10 @@
   "@artUseAutomatic": {
     "description": "Picker button that clears the chosen image so the automatic one shows."
   },
+  "artSameAsCard": "Same as card",
+  "@artSameAsCard": {
+    "description": "Banner picker button that makes the page banner use the same image as the game card."
+  },
   "artDownloadOff": "Game art downloads are off, so only images already on this device are listed. You can still upload your own.",
   "@artDownloadOff": {
     "description": "Picker note when downloading art is off."

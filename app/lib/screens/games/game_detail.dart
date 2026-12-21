@@ -299,6 +299,28 @@ class _GameDetailState extends State<GameDetail> {
     if (changed) await app.refresh();
   }
 
+  double _menuDx = 0;
+  double _menuWidth = LsSize.breakpointMedium / 2;
+
+  /// Sizes and shifts the menu so it ends at the button's end and stays
+  /// [LsSpace.lg] inside the window, whatever the text scale.
+  void _placeMenu(BuildContext anchor) {
+    final box = anchor.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final screen = MediaQuery.sizeOf(anchor).width;
+    final scale = MediaQuery.textScalerOf(anchor).scale(1);
+    final width = ((LsSize.breakpointMedium / 2) * scale).clamp(
+      0.0,
+      screen - 2 * LsSpace.lg,
+    );
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final right = rect.right.clamp(width + LsSpace.lg, screen - LsSpace.lg);
+    setState(() {
+      _menuWidth = width;
+      _menuDx = right - width - rect.left;
+    });
+  }
+
   /// The three-dot game menu (D79), null until the game is known.
   Widget? _menu(dto.GameEntry? game) {
     if (game == null) return null;
@@ -307,24 +329,36 @@ class _GameDetailState extends State<GameDetail> {
     final rename = widget.onRename;
     final aliases = widget.onAliases;
     final info = widget.onInfo;
+    final itemPad = ButtonStyle(
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: LsSpace.md),
+      ),
+      minimumSize: WidgetStatePropertyAll(Size(_menuWidth, LsSize.target)),
+      maximumSize: WidgetStatePropertyAll(Size(_menuWidth, double.infinity)),
+    );
     return MenuAnchor(
+      alignmentOffset: Offset(_menuDx, 0),
       menuChildren: [
         MenuItemButton(
+          style: itemPad,
           onPressed: _changeBanner,
           child: Text(l.gameMenuChangeBanner),
         ),
         if (rename != null)
           MenuItemButton(
+            style: itemPad,
             onPressed: () => rename(game),
             child: Text(l.gameMenuRename),
           ),
         if (aliases != null)
           MenuItemButton(
+            style: itemPad,
             onPressed: () => aliases(game),
             child: Text(l.gameMenuAliases),
           ),
         if (info != null)
           MenuItemButton(
+            style: itemPad,
             onPressed: () => info(game),
             child: Text(l.gameMenuInfo),
           ),
@@ -335,8 +369,14 @@ class _GameDetailState extends State<GameDetail> {
           minWidth: LsSize.target,
           minHeight: LsSize.target,
         ),
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
+        onPressed: () {
+          if (controller.isOpen) {
+            controller.close();
+            return;
+          }
+          _placeMenu(context);
+          controller.open();
+        },
         icon: Icon(LsIcons.more, semanticLabel: label),
       ),
     );

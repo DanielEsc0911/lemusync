@@ -16,6 +16,7 @@ import 'package:lemusync/design/components/lease_badge.dart';
 import 'package:lemusync/design/icons.dart';
 import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/design/tokens/size.g.dart';
+import 'package:lemusync/design/tokens/space.g.dart';
 import 'package:lemusync/screens/command_line.dart';
 import 'package:lemusync/screens/games/game_detail.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
@@ -538,6 +539,80 @@ void main() {
       }
     }
 
+    for (final (w, where) in [(1400.0, 'pane'), (390.0, 'page')]) {
+      testWidgets('open menu stays inside the window, $where, es 200%', (
+        t,
+      ) async {
+        await pump(t, width: w, locale: 'es', streams: const []);
+        await t.pumpWidget(
+          harness(
+            c,
+            GameDetail(
+              emulator: 'ryujinx',
+              gameKey: 'botw',
+              clock: () => now,
+              onClose: where == 'pane' ? () {} : null,
+              showTitle: where == 'pane',
+              onRename: (_) {},
+              onAliases: (_) {},
+              onInfo: (_) {},
+            ),
+            width: w,
+            height: 900,
+            locale: 'es',
+            scale: 2,
+          ),
+        );
+        await t.pump();
+        await t.tap(find.byIcon(LsIcons.more));
+        await t.pumpAndSettle();
+        final menu = t.getRect(
+          find
+              .ancestor(
+                of: find.byType(MenuItemButton).first,
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(menu.right, lessThanOrEqualTo(w - LsSpace.lg));
+        expect(menu.left, greaterThanOrEqualTo(LsSpace.lg));
+      });
+    }
+
+    testWidgets('arrow down moves between items; Space opens the menu', (
+      t,
+    ) async {
+      await pump(t, width: 1400, streams: const []);
+      await t.pumpWidget(
+        harness(
+          c,
+          GameDetail(
+            emulator: 'ryujinx',
+            gameKey: 'botw',
+            clock: () => now,
+            onClose: () {},
+            onRename: (_) {},
+            onAliases: (_) {},
+            onInfo: (_) {},
+          ),
+          width: 1400,
+          height: 900,
+        ),
+      );
+      await t.pump();
+      Focus.of(t.element(find.byIcon(LsIcons.more))).requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.space);
+      await t.pumpAndSettle();
+      expect(find.byType(MenuItemButton), findsWidgets);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump();
+      expect(_focusedItem(), 'Change banner…');
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump();
+      expect(_focusedItem(), 'Rename…');
+    });
+
     testWidgets('the page keeps the menu in the body, not the app bar', (
       t,
     ) async {
@@ -665,4 +740,12 @@ void main() {
       expect(link.gamesCalls, greaterThan(0));
     });
   });
+}
+
+/// The label of the focused menu item, or null.
+String? _focusedItem() {
+  final item = FocusManager.instance.primaryFocus?.context
+      ?.findAncestorWidgetOfExactType<MenuItemButton>();
+  final child = item?.child;
+  return child is Text ? child.data : null;
 }

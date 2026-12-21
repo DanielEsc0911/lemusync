@@ -120,7 +120,8 @@ class _ArtPickerState extends State<ArtPicker> {
     dto.ConnectionState_Failed(code: 'art_not_found') => l.artErrorNotFound,
     dto.ConnectionState_Failed(code: 'art_network') => l.artErrorNetwork,
     dto.ConnectionState_Failed(code: 'art_io') => l.artErrorIo,
-    dto.ConnectionState_Failed(code: 'config_unknown_key') =>
+    dto.ConnectionState_Failed(code: 'usage', :final message)
+        when message.startsWith('config_unknown_key') =>
       l.artErrorOldDaemon,
     _ => l.artErrorOther,
   };
@@ -319,7 +320,9 @@ class _ArtPickerState extends State<ArtPicker> {
                                     banner: widget.banner,
                                   ),
                                 ),
-                          child: Text(l.artUseAutomatic),
+                          child: Text(
+                            widget.banner ? l.artSameAsCard : l.artUseAutomatic,
+                          ),
                         ),
                         if (widget.banner)
                           OutlinedButton(
