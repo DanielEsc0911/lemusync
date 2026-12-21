@@ -48,7 +48,7 @@ The inventory grows with the code. Each component gets a widget test and goldens
 | `PlayerAvatar`, `DeviceChip` | Who and where. `DeviceChip` is built (icon, name, "This device" in words, wraps at 200%); `PlayerAvatar` is not yet |
 | `LeaseBadge` | "In use on Desktop · 2 min"; a stale lease (not live) changes icon and says "(not responding)" in words |
 | `ConflictCompare` | Side-by-side heads with metadata and choose action (side by side for exactly two heads from 600 dp, stacked otherwise; optional full-width `footer` slot) |
-| `VersionTimeline` | History with restore, newest first, built lazily; the current version is marked. `SliverVersionTimeline` is the sliver form for pages with several timelines; each Restore is labelled with device and time |
+| `VersionTimeline` | History with restore, newest first, built lazily; the current version is marked; an optional `limit` shows that many rows plus a half-height faded peek row, never hiding the current version ([D79](../../decisions.md#d79-the-game-menu-and-the-short-history-2026-12-21)). `SliverVersionTimeline` is the sliver form for pages with several timelines; each Restore is labelled with device and time |
 | `ConfirmDialog` | The one confirmation of the app; Cancel has the focus first, `destructive` colours the confirm as danger |
 | `PathField` | Power-user path input: shows the resolved path, grant state and validation |
 | `BackendCard` | Storage provider, health, capabilities |

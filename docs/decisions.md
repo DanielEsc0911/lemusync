@@ -237,3 +237,20 @@ The tinted tile covers the 2:1 image area plus the title slot below it (one bloc
 - **Saved** in the local key `ui.games.sort = "attention" | "name" | "synced"` ([config-and-cli §Config file](specs/config-and-cli.md#config-file)). The Games screen reads it on open and on resume, like the other `ui.*` keys; there is no live watch.
 - **CLI:** `lemusync games --search <text> [--json]` filters the same way over display name and key only (no alias matching, for parity with the app); the CLI order stays by emulator then key, since `games` is offline and has no sync times. The sort is reachable through `config get/set ui.games.sort` (P5).
 - Rejected: sorting in the daemon (a wire change for a view choice, P1); saving the search text (surprising on the next open); NFD normalization (no Dart support without a new package). See [navigation §Destinations](specs/ui/navigation.md#destinations).
+
+### D78 The game page banner has its own image, separate from the card (2026-12-21)
+- **Key:** `art.banner.<emulator>.<game>` = a candidate id, `custom` or `none`, device-local like `art.choice.*` ([D72](#d72-art-is-local-to-each-device-in-data_dirart-2026-12-20)). Unset means the banner shows the card's image.
+- **Upload:** goes to `art/banner/<emulator>/<game>.<ext>` with the same checks as a card upload ([D73](#d73-image-limits-2026-12-20), no-symlink open, atomic write).
+- **Candidates:** the banner's candidates are the card's cached candidates, so nothing is downloaded twice.
+- **Display:** `none` shows the page's no-art layout while the card keeps its image. A banner file that is missing or fails to load falls back to the no-art layout too, never to the card image.
+- **`GameInfo.banner`:** the resolved file, found by `stat` only; `None` for `none`.
+- **Old daemons:** an older daemon refuses `config set art.banner.*` with `config_unknown_key`; the picker shows that error, localized, and nothing changes. An older daemon never sends `GameInfo.banner`, so the app shows the card image, which is the old behaviour.
+- **One root:** `banner_path_for` and the bridge's banner import use the same art root as the card art (`art_root_of`; `HOSTED_ART_ROOT` on Android), so an imported banner is where `GameInfo.banner` points.
+- Rejected: one shared image for card and banner (the user wants them separate); a `none` value for the card (cards always have the title-on-tint fallback, [D76](#d76-a-card-without-art-shows-its-title-on-one-of-six-tints-2026-12-20)). See [game-art](specs/ui/game-art.md#choice-and-custom-images).
+
+### D79 The game menu and the short history (2026-12-21)
+- **Menu:** one three-dot `MenuAnchor` button in the page header, in the banner's trailing slot or the no-art title row, next to Close, in the same place in the side pane and the pushed page (F3). Items in order: **Change banner…**, **Rename…**, **Aliases…**, **Game info**. It replaces the **Change image** buttons.
+- **Menu accessibility:** the button is `LsSize.target`, has a tooltip and the semantics label "More options for {game}", and works by keyboard (Enter/Space opens, arrows move, Esc closes and returns focus).
+- **Short history:** a player's history with more than 2 versions shows the 2 newest, then the 3rd clipped to about half its height under a `foregroundDecoration` gradient that fades it from transparent to the page surface (excluded from semantics, ignores pointers). Under it is **Show more (N)**, N being the hidden versions; expanded, every version shows with **Show less**.
+- **Rules:** no `Opacity` or `ShaderMask` in scrolling content ([design-system §Performance](specs/ui/design-system.md#performance)). Each stream expands on its own and resets when the page closes. Collapsed, never more than 2 full rows plus the peek. The current (head) version is never hidden: if it is not among the 2 newest, the 2 full rows are the newest version and the head, and the peek is the next newest not shown.
+- Rejected: a fixed-height inner scroll (nested scrolling, jank on touch); paging. See [navigation §Restore a version](specs/ui/navigation.md#restore-a-version), [design-system §Components](specs/ui/design-system.md#components).

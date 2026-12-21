@@ -81,9 +81,9 @@ Each task gets a builder, then a ruthless reviewer, then a fixer only if the rev
 
 **Files:** Modify `docs/decisions.md` (D78, D79), `docs/specs/ui/game-art.md` (§Cache layout: `art/banner/`; §Choice and custom images: `art.banner.*`; §UI: the header uses the banner, the menu replaces **Change image**, the picker has a banner mode with **No banner**), `docs/specs/ui/navigation.md` (§Change a game's image → "Change a game's banner" via the menu, plus Rename, Aliases and Game info flows; §Adaptive containers: the resize behaviour across 600 dp too; §Restore a version: the short history), `docs/specs/config-and-cli.md` (§Config file `art.banner.*`; §Commands game art: `--banner`, `--none`; settable keys table), `docs/specs/ui/design-system.md` §Components (`VersionTimeline` limit and peek), `docs/specs/i18n.md` §Terminology (banner = "portada", alias = "alias", game info = "información del juego", show more/less = "ver más"/"ver menos").
 
-- [ ] **Step 1:** Write D78 and D79 as above, with their Rejected lines.
-- [ ] **Step 2:** Update the specs. State each fact once and link to it.
-- [ ] **Step 3:** `cargo xtask docs-check` and `just check` green. Commit and tick.
+- [x] **Step 1:** Write D78 and D79 as above, with their Rejected lines.
+- [x] **Step 2:** Update the specs. State each fact once and link to it.
+- [x] **Step 3:** `cargo xtask docs-check` and `just check` green. Commit and tick.
 
 ### Task 2: resize between pushed page and side pane
 
