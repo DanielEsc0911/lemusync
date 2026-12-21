@@ -164,17 +164,21 @@ pub(crate) async fn games(link: &Link) -> Result<GamesDto, ConnectionState> {
     Ok(GamesDto {
         games: library(&status, &games)
             .iter()
-            .map(|e| {
-                let mut g = GameEntry::from(e);
-                g.art = g.art.filter(|a| art_inside(root.as_deref(), a));
-                g
-            })
+            .map(|e| shown(e, root.as_deref()))
             .collect(),
         recent: recent(&status, &games)
             .iter()
             .map(RecentDto::from)
             .collect(),
     })
+}
+
+/// The entry for Dart: image paths only when they are inside the art root (B2).
+fn shown(e: &lemusync_engine::LibraryEntry, root: Option<&std::path::Path>) -> GameEntry {
+    let mut g = GameEntry::from(e);
+    g.art = g.art.filter(|a| art_inside(root, a));
+    g.banner = g.banner.filter(|a| art_inside(root, a));
+    g
 }
 
 /// Is `art` a path under `root`, with no `..` in it?
@@ -225,6 +229,28 @@ mod tests {
         assert!(!art_inside(Some(root), "/data/art/../secret.png"));
         assert!(!art_inside(None, "/data/art/cache/k.png"));
     }
+    #[test]
+    fn banner_outside_the_root_is_dropped() {
+        let root = std::path::Path::new("/data/art");
+        let entry = |b: &str| LibraryEntry {
+            emulator: "e".into(),
+            key: "k".into(),
+            name: None,
+            launchable: false,
+            art: None,
+            path: None,
+            source: None,
+            aliases: vec![],
+            banner: Some(b.into()),
+            streams: vec![],
+        };
+        let ok = shown(&entry("/data/art/banner/e/k.png"), Some(root));
+        assert_eq!(ok.banner.as_deref(), Some("/data/art/banner/e/k.png"));
+        assert_eq!(shown(&entry("/etc/passwd"), Some(root)).banner, None);
+        assert_eq!(shown(&entry("/data/art/../x.png"), Some(root)).banner, None);
+        assert_eq!(shown(&entry("/data/art/banner/k.png"), None).banner, None);
+    }
+    use lemusync_engine::LibraryEntry;
     use std::path::PathBuf;
     use std::sync::Arc;
     use tokio::sync::Semaphore;
@@ -418,7 +444,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn games_follow_the_engines_order_without_any_path() {
+    async fn games_follow_the_engines_order_and_only_show_the_game_path() {
         let fake = Fake::start(Script::default());
         let dto = games(&fake.link).await.expect("games");
         let keys: Vec<&str> = dto.games.iter().map(|g| g.key.as_str()).collect();
@@ -444,7 +470,10 @@ mod tests {
             .map(|r| (r.key.as_str(), r.player.as_str()))
             .collect();
         assert_eq!(recent, [("aa", "Ana"), ("aa", "Ben")]);
-        assert!(!format!("{dto:?}").contains("/secret"));
+        // The game file path is shown (game info); grants and the base stay hidden.
+        assert_eq!(dto.games[0].path.as_deref(), Some("/secret/games/aa.rpx"));
+        let text = format!("{dto:?}");
+        assert!(!text.contains("/secret/grant") && !text.contains("/secret/base"));
         let _ = (status_report(), games_report());
     }
 

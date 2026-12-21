@@ -175,8 +175,12 @@ Future<ArtFetchDto> artFetch({
 Future<ArtListingDto> artListing({
   required String emulator,
   required String key,
-}) =>
-    RustLib.instance.api.crateApiDaemonArtListing(emulator: emulator, key: key);
+  required bool banner,
+}) => RustLib.instance.api.crateApiDaemonArtListing(
+  emulator: emulator,
+  key: key,
+  banner: banner,
+);
 
 /// Imports the user's own image for a game and picks it.
 ///
@@ -186,10 +190,12 @@ Future<void> artImport({
   required String emulator,
   required String key,
   required String path,
+  required bool banner,
 }) => RustLib.instance.api.crateApiDaemonArtImport(
   emulator: emulator,
   key: key,
   path: path,
+  banner: banner,
 );
 
 /// Picks an image for a game (`id`: a candidate id or `custom`), or `None` for automatic.
@@ -200,10 +206,12 @@ Future<void> artChoose({
   required String emulator,
   required String key,
   String? id,
+  required bool banner,
 }) => RustLib.instance.api.crateApiDaemonArtChoose(
   emulator: emulator,
   key: key,
   id: id,
+  banner: banner,
 );
 
 /// Creates the repo with a new passphrase (setup). The recovery key in the result is shown

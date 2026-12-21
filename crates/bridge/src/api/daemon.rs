@@ -330,9 +330,13 @@ pub async fn art_fetch(
 ///
 /// # Errors
 /// As [`art_fetch`].
-pub async fn art_listing(emulator: String, key: String) -> Result<ArtListingDto, ConnectionState> {
+pub async fn art_listing(
+    emulator: String,
+    key: String,
+    banner: bool,
+) -> Result<ArtListingDto, ConnectionState> {
     let root = art_root().map_err(|e| art_failed(&e))?;
-    art::listing_of(&Link::default_socket(), &root, &emulator, &key).await
+    art::listing_of(&Link::default_socket(), &root, &emulator, &key, banner).await
 }
 
 /// Imports the user's own image for a game and picks it.
@@ -343,9 +347,18 @@ pub async fn art_import(
     emulator: String,
     key: String,
     path: String,
+    banner: bool,
 ) -> Result<(), ConnectionState> {
     let root = art_root().map_err(|e| art_failed(&e))?;
-    art::import(&Link::default_socket(), &root, &emulator, &key, &path).await
+    art::import(
+        &Link::default_socket(),
+        &root,
+        &emulator,
+        &key,
+        &path,
+        banner,
+    )
+    .await
 }
 
 /// Picks an image for a game (`id`: a candidate id or `custom`), or `None` for automatic.
@@ -356,6 +369,7 @@ pub async fn art_choose(
     emulator: String,
     key: String,
     id: Option<String>,
+    banner: bool,
 ) -> Result<(), ConnectionState> {
     let root = art_root().map_err(|e| art_failed(&e))?;
     art::choose(
@@ -364,6 +378,7 @@ pub async fn art_choose(
         &emulator,
         &key,
         id.as_deref(),
+        banner,
     )
     .await
 }

@@ -36,6 +36,7 @@ const entry = dto.GameEntry(
   emulator: 'e',
   key: 'k',
   launchable: true,
+  aliases: [],
   streams: [],
 );
 const recent = dto.RecentDto(

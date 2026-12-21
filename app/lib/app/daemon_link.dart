@@ -143,14 +143,30 @@ abstract interface class DaemonLink {
   });
 
   /// The images on disk for one game and the selected one. No network.
-  Future<CallResult<ArtListingDto>> artListing(String emulator, String key);
+  /// With [banner], the page banner's listing and choice.
+  Future<CallResult<ArtListingDto>> artListing(
+    String emulator,
+    String key, {
+    bool banner = false,
+  });
 
-  /// Imports the user's own image file for a game and picks it.
-  Future<CallResult<void>> artImport(String emulator, String key, String path);
+  /// Imports the user's own image file for a game and picks it ([banner]: for
+  /// the page banner, not the card).
+  Future<CallResult<void>> artImport(
+    String emulator,
+    String key,
+    String path, {
+    bool banner = false,
+  });
 
   /// Picks an image of a game ([id]: a candidate id or `custom`); null goes
-  /// back to automatic.
-  Future<CallResult<void>> artChoose(String emulator, String key, String? id);
+  /// back to automatic. `none` is only valid with [banner].
+  Future<CallResult<void>> artChoose(
+    String emulator,
+    String key,
+    String? id, {
+    bool banner = false,
+  });
 
   /// A play session. It starts when [PlaySession.updates] is listened to.
   PlaySession play({
@@ -365,19 +381,33 @@ final class FrbDaemonLink implements DaemonLink {
   }) => guard(() => frb.artFetch(emulator: emulator, key: key, all: all));
 
   @override
-  Future<CallResult<ArtListingDto>> artListing(String emulator, String key) =>
-      guard(() => frb.artListing(emulator: emulator, key: key));
+  Future<CallResult<ArtListingDto>> artListing(
+    String emulator,
+    String key, {
+    bool banner = false,
+  }) =>
+      guard(() => frb.artListing(emulator: emulator, key: key, banner: banner));
 
   @override
   Future<CallResult<void>> artImport(
     String emulator,
     String key,
-    String path,
-  ) => guard(() => frb.artImport(emulator: emulator, key: key, path: path));
+    String path, {
+    bool banner = false,
+  }) => guard(
+    () =>
+        frb.artImport(emulator: emulator, key: key, path: path, banner: banner),
+  );
 
   @override
-  Future<CallResult<void>> artChoose(String emulator, String key, String? id) =>
-      guard(() => frb.artChoose(emulator: emulator, key: key, id: id));
+  Future<CallResult<void>> artChoose(
+    String emulator,
+    String key,
+    String? id, {
+    bool banner = false,
+  }) => guard(
+    () => frb.artChoose(emulator: emulator, key: key, id: id, banner: banner),
+  );
 
   @override
   PlaySession play({

@@ -131,6 +131,7 @@ abstract class RustLibApi extends BaseApi {
     required String emulator,
     required String key,
     String? id,
+    required bool banner,
   });
 
   Future<ArtFetchDto> crateApiDaemonArtFetch({
@@ -143,11 +144,13 @@ abstract class RustLibApi extends BaseApi {
     required String emulator,
     required String key,
     required String path,
+    required bool banner,
   });
 
   Future<ArtListingDto> crateApiDaemonArtListing({
     required String emulator,
     required String key,
+    required bool banner,
   });
 
   Future<void> crateApiDaemonBackendAddFs({required String path});
@@ -562,6 +565,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String emulator,
     required String key,
     String? id,
+    required bool banner,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -570,6 +574,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(emulator, serializer);
           sse_encode_String(key, serializer);
           sse_encode_opt_String(id, serializer);
+          sse_encode_bool(banner, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -582,7 +587,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_connection_state,
         ),
         constMeta: kCrateApiDaemonArtChooseConstMeta,
-        argValues: [emulator, key, id],
+        argValues: [emulator, key, id, banner],
         apiImpl: this,
       ),
     );
@@ -590,7 +595,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiDaemonArtChooseConstMeta => const TaskConstMeta(
     debugName: "art_choose",
-    argNames: ["emulator", "key", "id"],
+    argNames: ["emulator", "key", "id", "banner"],
   );
 
   @override
@@ -634,6 +639,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String emulator,
     required String key,
     required String path,
+    required bool banner,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -642,6 +648,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(emulator, serializer);
           sse_encode_String(key, serializer);
           sse_encode_String(path, serializer);
+          sse_encode_bool(banner, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -654,7 +661,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_connection_state,
         ),
         constMeta: kCrateApiDaemonArtImportConstMeta,
-        argValues: [emulator, key, path],
+        argValues: [emulator, key, path, banner],
         apiImpl: this,
       ),
     );
@@ -662,13 +669,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiDaemonArtImportConstMeta => const TaskConstMeta(
     debugName: "art_import",
-    argNames: ["emulator", "key", "path"],
+    argNames: ["emulator", "key", "path", "banner"],
   );
 
   @override
   Future<ArtListingDto> crateApiDaemonArtListing({
     required String emulator,
     required String key,
+    required bool banner,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -676,6 +684,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(emulator, serializer);
           sse_encode_String(key, serializer);
+          sse_encode_bool(banner, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -688,7 +697,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_connection_state,
         ),
         constMeta: kCrateApiDaemonArtListingConstMeta,
-        argValues: [emulator, key],
+        argValues: [emulator, key, banner],
         apiImpl: this,
       ),
     );
@@ -696,7 +705,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiDaemonArtListingConstMeta => const TaskConstMeta(
     debugName: "art_listing",
-    argNames: ["emulator", "key"],
+    argNames: ["emulator", "key", "banner"],
   );
 
   @override
@@ -1905,15 +1914,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   GameEntry dco_decode_game_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return GameEntry(
       emulator: dco_decode_String(arr[0]),
       key: dco_decode_String(arr[1]),
       name: dco_decode_opt_String(arr[2]),
       launchable: dco_decode_bool(arr[3]),
       art: dco_decode_opt_String(arr[4]),
-      streams: dco_decode_list_player_stream_dto(arr[5]),
+      path: dco_decode_opt_String(arr[5]),
+      source: dco_decode_opt_String(arr[6]),
+      aliases: dco_decode_list_String(arr[7]),
+      banner: dco_decode_opt_String(arr[8]),
+      streams: dco_decode_list_player_stream_dto(arr[9]),
     );
   }
 
@@ -2954,6 +2967,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_opt_String(deserializer);
     var var_launchable = sse_decode_bool(deserializer);
     var var_art = sse_decode_opt_String(deserializer);
+    var var_path = sse_decode_opt_String(deserializer);
+    var var_source = sse_decode_opt_String(deserializer);
+    var var_aliases = sse_decode_list_String(deserializer);
+    var var_banner = sse_decode_opt_String(deserializer);
     var var_streams = sse_decode_list_player_stream_dto(deserializer);
     return GameEntry(
       emulator: var_emulator,
@@ -2961,6 +2978,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: var_name,
       launchable: var_launchable,
       art: var_art,
+      path: var_path,
+      source: var_source,
+      aliases: var_aliases,
+      banner: var_banner,
       streams: var_streams,
     );
   }
@@ -4207,6 +4228,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.name, serializer);
     sse_encode_bool(self.launchable, serializer);
     sse_encode_opt_String(self.art, serializer);
+    sse_encode_opt_String(self.path, serializer);
+    sse_encode_opt_String(self.source, serializer);
+    sse_encode_list_String(self.aliases, serializer);
+    sse_encode_opt_String(self.banner, serializer);
     sse_encode_list_player_stream_dto(self.streams, serializer);
   }
 
