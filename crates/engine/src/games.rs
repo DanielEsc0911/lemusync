@@ -886,6 +886,14 @@ impl Engine {
                         self.art_choice(&g.emulator, &g.key),
                     )
                     .map(|p| p.display().to_string());
+                    let banner = crate::art::banner_path_for(
+                        &art_root,
+                        &g.emulator,
+                        &g.key,
+                        self.banner_choice(&g.emulator, &g.key),
+                        self.art_choice(&g.emulator, &g.key),
+                    )
+                    .map(|p| p.display().to_string());
                     GameInfo {
                         aliases: self
                             .config
@@ -900,6 +908,7 @@ impl Engine {
                         path: g.path.map(|p| p.display().to_string()),
                         source: g.source,
                         art,
+                        banner,
                     }
                 })
                 .collect(),

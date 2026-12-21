@@ -120,6 +120,7 @@ pub(crate) fn games_report() -> GamesReport {
         source: GameSource::Scan,
         aliases: vec![],
         art: None,
+        banner: None,
     };
     GamesReport {
         api_version: lemusync_api::API_VERSION,

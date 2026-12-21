@@ -335,6 +335,10 @@ mod tests {
             name: None,
             launchable: true,
             art: Some("/a/art/cache/e/k.png".into()),
+            path: None,
+            source: None,
+            aliases: vec![],
+            banner: None,
             streams: vec![lemusync_engine::PlayerStream {
                 player: "p".into(),
                 game: "k".into(),

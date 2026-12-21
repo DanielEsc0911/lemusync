@@ -630,6 +630,7 @@ mod tests {
                     emulator: "dolphin".into(),
                     key: "01-gz2e".into(),
                     choice: Some("custom".into()),
+                    banner_choice: None,
                     candidates: vec![ArtCandidateInfo {
                         id: "libretro-title".into(),
                         orientation: ArtOrientation::Horizontal,

@@ -173,6 +173,7 @@ mod tests {
                 emulator: "dolphin".into(),
                 key: "01-gz2e".into(),
                 choice: None,
+                banner_choice: None,
                 candidates: vec![ArtCandidateInfo {
                     id: "libretro-title".into(),
                     orientation: lemusync_api::ArtOrientation::Horizontal,

@@ -13,8 +13,9 @@ use common::env;
 use lemusync_core::art::Orientation;
 use lemusync_engine::Engine;
 use lemusync_engine::art::{
-    ArtCode, ArtError, ArtFetcher, ArtGamePlan, FetchFuture, FetchMode, art_path_for, fetch_plan,
-    import_custom, listing,
+    ArtCode, ArtError, ArtFetcher, ArtGamePlan, FetchFuture, FetchMode, art_path_for,
+    banner_path_for, fetch_plan, import_banner, import_custom, listing, listing_banner,
+    valid_banner_choice, valid_choice,
 };
 
 const STEM: &str = "Legend of Zelda, The - Twilight Princess (USA)";
@@ -92,7 +93,7 @@ impl ArtFetcher for Slow {
 }
 
 struct Pc {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     root: PathBuf,
     engine: Engine,
 }
@@ -110,11 +111,7 @@ fn pc() -> Pc {
         )
         .unwrap();
     let root = engine.art_plan(None).unwrap().root;
-    Pc {
-        _dir: dir,
-        root,
-        engine,
-    }
+    Pc { dir, root, engine }
 }
 
 fn set(pc: &mut Pc, key: &str, value: &str) {
@@ -564,4 +561,258 @@ async fn urls_off_the_allowlist_are_never_requested() {
     assert_eq!(report.failed.len(), 5);
     assert!(report.failed.iter().all(|f| f.code == ArtCode::Network));
     assert!(!pc.root.join("cache").exists(), "no .miss marker");
+}
+
+// ---- Banner (D78) ----
+
+fn put_banner(pc: &Pc, name: &str, bytes: &[u8]) -> PathBuf {
+    let dir = pc.root.join("banner").join("dolphin");
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join(name);
+    std::fs::write(&p, bytes).unwrap();
+    p
+}
+
+fn put_cached(pc: &Pc, id: &str, w: u32, h: u32) -> PathBuf {
+    let p = cached(&pc.root, id, "png");
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, png(w, h)).unwrap();
+    p
+}
+
+fn banner_of(pc: &Pc) -> Option<String> {
+    pc.engine.games_report().unwrap().games[0].banner.clone()
+}
+
+fn art_of(pc: &Pc) -> Option<String> {
+    pc.engine.games_report().unwrap().games[0].art.clone()
+}
+
+#[test]
+fn an_unset_banner_follows_the_card() {
+    let pc = pc();
+    let card = put_cached(&pc, "libretro-title", 640, 360);
+    assert_eq!(banner_of(&pc).as_deref(), card.to_str());
+    assert_eq!(banner_of(&pc), art_of(&pc));
+    assert_eq!(
+        banner_path_for(&pc.root, "dolphin", KEY, None, None),
+        Some(card)
+    );
+}
+
+#[test]
+fn none_hides_the_banner_but_not_the_card() {
+    let mut pc = pc();
+    put_cached(&pc, "libretro-title", 640, 360);
+    set(&mut pc, &format!("art.banner.dolphin.{KEY}"), "none");
+    assert_eq!(banner_of(&pc), None);
+    assert!(art_of(&pc).is_some());
+    assert_eq!(game_plan(&pc).banner_choice.as_deref(), Some("none"));
+}
+
+#[test]
+fn a_candidate_banner_is_that_cached_file() {
+    let mut pc = pc();
+    put_cached(&pc, "libretro-title", 640, 360);
+    let boxart = put_cached(&pc, "libretro-boxart", 300, 400);
+    set(
+        &mut pc,
+        &format!("art.banner.dolphin.{KEY}"),
+        "libretro-boxart",
+    );
+    assert_eq!(banner_of(&pc).as_deref(), boxart.to_str());
+    assert_ne!(banner_of(&pc), art_of(&pc));
+}
+
+#[test]
+fn a_custom_banner_is_the_banner_file_never_the_card_custom() {
+    let mut pc = pc();
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("m.png");
+    std::fs::write(&src, png(1280, 720)).unwrap();
+    let card_custom = import_custom(&pc.root, "dolphin", KEY, &src).unwrap();
+    set(&mut pc, &format!("art.choice.dolphin.{KEY}"), "custom");
+    set(&mut pc, &format!("art.banner.dolphin.{KEY}"), "custom");
+    // No banner file yet: nothing, not the card's custom file.
+    assert_eq!(banner_of(&pc), None);
+    let dest = import_banner(&pc.root, "dolphin", KEY, &src).unwrap();
+    assert_eq!(
+        dest,
+        pc.root
+            .join("banner")
+            .join("dolphin")
+            .join(format!("{KEY}.png"))
+    );
+    assert_eq!(banner_of(&pc).as_deref(), dest.to_str());
+    assert_ne!(banner_of(&pc).as_deref(), card_custom.to_str());
+    assert_eq!(art_of(&pc).as_deref(), card_custom.to_str());
+    let l = listing_banner(&pc.root, &game_plan(&pc));
+    assert_eq!(l.selected.as_deref(), Some("custom"));
+    assert_eq!(l.items[0].id, "custom");
+    assert_eq!(l.items[0].path, dest);
+}
+
+#[test]
+fn a_missing_chosen_banner_is_none_not_the_card() {
+    let mut pc = pc();
+    put_cached(&pc, "libretro-title", 640, 360);
+    set(
+        &mut pc,
+        &format!("art.banner.dolphin.{KEY}"),
+        "gametdb-cover",
+    );
+    assert!(art_of(&pc).is_some());
+    assert_eq!(banner_of(&pc), None);
+    set(&mut pc, &format!("art.banner.dolphin.{KEY}"), "custom");
+    assert_eq!(banner_of(&pc), None);
+}
+
+#[test]
+fn banner_config_keys_validate_and_leave_the_file_untouched_on_refusal() {
+    let mut pc = pc();
+    let key = format!("art.banner.dolphin.{KEY}");
+    set(&mut pc, &key, "none");
+    assert_eq!(pc.engine.config_get(&key).unwrap(), "none");
+    set(&mut pc, &key, "libretro-boxart");
+    let file = pc.dir.path().join("config/lemusync/config.toml");
+    let file = if file.exists() {
+        file
+    } else {
+        walk_find(pc.dir.path(), "config.toml").expect("config.toml")
+    };
+    let before = std::fs::read(&file).unwrap();
+    for bad in ["bogus", "", "None2"] {
+        assert_eq!(code(pc.engine.config_set(&key, &[bad.into()])), "usage");
+    }
+    for k in [
+        "art.banner.nope.abc",
+        "art.banner.dolphin.A/B",
+        "art.banner.dolphin",
+    ] {
+        assert!(pc.engine.config_set(k, &["none".into()]).is_err(), "{k}");
+    }
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    // `none` is a banner value only.
+    assert!(
+        pc.engine
+            .config_set(&format!("art.choice.dolphin.{KEY}"), &["none".into()])
+            .is_err()
+    );
+    assert!(valid_banner_choice("none") && valid_banner_choice("custom"));
+    assert!(!valid_choice("none") && !valid_banner_choice("x"));
+    pc.engine.config_unset(&key).unwrap();
+    assert_eq!(pc.engine.config_get(&key).unwrap(), serde_json::Value::Null);
+}
+
+fn walk_find(dir: &Path, name: &str) -> Option<PathBuf> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            if let Some(f) = walk_find(&p, name) {
+                return Some(f);
+            }
+        } else if p.file_name().is_some_and(|n| n == name) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+#[test]
+fn a_banner_import_leaves_the_card_custom_alone_and_replaces_other_extensions() {
+    let pc = pc();
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("m.png");
+    std::fs::write(&src, png(1280, 720)).unwrap();
+    import_banner(&pc.root, "dolphin", KEY, &src).unwrap();
+    assert!(!pc.root.join("custom").exists());
+    let stale = put_banner(&pc, &format!("{KEY}.jpg"), b"old");
+    import_banner(&pc.root, "dolphin", KEY, &src).unwrap();
+    assert!(!stale.exists());
+    for (e, k) in [("nope", KEY), ("dolphin", "a/b"), ("dolphin", "../x")] {
+        assert_eq!(code(import_banner(&pc.root, e, k, &src)), "art_bad_game");
+    }
+    let text = tmp.path().join("a.png");
+    std::fs::write(&text, b"hello").unwrap();
+    assert_eq!(
+        code(import_banner(&pc.root, "dolphin", KEY, &text)),
+        "art_bad_image"
+    );
+    let mut big = png(10, 10);
+    big.resize(9 * 1024 * 1024, 0);
+    let bigp = tmp.path().join("big.png");
+    std::fs::write(&bigp, big).unwrap();
+    assert_eq!(
+        code(import_banner(&pc.root, "dolphin", KEY, &bigp)),
+        "art_too_large"
+    );
+    #[cfg(unix)]
+    {
+        let link = tmp.path().join("link.png");
+        std::os::unix::fs::symlink(&src, &link).unwrap();
+        assert_eq!(
+            code(import_banner(&pc.root, "dolphin", KEY, &link)),
+            "art_bad_image"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_banner_dir_is_refused() {
+    let pc = pc();
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("m.png");
+    std::fs::write(&src, png(1280, 720)).unwrap();
+    let elsewhere = tmp.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::create_dir_all(pc.root.join("banner")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, pc.root.join("banner").join("dolphin")).unwrap();
+    assert!(import_banner(&pc.root, "dolphin", KEY, &src).is_err());
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
+    // And a banner file reached through it is never shown.
+    std::fs::write(elsewhere.join(format!("{KEY}.png")), png(10, 10)).unwrap();
+    assert_eq!(
+        banner_path_for(&pc.root, "dolphin", KEY, Some("custom"), None),
+        None
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_banner_dir_lists_no_custom() {
+    let pc = pc();
+    let tmp = tempfile::tempdir().unwrap();
+    let elsewhere = tmp.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join(format!("{KEY}.png")), png(10, 10)).unwrap();
+    std::fs::create_dir_all(pc.root.join("banner")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, pc.root.join("banner").join("dolphin")).unwrap();
+    let l = listing_banner(&pc.root, &game_plan(&pc));
+    assert!(l.items.iter().all(|i| i.id != "custom"), "{:?}", l.items);
+}
+
+#[test]
+fn an_unknown_banner_value_follows_the_card() {
+    let pc = pc();
+    let title = put_cached(&pc, "libretro-title", 640, 360);
+    assert_eq!(
+        banner_path_for(&pc.root, "dolphin", KEY, Some("bogus"), None),
+        Some(title)
+    );
+}
+
+#[test]
+fn none_banner_ignores_every_existing_file() {
+    let mut pc = pc();
+    put_cached(&pc, "libretro-title", 640, 360);
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("m.png");
+    std::fs::write(&src, png(1280, 720)).unwrap();
+    import_custom(&pc.root, "dolphin", KEY, &src).unwrap();
+    import_banner(&pc.root, "dolphin", KEY, &src).unwrap();
+    set(&mut pc, &format!("art.choice.dolphin.{KEY}"), "custom");
+    set(&mut pc, &format!("art.banner.dolphin.{KEY}"), "none");
+    assert_eq!(banner_of(&pc), None);
+    assert!(art_of(&pc).is_some());
 }

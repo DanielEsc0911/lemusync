@@ -973,6 +973,7 @@ mod tests {
             source: GameSource::Config,
             aliases: vec![],
             art: None,
+            banner: None,
         };
         let st = StatusReport {
             api_version: 1,
@@ -1045,6 +1046,7 @@ mod tests {
             source: lemusync_api::GameSource::Config,
             aliases: vec![],
             art: None,
+            banner: None,
         }];
         let r = recent_games(&st, &games, &I18n::new("en"));
         assert_eq!(r.len(), 1);
