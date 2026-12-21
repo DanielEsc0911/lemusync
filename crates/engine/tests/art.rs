@@ -777,3 +777,42 @@ fn a_symlinked_banner_dir_is_refused() {
         None
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_banner_dir_lists_no_custom() {
+    let pc = pc();
+    let tmp = tempfile::tempdir().unwrap();
+    let elsewhere = tmp.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join(format!("{KEY}.png")), png(10, 10)).unwrap();
+    std::fs::create_dir_all(pc.root.join("banner")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, pc.root.join("banner").join("dolphin")).unwrap();
+    let l = listing_banner(&pc.root, &game_plan(&pc));
+    assert!(l.items.iter().all(|i| i.id != "custom"), "{:?}", l.items);
+}
+
+#[test]
+fn an_unknown_banner_value_follows_the_card() {
+    let pc = pc();
+    let title = put_cached(&pc, "libretro-title", 640, 360);
+    assert_eq!(
+        banner_path_for(&pc.root, "dolphin", KEY, Some("bogus"), None),
+        Some(title)
+    );
+}
+
+#[test]
+fn none_banner_ignores_every_existing_file() {
+    let mut pc = pc();
+    put_cached(&pc, "libretro-title", 640, 360);
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("m.png");
+    std::fs::write(&src, png(1280, 720)).unwrap();
+    import_custom(&pc.root, "dolphin", KEY, &src).unwrap();
+    import_banner(&pc.root, "dolphin", KEY, &src).unwrap();
+    set(&mut pc, &format!("art.choice.dolphin.{KEY}"), "custom");
+    set(&mut pc, &format!("art.banner.dolphin.{KEY}"), "none");
+    assert_eq!(banner_of(&pc), None);
+    assert!(art_of(&pc).is_some());
+}

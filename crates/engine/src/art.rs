@@ -228,10 +228,11 @@ pub fn banner_path_for(
 ) -> Option<PathBuf> {
     check_target(emulator, key).ok()?;
     let found = match banner_choice {
-        None => return art_path_for(root, emulator, key, card_choice),
         Some("custom") => banner_custom(root, emulator, key),
+        Some("none") => return None,
         Some(id) if CANDIDATE_IDS.contains(&id) => cached(root, emulator, key, id),
-        Some(_) => None,
+        // Unset, unknown or hand-edited: follow the card.
+        _ => return art_path_for(root, emulator, key, card_choice),
     }?;
     fsx::ensure_no_symlinks(root, &found).ok()?;
     Some(found)
@@ -286,7 +287,8 @@ fn read_image(path: &Path) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn item(id: &str, path: PathBuf) -> Option<ArtItem> {
+fn item(root: &Path, id: &str, path: PathBuf) -> Option<ArtItem> {
+    fsx::ensure_no_symlinks(root, &path).ok()?;
     let info = sniff(&read_image(&path).ok()?).ok()?;
     Some(ArtItem {
         id: id.to_owned(),
@@ -322,9 +324,11 @@ fn listing_of(root: &Path, game: &ArtGamePlan, banner: bool) -> ArtListing {
         } else {
             custom(root, &game.emulator, &game.key)
         };
-        items.extend(own.and_then(|p| item("custom", p)));
+        items.extend(own.and_then(|p| item(root, "custom", p)));
         for c in &game.candidates {
-            items.extend(cached(root, &game.emulator, &game.key, c.id).and_then(|p| item(c.id, p)));
+            items.extend(
+                cached(root, &game.emulator, &game.key, c.id).and_then(|p| item(root, c.id, p)),
+            );
         }
         items.retain(|i| fsx::ensure_no_symlinks(root, &i.path).is_ok());
     }
