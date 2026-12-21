@@ -326,14 +326,8 @@ void main() {
       expect(titles(t), ['Alpha', 'Beta', 'Gamma']);
     });
 
-    testWidgets('Esc in the field clears it; Ctrl+F focuses it', (t) async {
+    testWidgets('Esc in the field clears it', (t) async {
       await pump(t, lib);
-      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await t.pump();
-      final field = t.widget<EditableText>(find.byType(EditableText));
-      expect(field.focusNode.hasFocus, isTrue);
       await t.enterText(find.byKey(const ValueKey('games-search')), 'bet');
       await t.pump();
       await t.sendKeyEvent(LogicalKeyboardKey.escape);

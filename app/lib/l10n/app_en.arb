@@ -1804,9 +1804,14 @@
   "@gamesSearchHint": {
     "description": "Hint and label of the Games search field."
   },
-  "gamesSortLabel": "Sort",
-  "@gamesSortLabel": {
-    "description": "Label of the Games sort menu."
+  "gamesSortCurrent": "Sort: {order}",
+  "@gamesSortCurrent": {
+    "description": "Games sort button and tooltip: the current order, e.g. Sort: Name.",
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
   },
   "gamesSortAttention": "Needs attention first",
   "@gamesSortAttention": {

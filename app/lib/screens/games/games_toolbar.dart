@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../design/icons.dart';
 import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -31,8 +32,19 @@ class GamesToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final field = CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClear},
+    final field = Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      // Esc clears a non-empty field; an empty one lets Esc go on.
+      onKeyEvent: (_, e) {
+        if (e is! KeyDownEvent ||
+            e.logicalKey != LogicalKeyboardKey.escape ||
+            search.text.isEmpty) {
+          return KeyEventResult.ignored;
+        }
+        onClear();
+        return KeyEventResult.handled;
+      },
       child: ListenableBuilder(
         listenable: search,
         builder: (context, _) => TextField(
@@ -57,9 +69,10 @@ class GamesToolbar extends StatelessWidget {
         ),
       ),
     );
+    final current = l.gamesSortCurrent(_label(l, sort));
     final menu = PopupMenuButton<GamesSort>(
       key: const ValueKey('games-sort'),
-      tooltip: l.gamesSortLabel,
+      tooltip: current,
       initialValue: sort,
       onSelected: onSort,
       itemBuilder: (context) => [
@@ -70,23 +83,29 @@ class GamesToolbar extends StatelessWidget {
             child: Text(_label(l, s)),
           ),
       ],
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: LsSize.target),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: LsSpace.sm),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: LsSpace.xs,
-            children: [
-              const Icon(Icons.sort),
-              Flexible(
-                child: Text(
-                  '${l.gamesSortLabel}: ${_label(l, sort)}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+      child: Semantics(
+        button: true,
+        label: current,
+        excludeSemantics: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: LsSize.target),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: LsSpace.sm),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: LsSpace.xs,
+              children: [
+                const Icon(Icons.sort),
+                Flexible(
+                  child: Text(
+                    current,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
+                const Icon(LsIcons.chevronDown, size: LsSize.iconSm),
+              ],
+            ),
           ),
         ),
       ),

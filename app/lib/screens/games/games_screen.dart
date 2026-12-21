@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/app_controller.dart';
 import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
 import '../../app/call_result.dart';
 import '../../app/config_value.dart';
+import '../../app/shortcuts.dart' show FindRequests, FindScope;
 import '../../bridge/link/art_model.dart' show ArtFetchDto;
 import '../../bridge/link/config_model.dart' show ConfigValueDto;
 import '../../bridge/link/model.dart' as dto;
@@ -63,6 +63,7 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
   /// `art.download` was unset when the screen opened: ask once, inline.
   bool _askArt = false;
   bool _artStarted = false;
+  FindRequests? _finds;
 
   bool _isWide(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= LsSize.breakpointExpanded;
@@ -76,6 +77,7 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _finds?.removeListener(_searchFocus.requestFocus);
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -156,6 +158,11 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final finds = FindScope.maybeOf(context);
+    if (finds != _finds) {
+      _finds?.removeListener(_searchFocus.requestFocus);
+      _finds = finds?..addListener(_searchFocus.requestFocus);
+    }
     if (!_artStarted) {
       _artStarted = true;
       _loadArt(AppScope.of(context));
@@ -315,82 +322,70 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
               ),
             ],
           );
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            _searchFocus.requestFocus,
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-            _searchFocus.requestFocus,
-      },
-      child: Focus(
-        autofocus: true,
-        skipTraversal: true,
-        child: ConnectionGate(
-          // One Row either way, so the grid keeps its state (scroll, focus) when
-          // the pane opens and closes.
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Column(
-                  children: [
-                    if (_askArt)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          LsSpace.lg,
-                          LsSpace.lg,
-                          LsSpace.lg,
-                          0,
-                        ),
-                        child: LsBanner(
-                          key: const ValueKey('art-banner'),
-                          tone: LsStatus.synced,
-                          message: l.gamesArtBanner,
-                          actionLabel: l.gamesArtTurnOn,
-                          onAction: () => _answerArt(true),
-                          detail: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: TextButton(
-                              key: const ValueKey('art-not-now'),
-                              onPressed: () => _answerArt(false),
-                              child: Text(l.gamesArtNotNow),
-                            ),
-                          ),
-                        ),
-                      ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: LsSpace.lg),
-                      child: PlayResultBanner(),
+    return ConnectionGate(
+      // One Row either way, so the grid keeps its state (scroll, focus) when
+      // the pane opens and closes.
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Column(
+              children: [
+                if (_askArt)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      LsSpace.lg,
+                      LsSpace.lg,
+                      LsSpace.lg,
+                      0,
                     ),
-                    if (state.games.isNotEmpty)
-                      GamesToolbar(
-                        search: _search,
-                        searchFocus: _searchFocus,
-                        sort: _sort,
-                        onQuery: _query,
-                        onClear: _clearSearch,
-                        onSort: _chooseSort,
+                    child: LsBanner(
+                      key: const ValueKey('art-banner'),
+                      tone: LsStatus.synced,
+                      message: l.gamesArtBanner,
+                      actionLabel: l.gamesArtTurnOn,
+                      onAction: () => _answerArt(true),
+                      detail: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          key: const ValueKey('art-not-now'),
+                          onPressed: () => _answerArt(false),
+                          child: Text(l.gamesArtNotNow),
+                        ),
                       ),
-                    Expanded(child: grid),
-                  ],
-                ),
-              ),
-              if (pane != null) ...[
-                const VerticalDivider(width: LsSize.bevel),
-                Expanded(
-                  flex: 2,
-                  child: GameDetail(
-                    key: ValueKey('pane-${pane.$1}/${pane.$2}'),
-                    emulator: pane.$1,
-                    gameKey: pane.$2,
-                    clock: widget.clock,
-                    onClose: _close,
+                    ),
                   ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: LsSpace.lg),
+                  child: PlayResultBanner(),
                 ),
+                if (state.games.isNotEmpty)
+                  GamesToolbar(
+                    search: _search,
+                    searchFocus: _searchFocus,
+                    sort: _sort,
+                    onQuery: _query,
+                    onClear: _clearSearch,
+                    onSort: _chooseSort,
+                  ),
+                Expanded(child: grid),
               ],
-            ],
+            ),
           ),
-        ),
+          if (pane != null) ...[
+            const VerticalDivider(width: LsSize.bevel),
+            Expanded(
+              flex: 2,
+              child: GameDetail(
+                key: ValueKey('pane-${pane.$1}/${pane.$2}'),
+                emulator: pane.$1,
+                gameKey: pane.$2,
+                clock: widget.clock,
+                onClose: _close,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

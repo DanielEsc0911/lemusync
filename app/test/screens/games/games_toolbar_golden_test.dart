@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
+import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
 
 import '../../support/fake_link.dart';
@@ -24,6 +25,7 @@ void main() {
     String name,
     List<Size> sizes, {
     String query = '',
+    double scale = 1,
   }) async {
     final link = FakeDaemonLink();
     final c = AppController(link)..start();
@@ -47,13 +49,21 @@ void main() {
       () => Builder(
         builder: (context) => AppScope(
           controller: c,
-          child: SizedBox.fromSize(
-            size: MediaQuery.sizeOf(context),
-            child: GamesScreen(clock: () => now),
+          child: MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: SizedBox.fromSize(
+              size: MediaQuery.sizeOf(context),
+              child: GamesScreen(clock: () => now),
+            ),
           ),
         ),
       ),
       sizes: sizes,
+      locales: scale == 1
+          ? const [Locale('en'), Locale('es')]
+          : const [Locale('en')],
+      themes: scale == 1 ? null : const {'light': LsColors.light},
       settle: query.isEmpty
           ? null
           : (t) async {
@@ -69,6 +79,13 @@ void main() {
 
   testWidgets('toolbar narrow', (t) async {
     await shoot(t, 'games_toolbar', const [Size(390, 360)]);
+  }, skip: !Platform.isLinux);
+
+  testWidgets('toolbar at 200 % text, narrow and wide', (t) async {
+    await shoot(t, 'games_toolbar_200', const [
+      Size(390, 420),
+      Size(900, 360),
+    ], scale: 2);
   }, skip: !Platform.isLinux);
 
   testWidgets('empty search result', (t) async {

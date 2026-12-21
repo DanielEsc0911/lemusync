@@ -38,6 +38,27 @@ void main() {
     test('other characters are only lowercased', () {
       expect(fold('Ø Ž'), 'ø ž');
     });
+    test('every table letter, both cases, maps to its base', () {
+      const table = {
+        'a': 'áàâäãå',
+        'e': 'éèêë',
+        'i': 'íìîï',
+        'o': 'óòôöõ',
+        'u': 'úùûü',
+        'n': 'ñ',
+        'c': 'ç',
+      };
+      table.forEach((base, letters) {
+        for (final ch in letters.split('')) {
+          expect(fold(ch), base, reason: ch);
+          expect(fold(ch.toUpperCase()), base, reason: ch.toUpperCase());
+        }
+      });
+    });
+    test('letters outside the table are unchanged but lowercased', () {
+      expect(fold('ß-ø'), 'ß-ø');
+      expect(fold('SS-Ø'), 'ss-ø');
+    });
   });
 
   group('search', () {

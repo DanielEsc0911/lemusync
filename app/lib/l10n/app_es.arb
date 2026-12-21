@@ -369,7 +369,7 @@
   "artErrorIo": "No se pudo guardar la imagen en este dispositivo.",
   "artErrorOther": "No se pudo cambiar la imagen.",
   "gamesSearchHint": "Buscar juegos",
-  "gamesSortLabel": "Ordenar",
+  "gamesSortCurrent": "Ordenar: {order}",
   "gamesSortAttention": "Primero los que requieren atención",
   "gamesSortName": "Nombre",
   "gamesSortSynced": "Última sincronización",
