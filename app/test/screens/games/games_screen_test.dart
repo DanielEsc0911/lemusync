@@ -31,6 +31,7 @@ dto.GameEntry entry(
   name: name,
   launchable: launchable,
   art: art,
+  aliases: const [],
   streams: [
     for (var i = 0; i < streams.length; i++)
       dto.PlayerStreamDto(

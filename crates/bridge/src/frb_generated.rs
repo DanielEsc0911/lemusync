@@ -490,12 +490,18 @@ fn wire__crate__api__daemon__art_choose_impl(
             let api_emulator = <String>::sse_decode(&mut deserializer);
             let api_key = <String>::sse_decode(&mut deserializer);
             let api_id = <Option<String>>::sse_decode(&mut deserializer);
+            let api_banner = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::link::model::ConnectionState>(
                     (move || async move {
-                        let output_ok =
-                            crate::api::daemon::art_choose(api_emulator, api_key, api_id).await?;
+                        let output_ok = crate::api::daemon::art_choose(
+                            api_emulator,
+                            api_key,
+                            api_id,
+                            api_banner,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -568,12 +574,18 @@ fn wire__crate__api__daemon__art_import_impl(
             let api_emulator = <String>::sse_decode(&mut deserializer);
             let api_key = <String>::sse_decode(&mut deserializer);
             let api_path = <String>::sse_decode(&mut deserializer);
+            let api_banner = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::link::model::ConnectionState>(
                     (move || async move {
-                        let output_ok =
-                            crate::api::daemon::art_import(api_emulator, api_key, api_path).await?;
+                        let output_ok = crate::api::daemon::art_import(
+                            api_emulator,
+                            api_key,
+                            api_path,
+                            api_banner,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -606,12 +618,14 @@ fn wire__crate__api__daemon__art_listing_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_emulator = <String>::sse_decode(&mut deserializer);
             let api_key = <String>::sse_decode(&mut deserializer);
+            let api_banner = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::link::model::ConnectionState>(
                     (move || async move {
                         let output_ok =
-                            crate::api::daemon::art_listing(api_emulator, api_key).await?;
+                            crate::api::daemon::art_listing(api_emulator, api_key, api_banner)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -2002,6 +2016,10 @@ impl SseDecode for crate::link::model::GameEntry {
         let mut var_name = <Option<String>>::sse_decode(deserializer);
         let mut var_launchable = <bool>::sse_decode(deserializer);
         let mut var_art = <Option<String>>::sse_decode(deserializer);
+        let mut var_path = <Option<String>>::sse_decode(deserializer);
+        let mut var_source = <Option<String>>::sse_decode(deserializer);
+        let mut var_aliases = <Vec<String>>::sse_decode(deserializer);
+        let mut var_banner = <Option<String>>::sse_decode(deserializer);
         let mut var_streams = <Vec<crate::link::model::PlayerStreamDto>>::sse_decode(deserializer);
         return crate::link::model::GameEntry {
             emulator: var_emulator,
@@ -2009,6 +2027,10 @@ impl SseDecode for crate::link::model::GameEntry {
             name: var_name,
             launchable: var_launchable,
             art: var_art,
+            path: var_path,
+            source: var_source,
+            aliases: var_aliases,
+            banner: var_banner,
             streams: var_streams,
         };
     }
@@ -3435,6 +3457,10 @@ impl flutter_rust_bridge::IntoDart for crate::link::model::GameEntry {
             self.name.into_into_dart().into_dart(),
             self.launchable.into_into_dart().into_dart(),
             self.art.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+            self.aliases.into_into_dart().into_dart(),
+            self.banner.into_into_dart().into_dart(),
             self.streams.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -4451,6 +4477,10 @@ impl SseEncode for crate::link::model::GameEntry {
         <Option<String>>::sse_encode(self.name, serializer);
         <bool>::sse_encode(self.launchable, serializer);
         <Option<String>>::sse_encode(self.art, serializer);
+        <Option<String>>::sse_encode(self.path, serializer);
+        <Option<String>>::sse_encode(self.source, serializer);
+        <Vec<String>>::sse_encode(self.aliases, serializer);
+        <Option<String>>::sse_encode(self.banner, serializer);
         <Vec<crate::link::model::PlayerStreamDto>>::sse_encode(self.streams, serializer);
     }
 }

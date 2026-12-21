@@ -70,17 +70,43 @@ void main() {
       key: 'k',
       launchable: true,
       art: '/art/cache/dolphin/k.png',
+      path: '/g/k.iso',
+      source: 'scan',
+      aliases: ['K'],
+      banner: '/art/banner/dolphin/k.png',
       streams: [],
     );
     expect(g.art, '/art/cache/dolphin/k.png');
+    expect(g.path, '/g/k.iso');
+    expect(g.source, 'scan');
+    expect(g.aliases, ['K']);
+    expect(g.banner, '/art/banner/dolphin/k.png');
     expect(
       const dto.GameEntry(
         emulator: 'e',
         key: 'k',
         launchable: true,
+        aliases: [],
         streams: [],
       ).art,
       isNull,
     );
+  });
+
+  test('the fake link records the banner flag', () async {
+    final link = FakeDaemonLink()
+      ..nextArtListing = const CallOk(
+        ArtListingDto(items: [], selected: null, download: null),
+      )
+      ..nextArtImport = const CallOk(null)
+      ..nextArtChoose = const CallOk(null);
+    await link.artListing('dolphin', 'k', banner: true);
+    await link.artImport('dolphin', 'k', '/x.png', banner: true);
+    await link.artChoose('dolphin', 'k', 'none', banner: true);
+    expect(link.calls, [
+      'art_listing dolphin k banner',
+      'art_import dolphin k /x.png banner',
+      'art_choose dolphin k none banner',
+    ]);
   });
 }

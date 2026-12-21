@@ -1,8 +1,10 @@
-//! Bridge-owned DTOs: what Dart gets. No wire types, no serde, no secrets, no paths (B2).
+//! Bridge-owned DTOs: what Dart gets. No wire types, no serde, no secrets (B2). The game file path is display text only (Game info); grant and base paths are never sent.
 //! The tests destructure every struct without `..`, so a new field (a path, a secret)
 //! breaks the build and forces a review.
 
-use lemusync_api::{ErrorKind, Session, Status, StatusState, TransferPhase, TransferProgress};
+use lemusync_api::{
+    ErrorKind, GameSource, Session, Status, StatusState, TransferPhase, TransferProgress,
+};
 use lemusync_engine::{LibraryEntry, RecentItem};
 
 /// Where the link to the daemon stands (app-shell §Connection).
@@ -134,7 +136,7 @@ pub struct PlayerStreamDto {
     pub last_version_ms: Option<u64>,
 }
 
-/// A game of the library. `launchable` is all Dart learns about the game file (B2).
+/// A game of the library. `path` is display text only (Game info): the app never opens the game file. Images are filtered to the app's own art root.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameEntry {
     pub emulator: String,
@@ -143,6 +145,13 @@ pub struct GameEntry {
     pub launchable: bool,
     /// The card's image: a file in this app's own art cache, else `None`.
     pub art: Option<String>,
+    /// The game file on this device, as the daemon reported it.
+    pub path: Option<String>,
+    /// `"config"`, `"emulator"` or `"scan"`; `None` for a game known only from the repo.
+    pub source: Option<String>,
+    pub aliases: Vec<String>,
+    /// The page banner: a file in this app's own art root, else `None`.
+    pub banner: Option<String>,
     pub streams: Vec<PlayerStreamDto>,
 }
 
@@ -154,6 +163,17 @@ impl From<&LibraryEntry> for GameEntry {
             name: e.name.clone(),
             launchable: e.launchable,
             art: e.art.clone(),
+            path: e.path.clone(),
+            source: e.source.map(|s| {
+                match s {
+                    GameSource::Config => "config",
+                    GameSource::Emulator => "emulator",
+                    GameSource::Scan => "scan",
+                }
+                .to_owned()
+            }),
+            aliases: e.aliases.clone(),
+            banner: e.banner.clone(),
             streams: e
                 .streams
                 .iter()
@@ -328,6 +348,10 @@ mod tests {
             name: _,
             launchable: _,
             art,
+            path,
+            source,
+            aliases,
+            banner,
             streams,
         } = GameEntry::from(&LibraryEntry {
             emulator: "e".into(),
@@ -335,10 +359,10 @@ mod tests {
             name: None,
             launchable: true,
             art: Some("/a/art/cache/e/k.png".into()),
-            path: None,
-            source: None,
-            aliases: vec![],
-            banner: None,
+            path: Some("/g/k.iso".into()),
+            source: Some(lemusync_api::GameSource::Scan),
+            aliases: vec!["Alias".into()],
+            banner: Some("/a/art/banner/e/k.png".into()),
             streams: vec![lemusync_engine::PlayerStream {
                 player: "p".into(),
                 game: "k".into(),
@@ -346,6 +370,10 @@ mod tests {
             }],
         });
         assert_eq!(art.as_deref(), Some("/a/art/cache/e/k.png"));
+        assert_eq!(path.as_deref(), Some("/g/k.iso"));
+        assert_eq!(source.as_deref(), Some("scan"));
+        assert_eq!(aliases, ["Alias"]);
+        assert_eq!(banner.as_deref(), Some("/a/art/banner/e/k.png"));
         let PlayerStreamDto {
             player: _,
             last_version_ms: _,

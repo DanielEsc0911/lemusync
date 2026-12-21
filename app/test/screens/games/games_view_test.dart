@@ -9,6 +9,7 @@ dto.GameEntry g(String key, {String? name, List<int?> synced = const []}) =>
       key: key,
       name: name,
       launchable: true,
+      aliases: const [],
       streams: [
         for (final s in synced)
           dto.PlayerStreamDto(
