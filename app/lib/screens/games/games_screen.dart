@@ -10,6 +10,7 @@ import '../../bridge/link/art_model.dart' show ArtFetchDto;
 import '../../bridge/link/config_model.dart' show ConfigValueDto;
 import '../../bridge/link/model.dart' as dto;
 import '../../design/components/empty_state.dart';
+import '../../design/components/game_card.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/status.dart';
 import '../../design/tokens/size.g.dart';
@@ -256,10 +257,46 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
       playGame(context, game, clock: widget.clock);
 
   void _close() {
+    final game = _pane;
     setState(() => _pane = null);
     final opener = _opener;
     _opener = null;
-    if (opener != null && opener.context != null) opener.requestFocus();
+    if (opener?.context?.mounted ?? false) {
+      opener!.requestFocus();
+    } else if (game != null) {
+      // A resize rebuilt the grid, so the card that opened the pane is a new
+      // one: focus that game's card instead.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusCard(game);
+      });
+    }
+  }
+
+  void _focusCard((String, String) game) {
+    Element? card;
+    void visit(Element e) {
+      if (card != null) return;
+      final w = e.widget;
+      if (w is GameCard && w.emulatorId == game.$1 && w.gameKey == game.$2) {
+        card = e;
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
+    Element? inner;
+    void first(Element e) {
+      if (inner != null) return;
+      if (e.widget is Text) {
+        inner = e;
+        return;
+      }
+      e.visitChildren(first);
+    }
+
+    card?.visitChildren(first);
+    if (inner != null) Focus.maybeOf(inner!)?.requestFocus();
   }
 
   @override
