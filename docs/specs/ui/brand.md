@@ -1,6 +1,6 @@
 # Brand
 
-> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P6, P7), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [decisions](../../decisions.md) (D42) · **Code:** `brand/`, `xtask/src/brand/`, `app/lib/design/`, `app/assets/fonts/`, `app/assets/licenses/`, `crates/daemon/src/platform/icons.rs`
+> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P6, P7), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [decisions](../../decisions.md) (D42) · **Code:** `brand/` (`brand/tokens.toml`), `xtask/src/brand/`, `app/lib/design/`, `app/assets/fonts/`, `app/assets/licenses/`, `crates/daemon/src/platform/icons.rs`
 
 ## Purpose
 One brand, one source: `brand/` holds the only hand-edited brand values. `cargo xtask brand` regenerates every derived file (Dart tokens, icons, tray pixmaps) from it.
@@ -15,7 +15,7 @@ One brand, one source: `brand/` holds the only hand-edited brand values. `cargo 
 ## Palette
 The primitives (name to hex) live in `brand/tokens.toml` `[palette]`; that file is the source and the generator's contrast check has the final say.
 
-Roles (21, every theme defines all of them; the art tints below are 7 more, Decided, not yet built):
+Roles (21, every theme defines all of them; the art tints below are 7 more):
 
 | Role | Meaning | Used for |
 |---|---|---|
