@@ -1,6 +1,6 @@
 # Design system
 
-> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P5, P6), [brand](brand.md), [navigation](navigation.md), [status-and-notifications](status-and-notifications.md), [i18n](../i18n.md), [testing](../testing.md), [skill: lemusync-ui](../../../.claude/skills/lemusync-ui/SKILL.md) · **Code:** `app/lib/design/`, `app/lib/design/components/game_card.dart` (`artTintIndex`), `app/lib/design/components/game_hero.dart`, `brand/tokens.toml`
+> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P5, P6), [brand](brand.md), [navigation](navigation.md), [status-and-notifications](status-and-notifications.md), [i18n](../i18n.md), [testing](../testing.md), [skill: lemusync-ui](../../../.claude/skills/lemusync-ui/SKILL.md) · **Code:** `app/lib/design/`, `app/lib/design/components/game_card.dart` (`artTintIndex`), `app/lib/design/components/game_hero.dart`, `app/lib/design/components/version_timeline.dart`, `brand/tokens.toml`
 
 ## Purpose
 One visual language that looks identical on every platform (F1), feels instant (F2), and is simple for players while keeping power tools one level deeper (P5).

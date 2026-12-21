@@ -198,5 +198,5 @@ Each task gets a builder, then a ruthless reviewer, then a fixer only if the rev
 
 **Files:** Modify `app/lib/screens/games/game_detail.dart` (pass `onRename`, `onAliases` and `onInfo` to the Task 7 dialogs, then `AppController.refresh()` on true), `app/test/perf/`, the docs from Task 1 (Status Implemented, Code paths), `CHANGELOG.md` `[Unreleased]`. Test: `game_detail_test.dart` (each item opens its dialog; rename refreshes and the header shows the new name), an integration-style widget test of the whole flow at compact and expanded: open game → menu → Rename → Save → title changes. The fake link returns the new name from `games` after `refresh()`; assert the title comes from that, not from local state.
 
-- [ ] **Step 1:** Write failing tests, then wire.
-- [ ] **Step 2:** Docs: every Task 1 spec says what was built (As built) with code paths. CHANGELOG entry. `cargo xtask docs-check`, `just check` green. Commit and tick.
+- [x] **Step 1:** Write failing tests, then wire.
+- [x] **Step 2:** Docs: every Task 1 spec says what was built (As built) with code paths. CHANGELOG entry. `cargo xtask docs-check`, `just check` green. Commit and tick.

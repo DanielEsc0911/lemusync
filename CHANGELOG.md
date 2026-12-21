@@ -5,6 +5,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- Opening a game in a narrow window and then widening it (or shrinking far and coming back) now moves the detail to the side pane instead of leaving it stuck.
 - A Cemu Update or DLC folder was used as the game's launch path; the base game's file is used now.
 - On Linux, LemuSync could start GNOME Keyring and take the desktop's secret store from KWallet when linger started the daemon before login. The keystore client now never starts, unlocks or creates a secret store: it waits, with backoff, until the session's own store (whatever provides it) is there ([D38](docs/decisions.md#d38-the-linux-keystore-client-never-starts-unlocks-or-creates-a-store-2026-10-29)).
 - `lemusync service install` binds the daemon to the graphical session (`graphical-session.target`), so it no longer starts at boot under linger; `install` and `uninstall` also remove links an older unit left behind ([D39](docs/decisions.md#d39-the-desktop-unit-starts-with-the-graphical-session-2026-10-29)).
@@ -15,6 +16,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - The project is renamed from LeemuSync to LemuSync (lemur + emu + sync). Binaries, app id, env vars, local folders and the remote storage prefix change with no migration ([D33](docs/decisions.md#d33-the-project-is-named-lemusync-2026-10-27)).
 
 ### Added
+- Game page: each player's history shows the two newest versions and a faded peek of the next, with **Show more** / **Show less**.
+- Game page: a three-dot menu replaces **Change image**, with **Change banner…**, **Rename…**, **Aliases…** and **Game info**.
+- The page banner has its own image, separate from the card's, and can be **No banner**. From the terminal: `lemusync art list --banner` and `lemusync art set --banner` (with `--none`).
 - The game page opens with a banner of the game's art, with its title and actions over it.
 - Games without art show their title on a coloured tile, a different colour for each game.
 - Search and sort on Games (needs attention, name, last synced); the sort is remembered per device in `ui.games.sort`. `lemusync games --search <text>` finds games from the terminal ([D75–D77](docs/decisions.md#d75-the-game-page-header-is-a-banner-with-a-scrim-no-blur-2026-12-20)).
