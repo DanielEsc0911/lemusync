@@ -33,7 +33,7 @@ Destinations appear only once they work end to end (F2); until Phase 3d the desk
 
 The flow steps are identical in every container. Only the presentation changes.
 
-(As built, D79.) Resizing never strands an open detail: crossing 600 dp and 1200 dp, in either direction and from any starting width, leaves the same game open, in the side pane from 600 dp (when the window is wide enough for the pane) and pushed below it. A `GlobalKey` on the shell body (`app/lib/app/app_shell.dart`) reparents it across 600 dp instead of rebuilding it, so `GamesScreen` keeps its pushed route.
+(As built, D79.) Resizing never strands an open detail: crossing 600 dp and 1200 dp, in either direction and from any starting width, leaves the same game open: in the side pane from 1200 dp, pushed full screen below it. A `GlobalKey` on the shell body (`app/lib/app/app_shell.dart`) reparents it across 600 dp instead of rebuilding it, so `GamesScreen` keeps its pushed route.
 
 **As built (3c Task 6).** Resizing across 1200 dp keeps the user on the same game's detail: shrinking with the pane open pushes the detail route and clears the pane; growing with the route open removes it and shows the game in the pane. The grid keeps its scroll and focus when the pane opens or closes. The pane's Close returns focus to the card that opened it, as Back does. The open game's card is marked (`GameCard.selected`: accent edge, a check beside the status, `selected` in semantics).
 
