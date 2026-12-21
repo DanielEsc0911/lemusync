@@ -6,6 +6,7 @@ import '../../bridge/link/flow_model.dart';
 import '../../design/components/lease_badge.dart';
 import '../../design/components/version_timeline.dart';
 import '../../design/tokens/colors.g.dart';
+import '../../design/tokens/size.g.dart';
 import '../../design/tokens/space.g.dart';
 import '../../design/tokens/type.g.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -15,7 +16,7 @@ import '../home/status_mapper.dart';
 /// One player's stream on the game detail: its heading with a trailing action
 /// slot (Resolve, Play and lease actions live there, Tasks 7 and 8), the lease
 /// held elsewhere, and the history as a sliver timeline.
-class StreamSection extends StatelessWidget {
+class StreamSection extends StatefulWidget {
   const StreamSection({
     super.key,
     required this.player,
@@ -46,11 +47,26 @@ class StreamSection extends StatelessWidget {
   final String? cli;
 
   @override
+  State<StreamSection> createState() => _StreamSectionState();
+}
+
+/// How many versions are full rows while collapsed.
+const _shortHistory = 2;
+
+class _StreamSectionState extends State<StreamSection> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
+    final player = w.player;
+    final history = w.history;
+    final now = w.now;
+    final cli = w.cli;
     final l = AppLocalizations.of(context);
     final c = Theme.of(context).extension<LsColors>()!;
     final h = history;
-    final lease = this.lease;
+    final lease = w.lease;
     final head = Padding(
       padding: const EdgeInsets.only(top: LsSpace.lg, bottom: LsSpace.sm),
       child: Column(
@@ -77,10 +93,10 @@ class StreamSection extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (trailing != null)
+                  if (w.trailing != null)
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: box.maxWidth),
-                      child: trailing,
+                      child: w.trailing,
                     ),
                 ],
               ),
@@ -112,7 +128,10 @@ class StreamSection extends StatelessWidget {
               spacing: LsSpace.sm,
               children: [
                 SetupError(state: state, cli: cli),
-                OutlinedButton(onPressed: onRetry, child: Text(l.actionRetry)),
+                OutlinedButton(
+                  onPressed: w.onRetry,
+                  child: Text(l.actionRetry),
+                ),
               ],
             ),
           ),
@@ -123,19 +142,45 @@ class StreamSection extends StatelessWidget {
                 style: LsType.body.copyWith(color: c.onSurfaceMuted),
               ),
             ),
-          CallOk(:final value) => SliverVersionTimeline(
-            versions: [
-              for (final v in value.versions)
-                TimelineVersion(
-                  id: v.id,
-                  device: v.device,
-                  when: relative(l, now, v.createdMs.toInt()),
-                  size: formatBytes(v.bytes),
-                  current: v.head,
+          CallOk(:final value) => SliverMainAxisGroup(
+            slivers: [
+              SliverVersionTimeline(
+                versions: [
+                  for (final v in value.versions)
+                    TimelineVersion(
+                      id: v.id,
+                      device: v.device,
+                      when: relative(l, now, v.createdMs.toInt()),
+                      size: formatBytes(v.bytes),
+                      current: v.head,
+                    ),
+                ],
+                limit: _expanded ? null : _shortHistory,
+                onRestore: (t) =>
+                    w.onRestore(value.versions.firstWhere((v) => v.id == t.id)),
+              ),
+              if (value.versions.length > _shortHistory)
+                SliverToBoxAdapter(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: LsSize.target,
+                      ),
+                      child: TextButton(
+                        onPressed: () => setState(() => _expanded = !_expanded),
+                        child: Text(
+                          _expanded
+                              ? l.historyShowLess
+                              : l.historyShowMore(
+                                  value.versions.length - _shortHistory,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
             ],
-            onRestore: (t) =>
-                onRestore(value.versions.firstWhere((v) => v.id == t.id)),
           ),
         },
       ],

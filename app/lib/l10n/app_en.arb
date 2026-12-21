@@ -1841,5 +1841,18 @@
   "gamesSortSaveError": "Couldn't save the sort order.",
   "@gamesSortSaveError": {
     "description": "Quiet message when the chosen Games sort order could not be saved."
+  },
+  "historyShowMore": "Show more ({count})",
+  "@historyShowMore": {
+    "description": "Button under a player's save history that reveals the older versions; count is how many are hidden.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyShowLess": "Show less",
+  "@historyShowLess": {
+    "description": "Button under an expanded save history that collapses it back to the newest versions."
   }
 }
