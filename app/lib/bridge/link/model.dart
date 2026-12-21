@@ -3,11 +3,10 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
-
 import '../frb_generated.dart';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'model.freezed.dart';
 
 @freezed
@@ -45,6 +44,16 @@ class GameEntry {
 
   /// The card's image: a file in this app's own art cache, else `None`.
   final String? art;
+
+  /// The game file on this device, as the daemon reported it.
+  final String? path;
+
+  /// `"config"`, `"emulator"` or `"scan"`; `None` for a game known only from the repo.
+  final String? source;
+  final List<String> aliases;
+
+  /// The page banner: a file in this app's own art root, else `None`.
+  final String? banner;
   final List<PlayerStreamDto> streams;
 
   const GameEntry({
@@ -53,6 +62,10 @@ class GameEntry {
     this.name,
     required this.launchable,
     this.art,
+    this.path,
+    this.source,
+    required this.aliases,
+    this.banner,
     required this.streams,
   });
 
@@ -63,6 +76,10 @@ class GameEntry {
       name.hashCode ^
       launchable.hashCode ^
       art.hashCode ^
+      path.hashCode ^
+      source.hashCode ^
+      aliases.hashCode ^
+      banner.hashCode ^
       streams.hashCode;
 
   @override
@@ -75,6 +92,10 @@ class GameEntry {
           name == other.name &&
           launchable == other.launchable &&
           art == other.art &&
+          path == other.path &&
+          source == other.source &&
+          aliases == other.aliases &&
+          banner == other.banner &&
           streams == other.streams;
 }
 

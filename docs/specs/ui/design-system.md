@@ -1,6 +1,6 @@
 # Design system
 
-> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P5, P6), [brand](brand.md), [navigation](navigation.md), [status-and-notifications](status-and-notifications.md), [i18n](../i18n.md), [testing](../testing.md), [skill: lemusync-ui](../../../.claude/skills/lemusync-ui/SKILL.md) · **Code:** `app/lib/design/`, `app/lib/design/components/game_card.dart` (`artTintIndex`), `app/lib/design/components/game_hero.dart`, `brand/tokens.toml`
+> **Status:** Partial · **Related:** [rules](../../rules.md) (F1, F2, P5, P6), [brand](brand.md), [navigation](navigation.md), [status-and-notifications](status-and-notifications.md), [i18n](../i18n.md), [testing](../testing.md), [skill: lemusync-ui](../../../.claude/skills/lemusync-ui/SKILL.md) · **Code:** `app/lib/design/`, `app/lib/design/components/game_card.dart` (`artTintIndex`), `app/lib/design/components/game_hero.dart`, `app/lib/design/components/version_timeline.dart`, `brand/tokens.toml`
 
 ## Purpose
 One visual language that looks identical on every platform (F1), feels instant (F2), and is simple for players while keeping power tools one level deeper (P5).
@@ -48,7 +48,7 @@ The inventory grows with the code. Each component gets a widget test and goldens
 | `PlayerAvatar`, `DeviceChip` | Who and where. `DeviceChip` is built (icon, name, "This device" in words, wraps at 200%); `PlayerAvatar` is not yet |
 | `LeaseBadge` | "In use on Desktop · 2 min"; a stale lease (not live) changes icon and says "(not responding)" in words |
 | `ConflictCompare` | Side-by-side heads with metadata and choose action (side by side for exactly two heads from 600 dp, stacked otherwise; optional full-width `footer` slot) |
-| `VersionTimeline` | History with restore, newest first, built lazily; the current version is marked. `SliverVersionTimeline` is the sliver form for pages with several timelines; each Restore is labelled with device and time |
+| `VersionTimeline` | History with restore, newest first, built lazily; the current version is marked; an optional `limit` shows that many rows plus a about half-height faded peek row, never hiding the current version ([D79](../../decisions.md#d79-the-game-menu-and-the-short-history-2026-12-21)). `SliverVersionTimeline` is the sliver form for pages with several timelines; each Restore is labelled with device and time |
 | `ConfirmDialog` | The one confirmation of the app; Cancel has the focus first, `destructive` colours the confirm as danger |
 | `PathField` | Power-user path input: shows the resolved path, grant state and validation |
 | `BackendCard` | Storage provider, health, capabilities |

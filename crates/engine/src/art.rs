@@ -135,6 +135,9 @@ pub struct ArtGamePlan {
     pub key: String,
     /// `art.choice.<emulator>.<game>`: a candidate id or `custom`.
     pub choice: Option<String>,
+    /// `art.banner.<emulator>.<game>`: a candidate id, `custom` or `none`; absent means the
+    /// banner follows the card (D78).
+    pub banner_choice: Option<String>,
     pub candidates: Vec<Candidate>,
 }
 
@@ -142,6 +145,12 @@ pub struct ArtGamePlan {
 #[must_use]
 pub fn valid_choice(value: &str) -> bool {
     value == "custom" || CANDIDATE_IDS.contains(&value)
+}
+
+/// Is `value` a legal `art.banner.*` value? As [`valid_choice`], plus `none`.
+#[must_use]
+pub fn valid_banner_choice(value: &str) -> bool {
+    value == "none" || valid_choice(value)
 }
 
 fn bundled_ids() -> &'static [String] {
@@ -177,6 +186,12 @@ fn custom_file(root: &Path, emulator: &str, key: &str, ext: &str) -> PathBuf {
         .join(format!("{key}.{ext}"))
 }
 
+fn banner_file(root: &Path, emulator: &str, key: &str, ext: &str) -> PathBuf {
+    root.join("banner")
+        .join(emulator)
+        .join(format!("{key}.{ext}"))
+}
+
 fn is_file(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
 }
@@ -192,6 +207,35 @@ fn custom(root: &Path, emulator: &str, key: &str) -> Option<PathBuf> {
     EXTS.iter()
         .map(|e| custom_file(root, emulator, key, e))
         .find(|p| is_file(p))
+}
+
+fn banner_custom(root: &Path, emulator: &str, key: &str) -> Option<PathBuf> {
+    EXTS.iter()
+        .map(|e| banner_file(root, emulator, key, e))
+        .find(|p| is_file(p))
+}
+
+/// The local image to show as a game's page banner, by `stat` only (D78). Unset follows the
+/// card (`card_choice`, as [`art_path_for`]); `none` is `None`; a candidate id or `custom` is
+/// that file, or `None` when it is missing, never the card's.
+#[must_use]
+pub fn banner_path_for(
+    root: &Path,
+    emulator: &str,
+    key: &str,
+    banner_choice: Option<&str>,
+    card_choice: Option<&str>,
+) -> Option<PathBuf> {
+    check_target(emulator, key).ok()?;
+    let found = match banner_choice {
+        Some("custom") => banner_custom(root, emulator, key),
+        Some("none") => return None,
+        Some(id) if CANDIDATE_IDS.contains(&id) => cached(root, emulator, key, id),
+        // Unset, unknown or hand-edited: follow the card.
+        _ => return art_path_for(root, emulator, key, card_choice),
+    }?;
+    fsx::ensure_no_symlinks(root, &found).ok()?;
+    Some(found)
 }
 
 /// The local image to show for a game, by `stat` only: the chosen candidate or the custom
@@ -243,7 +287,8 @@ fn read_image(path: &Path) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn item(id: &str, path: PathBuf) -> Option<ArtItem> {
+fn item(root: &Path, id: &str, path: PathBuf) -> Option<ArtItem> {
+    fsx::ensure_no_symlinks(root, &path).ok()?;
     let info = sniff(&read_image(&path).ok()?).ok()?;
     Some(ArtItem {
         id: id.to_owned(),
@@ -262,18 +307,39 @@ fn item(id: &str, path: PathBuf) -> Option<ArtItem> {
 /// headers. No network. A game that fails the path checks lists nothing.
 #[must_use]
 pub fn listing(root: &Path, game: &ArtGamePlan) -> ArtListing {
+    listing_of(root, game, false)
+}
+
+/// [`listing`] for the banner: `custom` is the `banner/` file and `selected` the banner choice.
+#[must_use]
+pub fn listing_banner(root: &Path, game: &ArtGamePlan) -> ArtListing {
+    listing_of(root, game, true)
+}
+
+fn listing_of(root: &Path, game: &ArtGamePlan, banner: bool) -> ArtListing {
     let mut items = Vec::new();
     if check_target(&game.emulator, &game.key).is_ok() {
-        items.extend(custom(root, &game.emulator, &game.key).and_then(|p| item("custom", p)));
+        let own = if banner {
+            banner_custom(root, &game.emulator, &game.key)
+        } else {
+            custom(root, &game.emulator, &game.key)
+        };
+        items.extend(own.and_then(|p| item(root, "custom", p)));
         for c in &game.candidates {
-            items.extend(cached(root, &game.emulator, &game.key, c.id).and_then(|p| item(c.id, p)));
+            items.extend(
+                cached(root, &game.emulator, &game.key, c.id).and_then(|p| item(root, c.id, p)),
+            );
         }
         items.retain(|i| fsx::ensure_no_symlinks(root, &i.path).is_ok());
     }
     // Stable: the order above is kept inside each orientation.
     items.sort_by_key(|i| i.orientation == Orientation::Vertical);
     ArtListing {
-        selected: game.choice.clone(),
+        selected: if banner {
+            game.banner_choice.clone()
+        } else {
+            game.choice.clone()
+        },
         items,
     }
 }
@@ -343,6 +409,30 @@ pub fn import_custom(
     key: &str,
     src: &Path,
 ) -> Result<PathBuf, EngineError> {
+    import_to(root, emulator, key, src, custom_file)
+}
+
+/// [`import_custom`] for the page banner: `banner/<emulator>/<game>.<ext>` (D78). It never
+/// touches `custom/`; the caller then sets `art.banner.<emulator>.<game>` to `custom`.
+///
+/// # Errors
+/// As [`import_custom`].
+pub fn import_banner(
+    root: &Path,
+    emulator: &str,
+    key: &str,
+    src: &Path,
+) -> Result<PathBuf, EngineError> {
+    import_to(root, emulator, key, src, banner_file)
+}
+
+fn import_to(
+    root: &Path,
+    emulator: &str,
+    key: &str,
+    src: &Path,
+    file_of: fn(&Path, &str, &str, &str) -> PathBuf,
+) -> Result<PathBuf, EngineError> {
     check_target(emulator, key)?;
     let bytes = read_image(src).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => EngineError::from(ArtError::new(ArtCode::NotFound, "source")),
@@ -354,11 +444,11 @@ pub fn import_custom(
     }
     let info = sniff(&bytes).map_err(sniff_error)?;
     let ext = extension(info.format);
-    let dest = custom_file(root, emulator, key, ext);
+    let dest = file_of(root, emulator, key, ext);
     fsx::ensure_no_symlinks(root, &dest)?;
     fsx::write_atomic(&dest, &bytes)?;
     for other in EXTS.iter().filter(|e| **e != ext) {
-        let old = custom_file(root, emulator, key, other);
+        let old = file_of(root, emulator, key, other);
         if is_file(&old) {
             // The import already succeeded; a stale file we can't remove is harmless.
             let _ = std::fs::remove_file(old);
@@ -399,6 +489,15 @@ impl Engine {
             .map(String::as_str)
     }
 
+    pub(crate) fn banner_choice(&self, emulator: &str, key: &str) -> Option<&str> {
+        self.config
+            .art
+            .banner
+            .get(emulator)?
+            .get(key)
+            .map(String::as_str)
+    }
+
     /// The download setting, the art root and the candidates of one game (`game` is the
     /// emulator and the key) or of every catalog game whose emulator has art. Local and
     /// fast: no network, no writes, no directory created.
@@ -419,6 +518,7 @@ impl Engine {
                 emulator: g.emulator.clone(),
                 key: g.key.clone(),
                 choice: self.art_choice(&g.emulator, &g.key).map(str::to_owned),
+                banner_choice: self.banner_choice(&g.emulator, &g.key).map(str::to_owned),
                 candidates: art
                     .map(|art| {
                         candidates(&ArtInput {

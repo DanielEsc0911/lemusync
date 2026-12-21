@@ -7,8 +7,8 @@ use std::path::Path;
 
 use lemusync_api::{ArtPlanReport, Request, Response};
 use lemusync_engine::art::{
-    ArtCode, ArtError, ArtFetcher, ArtGamePlan, ArtPlan, FetchMode, fetch_plan, import_custom,
-    listing, valid_choice,
+    ArtCode, ArtError, ArtFetcher, ArtGamePlan, ArtPlan, FetchMode, fetch_plan, import_banner,
+    import_custom, listing, listing_banner, valid_banner_choice, valid_choice,
 };
 use lemusync_engine::{EngineError, art_plan_from_report};
 use lemusync_ipc::IpcError;
@@ -30,8 +30,9 @@ fn art_failed(code: ArtCode, detail: &str) -> ConnectionState {
     failed(&ArtError::new(code, detail).into())
 }
 
-fn choice_key(emulator: &str, key: &str) -> String {
-    format!("art.choice.{emulator}.{key}")
+fn choice_key(emulator: &str, key: &str, banner: bool) -> String {
+    let kind = if banner { "banner" } else { "choice" };
+    format!("art.{kind}.{emulator}.{key}")
 }
 
 /// The plan over IPC, with this process's art root.
@@ -91,13 +92,16 @@ pub(crate) async fn listing_of(
     root: &Path,
     emulator: &str,
     key: &str,
+    banner: bool,
 ) -> Result<ArtListingDto, ConnectionState> {
     let plan = plan(link, root, Some((emulator, key))).await?;
     let game = one(&plan)?;
-    Ok(ArtListingDto::new(
-        &listing(&plan.root, game),
-        plan.download,
-    ))
+    let found = if banner {
+        listing_banner(&plan.root, game)
+    } else {
+        listing(&plan.root, game)
+    };
+    Ok(ArtListingDto::new(&found, plan.download))
 }
 
 /// Imports the user's own file, then picks it.
@@ -107,11 +111,23 @@ pub(crate) async fn import(
     emulator: &str,
     key: &str,
     path: &str,
+    banner: bool,
 ) -> Result<(), ConnectionState> {
     let plan = plan(link, root, Some((emulator, key))).await?;
     one(&plan)?;
-    import_custom(&plan.root, emulator, key, Path::new(path)).map_err(|e| failed(&e))?;
-    config::set(link, &choice_key(emulator, key), vec!["custom".into()]).await
+    let src = Path::new(path);
+    if banner {
+        import_banner(&plan.root, emulator, key, src)
+    } else {
+        import_custom(&plan.root, emulator, key, src)
+    }
+    .map_err(|e| failed(&e))?;
+    config::set(
+        link,
+        &choice_key(emulator, key, banner),
+        vec!["custom".into()],
+    )
+    .await
 }
 
 /// Picks an image (`Some(id)`) or goes back to automatic (`None`).
@@ -121,15 +137,20 @@ pub(crate) async fn choose(
     emulator: &str,
     key: &str,
     id: Option<&str>,
+    banner: bool,
 ) -> Result<(), ConnectionState> {
     if let Some(id) = id
-        && !valid_choice(id)
+        && !(if banner {
+            valid_banner_choice(id)
+        } else {
+            valid_choice(id)
+        })
     {
         return Err(art_failed(ArtCode::NotFound, id));
     }
     let plan = plan(link, root, Some((emulator, key))).await?;
     one(&plan)?;
-    let config_key = choice_key(emulator, key);
+    let config_key = choice_key(emulator, key, banner);
     match id {
         Some(id) => config::set(link, &config_key, vec![id.to_owned()]).await,
         None => config::unset(link, &config_key).await,
@@ -173,6 +194,7 @@ mod tests {
                 emulator: "dolphin".into(),
                 key: "01-gz2e".into(),
                 choice: None,
+                banner_choice: None,
                 candidates: vec![ArtCandidateInfo {
                     id: "libretro-title".into(),
                     orientation: lemusync_api::ArtOrientation::Horizontal,
@@ -235,7 +257,7 @@ mod tests {
             "art_plan",
             Answer::Error(error_body("art_bad_game")),
         )]));
-        match listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e").await {
+        match listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e", false).await {
             Err(ConnectionState::Failed { code, .. }) => assert_eq!(code, "art_bad_game"),
             other => panic!("{other:?}"),
         }
@@ -254,7 +276,7 @@ mod tests {
         )
         .await
         .expect("fetch");
-        let l = listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e")
+        let l = listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e", false)
             .await
             .expect("listing");
         assert_eq!(l.download, Some(true));
@@ -290,6 +312,7 @@ mod tests {
             "dolphin",
             "01-gz2e",
             src.to_str().unwrap(),
+            false,
         )
         .await
         .expect("import");
@@ -315,6 +338,7 @@ mod tests {
             "dolphin",
             "01-gz2e",
             src.to_str().unwrap(),
+            false,
         )
         .await
         {
@@ -339,10 +363,11 @@ mod tests {
             "dolphin",
             "01-gz2e",
             Some("gametdb-cover"),
+            false,
         )
         .await
         .expect("set");
-        choose(&fake.link, dir.path(), "dolphin", "01-gz2e", None)
+        choose(&fake.link, dir.path(), "dolphin", "01-gz2e", None, false)
             .await
             .expect("unset");
         let reqs = fake.requests();
@@ -355,10 +380,112 @@ mod tests {
         );
         assert_eq!(reqs[3], Request::Config(ConfigOp::Unset { key: k.into() }));
         let before = fake.requests().len();
-        match choose(&fake.link, dir.path(), "dolphin", "01-gz2e", Some("../x")).await {
+        match choose(
+            &fake.link,
+            dir.path(),
+            "dolphin",
+            "01-gz2e",
+            Some("../x"),
+            false,
+        )
+        .await
+        {
             Err(ConnectionState::Failed { code, .. }) => assert_eq!(code, "art_not_found"),
             other => panic!("{other:?}"),
         }
         assert_eq!(fake.requests().len(), before);
+    }
+
+    #[tokio::test]
+    async fn listing_selected_follows_banner_or_card_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let reply = || {
+            let mut r = report(Some(true), "/daemon/evil/art");
+            r.games[0].choice = Some("libretro-title".into());
+            r.games[0].banner_choice = Some("none".into());
+            ("art_plan", Answer::Ok(Response::ArtPlan(r)))
+        };
+        let fake = Fake::start(script(vec![reply()]));
+        let b = listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e", true)
+            .await
+            .unwrap();
+        assert_eq!(b.selected.as_deref(), Some("none"));
+        let fake = Fake::start(script(vec![reply()]));
+        let c = listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e", false)
+            .await
+            .unwrap();
+        assert_eq!(c.selected.as_deref(), Some("libretro-title"));
+    }
+
+    #[tokio::test]
+    async fn banner_choose_none_is_set_and_card_none_is_refused_before_any_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::start(script(vec![
+            plan_reply(Some(true)),
+            ("config_set", Answer::Ok(Response::Done)),
+        ]));
+        choose(
+            &fake.link,
+            dir.path(),
+            "dolphin",
+            "01-gz2e",
+            Some("none"),
+            true,
+        )
+        .await
+        .expect("banner none");
+        assert_eq!(
+            fake.requests().last(),
+            Some(&Request::Config(ConfigOp::Set {
+                key: "art.banner.dolphin.01-gz2e".into(),
+                values: vec!["none".into()]
+            }))
+        );
+        let fake = Fake::start(script(vec![plan_reply(Some(true))]));
+        match choose(
+            &fake.link,
+            dir.path(),
+            "dolphin",
+            "01-gz2e",
+            Some("none"),
+            false,
+        )
+        .await
+        {
+            Err(ConnectionState::Failed { code, .. }) => assert_eq!(code, "art_not_found"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(fake.requests().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn banner_import_writes_under_banner_and_leaves_custom_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("mine.png");
+        std::fs::write(&src, png(100, 200)).unwrap();
+        let root = dir.path().join("art");
+        let fake = Fake::start(script(vec![
+            plan_reply(Some(true)),
+            ("config_set", Answer::Ok(Response::Done)),
+        ]));
+        import(
+            &fake.link,
+            &root,
+            "dolphin",
+            "01-gz2e",
+            src.to_str().unwrap(),
+            true,
+        )
+        .await
+        .expect("import");
+        assert!(root.join("banner/dolphin/01-gz2e.png").is_file());
+        assert!(!root.join("custom").exists());
+        assert_eq!(
+            fake.requests().last(),
+            Some(&Request::Config(ConfigOp::Set {
+                key: "art.banner.dolphin.01-gz2e".into(),
+                values: vec!["custom".into()]
+            }))
+        );
     }
 }

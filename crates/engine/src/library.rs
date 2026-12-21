@@ -2,7 +2,7 @@
 //! in which order, launchable or not, and the recent-play list. Pure data in, pure data out.
 //! Spec: docs/specs/ui/status-and-notifications.md (Desktop tray), docs/specs/ui/app-shell.md.
 
-use lemusync_api::{GameInfo, GamesReport, StatusReport, StreamStatus};
+use lemusync_api::{GameInfo, GameSource, GamesReport, StatusReport, StreamStatus};
 use lemusync_core::game_ref::owner;
 
 /// Most items in the recent-games list (the tray's "Play" submenu, Home's recent list).
@@ -28,6 +28,14 @@ pub struct LibraryEntry {
     pub launchable: bool,
     /// The card's image file, as the daemon reported it (`GameInfo::art`).
     pub art: Option<String>,
+    /// The game file `play` starts, as the daemon reported it (`GameInfo::path`).
+    pub path: Option<String>,
+    /// Where the path came from; `None` for a game known only from the repo.
+    pub source: Option<GameSource>,
+    /// This device's aliases for the game.
+    pub aliases: Vec<String>,
+    /// The page banner's image file (`GameInfo::banner`).
+    pub banner: Option<String>,
     /// Newest first; ties keep the order of `StatusReport::streams`.
     pub streams: Vec<PlayerStream>,
 }
@@ -94,6 +102,10 @@ pub fn library(status: &StatusReport, games: &GamesReport) -> Vec<LibraryEntry> 
                 name: g.name.clone(),
                 launchable: g.path.is_some(),
                 art: g.art.clone(),
+                path: g.path.clone(),
+                source: Some(g.source),
+                aliases: g.aliases.clone(),
+                banner: g.banner.clone(),
                 streams,
             }
         })
@@ -131,6 +143,10 @@ pub fn library(status: &StatusReport, games: &GamesReport) -> Vec<LibraryEntry> 
             name: members.iter().find_map(|st| st.name.clone()),
             launchable: false,
             art: None,
+            path: None,
+            source: None,
+            aliases: Vec::new(),
+            banner: None,
             streams,
         }
     }));
@@ -205,6 +221,7 @@ mod tests {
             source: GameSource::Config,
             aliases: vec![],
             art: None,
+            banner: None,
         }
     }
 
@@ -257,6 +274,20 @@ mod tests {
         ]);
         let keys: Vec<String> = library(&st, &g).into_iter().map(|e| e.key).collect();
         assert_eq!(keys, ["zz", "aa", "mm"]);
+    }
+
+    #[test]
+    fn an_entry_carries_path_source_aliases_and_banner() {
+        let g = GameInfo {
+            aliases: vec!["zelda".into()],
+            banner: Some("/a/banner.png".into()),
+            ..game("k1", Some("/g/k1.wua"))
+        };
+        let lib = library(&status(&[], vec![]), &games(vec![g]));
+        assert_eq!(lib[0].path.as_deref(), Some("/g/k1.wua"));
+        assert_eq!(lib[0].source, Some(GameSource::Config));
+        assert_eq!(lib[0].aliases, ["zelda"]);
+        assert_eq!(lib[0].banner.as_deref(), Some("/a/banner.png"));
     }
 
     #[test]

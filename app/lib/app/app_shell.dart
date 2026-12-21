@@ -46,6 +46,10 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final _find = FindRequests();
 
+  /// Reparents the body between the bar and rail layouts so crossing
+  /// 600 dp keeps its state (an open game detail, scroll, focus).
+  final _bodyKey = GlobalKey();
+
   @override
   void dispose() {
     _find.dispose();
@@ -63,6 +67,7 @@ class _AppShellState extends State<AppShell> {
     final index = built.indexOf(current);
     void select(int i) => onSelect(built[i]);
     final content = FocusTraversalOrder(
+      key: _bodyKey,
       order: const NumericFocusOrder(1),
       child: FocusTraversalGroup(
         child: FindScope(requests: _find, child: widget.body),

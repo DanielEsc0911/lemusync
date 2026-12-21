@@ -38,6 +38,8 @@ enum Key {
     ArtDownload,
     /// `art.choice.<emulator>.<game>`: a candidate id or `custom`.
     ArtChoice(String, String),
+    /// `art.banner.<emulator>.<game>`: a candidate id, `custom` or `none` (D78).
+    ArtBanner(String, String),
 }
 
 impl Key {
@@ -58,6 +60,7 @@ impl Key {
             Self::Name(id, game) => (vec!["names", id], game),
             Self::ArtDownload => (vec!["art"], "download"),
             Self::ArtChoice(id, game) => (vec!["art", "choice", id], game),
+            Self::ArtBanner(id, game) => (vec!["art", "banner", id], game),
         }
     }
 
@@ -139,6 +142,12 @@ fn parse_key(key: &str) -> Result<Key, EngineError> {
             other => Ok(other),
         };
     }
+    if let Some(rest) = key.strip_prefix("art.banner.") {
+        return match parse_name_key(key, rest)? {
+            Key::Name(id, game) => Ok(Key::ArtBanner(id, game)),
+            other => Ok(other),
+        };
+    }
     let parts: Vec<&str> = key.splitn(4, '.').collect();
     let (["emulators", id, _] | ["emulators", id, _, _]) = parts.as_slice() else {
         return Err(unknown());
@@ -210,11 +219,11 @@ fn is_table(key: &str) -> Result<bool, EngineError> {
     let parts: Vec<&str> = key.split('.').collect();
     Ok(match parts.as_slice() {
         ["leases" | "emulators" | "aliases" | "names" | "ui" | "notifications" | "art"]
-        | ["art", "choice"]
+        | ["art", "choice" | "banner"]
         | ["ui", "games"] => true,
-        ["emulators" | "names", id] | ["emulators", id, "games"] | ["art", "choice", id] => {
-            profiles::bundled()?.iter().any(|p| p.id == *id)
-        }
+        ["emulators" | "names", id]
+        | ["emulators", id, "games"]
+        | ["art", "choice" | "banner", id] => profiles::bundled()?.iter().any(|p| p.id == *id),
         _ => false,
     })
 }
@@ -261,6 +270,14 @@ fn typed_value(key: &Key, raw_key: &str, values: &[String]) -> Result<Item, Engi
         Key::ArtChoice(..) => {
             let v = one()?;
             if crate::art::valid_choice(v) {
+                Ok(toml_edit::value(v))
+            } else {
+                Err(bad_value(raw_key))
+            }
+        }
+        Key::ArtBanner(..) => {
+            let v = one()?;
+            if crate::art::valid_banner_choice(v) {
                 Ok(toml_edit::value(v))
             } else {
                 Err(bad_value(raw_key))
@@ -466,7 +483,11 @@ impl Engine {
     /// `emulators.<id>.games.<alias>` and `names.<id>.<alias>` mean that alias's game key
     /// when the alias is one of `<id>`'s games (config-and-cli §Game references).
     fn with_game_alias(&self, key: Key) -> Key {
-        let (Key::Game(id, game) | Key::Name(id, game) | Key::ArtChoice(id, game)) = &key else {
+        let (Key::Game(id, game)
+        | Key::Name(id, game)
+        | Key::ArtChoice(id, game)
+        | Key::ArtBanner(id, game)) = &key
+        else {
             return key;
         };
         let Some((emu, k)) = self
@@ -484,6 +505,7 @@ impl Engine {
             Key::Game(id, _) => Key::Game(id, k.to_owned()),
             Key::Name(id, _) => Key::Name(id, k.to_owned()),
             Key::ArtChoice(id, _) => Key::ArtChoice(id, k.to_owned()),
+            Key::ArtBanner(id, _) => Key::ArtBanner(id, k.to_owned()),
             other => other,
         }
     }

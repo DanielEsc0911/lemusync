@@ -996,3 +996,83 @@ fn art_fetch_is_refused_while_downloads_are_unset_or_off() {
             .contains("se descargan")
     );
 }
+
+#[test]
+fn art_set_banner_none_and_list_marks_the_banner_choice() {
+    let root = art_root();
+    let r = root.path();
+    let get = |k: &str| config_json(r, &["get", k])["value"].clone();
+    let key = "art.banner.dolphin.01-gz2e";
+    put_cache(r, "libretro-title", 640, 360);
+    put_cache(r, "libretro-boxart", 300, 400);
+    let (code, j) = art_json(r, &["set", "01-gz2e", "--banner", "--none"]);
+    assert_eq!(code, Some(0), "{j}");
+    assert_eq!(j["choice"], "none");
+    assert_eq!(get(key), "none");
+    assert_eq!(get("art.choice.dolphin.01-gz2e"), serde_json::Value::Null);
+
+    let (code, j) = art_json(r, &["list", "01-gz2e", "--banner"]);
+    assert_eq!(code, Some(0), "{j}");
+    assert_eq!(j["selected"], "none");
+    assert_eq!(j["shown"], serde_json::Value::Null);
+    assert_eq!(j["items"][0]["shown"], false);
+    // The card still shows its image.
+    let (_, j) = art_json(r, &["list", "01-gz2e"]);
+    assert_eq!(j["shown"], "libretro-title");
+
+    let (code, _) = art_json(
+        r,
+        &[
+            "set",
+            "01-gz2e",
+            "--banner",
+            "--candidate",
+            "libretro-boxart",
+        ],
+    );
+    assert_eq!(code, Some(0));
+    let (_, j) = art_json(r, &["list", "01-gz2e", "--banner"]);
+    assert_eq!(j["selected"], "libretro-boxart");
+    assert_eq!(j["shown"], "libretro-boxart");
+
+    let mine = r.join("mine.png");
+    std::fs::write(&mine, png(800, 450)).unwrap();
+    let (code, _) = art_json(
+        r,
+        &[
+            "set",
+            "01-gz2e",
+            "--banner",
+            "--file",
+            mine.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(code, Some(0));
+    assert_eq!(get(key), "custom");
+    assert!(
+        r.join("data/lemusync/art/banner/dolphin/01-gz2e.png")
+            .is_file()
+    );
+    assert!(!r.join("data/lemusync/art/custom").exists());
+
+    let (code, _) = art_json(r, &["set", "01-gz2e", "--banner", "--auto"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(get(key), serde_json::Value::Null);
+}
+
+#[test]
+fn art_set_none_without_banner_is_a_usage_error() {
+    let root = art_root();
+    let r = root.path();
+    let (code, j) = art_json(r, &["set", "01-gz2e", "--none"]);
+    assert_eq!(code, Some(2), "{j}");
+    assert_eq!(j["error"]["code"], "usage");
+    let out = run(r, "en_US.UTF-8", &["art", "set", "01-gz2e", "--none"]);
+    assert!(String::from_utf8(out.stderr).unwrap().contains("--banner"));
+    let es = run(r, "es_MX.UTF-8", &["art", "set", "01-gz2e", "--none"]);
+    assert!(String::from_utf8(es.stderr).unwrap().contains("--banner"));
+    assert_eq!(
+        config_json(r, &["get", "art.banner.dolphin.01-gz2e"])["value"],
+        serde_json::Value::Null
+    );
+}

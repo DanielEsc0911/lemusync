@@ -24,6 +24,8 @@ class GameGridSliver extends StatefulWidget {
     this.onOpen,
     this.onPlay,
     this.selected,
+    this.focusGame,
+    this.focusNode,
   });
 
   final AppState state;
@@ -42,6 +44,10 @@ class GameGridSliver extends StatefulWidget {
 
   /// The game open in the side pane, as (emulator, key); its card is marked.
   final (String, String)? selected;
+
+  /// The game whose card gets [focusNode], as (emulator, key).
+  final (String, String)? focusGame;
+  final FocusNode? focusNode;
 
   @override
   State<GameGridSliver> createState() => _GameGridSliverState();
@@ -62,6 +68,9 @@ class _GameGridSliverState extends State<GameGridSliver> {
       onOpen: widget.onOpen,
       onPlay: widget.onPlay,
       selected: widget.selected == (game.emulator, game.key),
+      focusNode: widget.focusGame == (game.emulator, game.key)
+          ? widget.focusNode
+          : null,
       status: status,
       lastSynced: lastSynced,
       reserveNote: reserveNote,
@@ -141,6 +150,7 @@ class _Cell extends StatelessWidget {
     required this.onOpen,
     required this.onPlay,
     required this.selected,
+    required this.focusNode,
     required this.status,
     required this.lastSynced,
     required this.reserveNote,
@@ -150,6 +160,7 @@ class _Cell extends StatelessWidget {
   final ValueChanged<dto.GameEntry>? onOpen;
   final ValueChanged<dto.GameEntry>? onPlay;
   final bool selected;
+  final FocusNode? focusNode;
   final LsStatus status;
   final String? lastSynced;
   final bool reserveNote;
@@ -159,6 +170,7 @@ class _Cell extends StatelessWidget {
       onOpen == other.onOpen &&
       onPlay == other.onPlay &&
       selected == other.selected &&
+      focusNode == other.focusNode &&
       status == other.status &&
       lastSynced == other.lastSynced &&
       reserveNote == other.reserveNote;
@@ -181,6 +193,7 @@ class _Cell extends StatelessWidget {
       note: game.launchable ? null : l.gamesNoFile,
       reserveNote: reserveNote,
       selected: selected,
+      focusNode: focusNode,
       onPlay: onPlay == null || !game.launchable ? null : () => onPlay!(game),
       onTap: onOpen == null ? null : () => onOpen!(game),
     );

@@ -338,9 +338,10 @@ class FakeDaemonLink implements DaemonLink {
   @override
   Future<CallResult<ArtListingDto>> artListing(
     String emulator,
-    String key,
-  ) async {
-    calls.add('art_listing $emulator $key');
+    String key, {
+    bool banner = false,
+  }) async {
+    calls.add('art_listing $emulator $key${banner ? ' banner' : ''}');
     return nextArtListing;
   }
 
@@ -348,9 +349,10 @@ class FakeDaemonLink implements DaemonLink {
   Future<CallResult<void>> artImport(
     String emulator,
     String key,
-    String path,
-  ) async {
-    calls.add('art_import $emulator $key $path');
+    String path, {
+    bool banner = false,
+  }) async {
+    calls.add('art_import $emulator $key $path${banner ? ' banner' : ''}');
     return nextArtImport;
   }
 
@@ -358,9 +360,12 @@ class FakeDaemonLink implements DaemonLink {
   Future<CallResult<void>> artChoose(
     String emulator,
     String key,
-    String? id,
-  ) async {
-    calls.add('art_choose $emulator $key ${id ?? '-'}');
+    String? id, {
+    bool banner = false,
+  }) async {
+    calls.add(
+      'art_choose $emulator $key ${id ?? '-'}${banner ? ' banner' : ''}',
+    );
     return nextArtChoose;
   }
 

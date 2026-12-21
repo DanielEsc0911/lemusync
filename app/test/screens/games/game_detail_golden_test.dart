@@ -11,6 +11,8 @@ import 'package:lemusync/app/folder_picker.dart';
 import 'package:lemusync/bridge/link/flow_model.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
 import 'package:lemusync/design/components/game_card.dart';
+import 'package:lemusync/design/icons.dart';
+import 'package:lemusync/screens/games/game_detail.dart';
 import 'package:lemusync/screens/games/games_screen.dart';
 
 import '../../support/fake_link.dart';
@@ -29,6 +31,18 @@ VersionDto _v(String id, String device, Duration age, {bool head = false}) =>
       head: head,
       tookOver: false,
     );
+
+/// [g] with its banner set to its card art (the header uses the banner).
+dto.GameEntry _banner(dto.GameEntry g) => dto.GameEntry(
+  emulator: g.emulator,
+  key: g.key,
+  name: g.name,
+  launchable: g.launchable,
+  art: g.art,
+  aliases: g.aliases,
+  banner: g.art,
+  streams: g.streams,
+);
 
 void main() {
   setUpAll(loadBrandFonts);
@@ -78,15 +92,17 @@ void main() {
       dto.LinkEvent.games(
         dto.GamesDto(
           games: [
-            entry(
-              'botw',
-              name: 'Zelda: Breath of the Wild',
-              emulator: 'dolphin',
-              art: art,
-              streams: [
-                ago(const Duration(minutes: 12)),
-                ago(const Duration(hours: 5)),
-              ],
+            _banner(
+              entry(
+                'botw',
+                name: 'Zelda: Breath of the Wild',
+                emulator: 'dolphin',
+                art: art,
+                streams: [
+                  ago(const Duration(minutes: 12)),
+                  ago(const Duration(hours: 5)),
+                ],
+              ),
             ),
             entry('mk8', name: 'Mario Kart 8 Deluxe', streams: [null]),
           ],
@@ -186,5 +202,97 @@ void main() {
         art: File('test/fixtures/art/horizontal.png').absolute.path,
       );
     }, skip: !Platform.isLinux);
+  }
+
+  // The header with the game menu open: banner and no art, side pane
+  // (GameDetail with Close) and pushed page (GameDetailPage), es, 200 % text.
+  final banner = File('test/fixtures/art/horizontal.png').absolute.path;
+  for (final withBanner in [true, false]) {
+    for (final pane in [true, false]) {
+      final kind = withBanner ? 'banner' : 'noart';
+      final where = pane ? 'pane.1400x900' : 'page.390x844';
+      testWidgets('game menu $kind $where', (t) async {
+        final size = pane ? const Size(1400, 900) : const Size(390, 844);
+        t.view.physicalSize = size;
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        PaintingBinding.instance.imageCache
+          ..clear()
+          ..clearLiveImages();
+        final link = FakeDaemonLink()
+          ..nextHistory = const CallOk(
+            HistoryDto(name: 'Zelda', versions: [], backups: []),
+          )
+          ..nextLeases = const CallOk([]);
+        final c = AppController(link)..start();
+        addTearDown(c.dispose);
+        await feed(t, link, st: status(dto.StateDto.synced, lastSyncMs: 1));
+        final g = entry('botw', name: 'Zelda: Breath of the Wild');
+        link.emit(
+          dto.LinkEvent.games(
+            dto.GamesDto(
+              games: [
+                dto.GameEntry(
+                  emulator: g.emulator,
+                  key: g.key,
+                  name: g.name,
+                  launchable: g.launchable,
+                  aliases: g.aliases,
+                  banner: withBanner ? banner : null,
+                  streams: g.streams,
+                ),
+              ],
+              recent: const [],
+            ),
+          ),
+        );
+        await t.pump();
+        await t.pumpWidget(
+          harness(
+            c,
+            pane
+                ? GameDetail(
+                    emulator: 'ryujinx',
+                    gameKey: 'botw',
+                    clock: () => now,
+                    onClose: () {},
+                    onRename: (_) {},
+                    onAliases: (_) {},
+                    onInfo: (_) {},
+                  )
+                : GameDetail(
+                    emulator: 'ryujinx',
+                    gameKey: 'botw',
+                    clock: () => now,
+                    showTitle: false,
+                    onRename: (_) {},
+                    onAliases: (_) {},
+                    onInfo: (_) {},
+                  ),
+            locale: 'es',
+            scale: 2,
+            width: size.width,
+            height: size.height,
+            disableAnimations: true,
+          ),
+        );
+        await t.pump();
+        if (withBanner) {
+          await settleFileImages(t);
+          for (var i = 0; i < 10; i++) {
+            await t.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 50)),
+            );
+            await t.pump();
+          }
+        }
+        await t.tap(find.byIcon(LsIcons.more));
+        await t.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/game_menu_$kind.es.200.$where.png'),
+        );
+      }, skip: !Platform.isLinux);
+    }
   }
 }

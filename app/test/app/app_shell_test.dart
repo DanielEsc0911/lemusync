@@ -4,15 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lemusync/app/app_controller.dart';
 import 'package:lemusync/app/app_scope.dart';
 import 'package:lemusync/app/app_shell.dart';
 import 'package:lemusync/app/destination.dart';
 import 'package:lemusync/bridge/link/model.dart' as dto;
+import 'package:lemusync/design/components/game_card.dart';
 import 'package:lemusync/design/theme.dart';
 import 'package:lemusync/design/tokens/colors.g.dart';
 import 'package:lemusync/l10n/generated/app_localizations.dart';
 import 'package:lemusync/main.dart';
+import 'package:lemusync/screens/games/game_detail.dart';
+import 'package:lemusync/screens/games/games_screen.dart';
 
+import '../screens/games/games_screen_test.dart' show entry;
+import '../screens/harness.dart' show feed, now, status;
 import '../support/fake_link.dart';
 import '../support/fonts.dart';
 
@@ -290,5 +296,130 @@ void main() {
       isFalse,
     );
     await t.pumpWidget(const SizedBox());
+  });
+
+  group('game detail across resizes (real shell)', () {
+    Future<void> boot(WidgetTester t, double w) async {
+      _size(t, w);
+      final link = FakeDaemonLink();
+      final c = AppController(link)..start();
+      addTearDown(c.dispose);
+      await feed(t, link, st: status(dto.StateDto.synced, lastSyncMs: 1));
+      link.emit(
+        dto.LinkEvent.games(
+          dto.GamesDto(
+            games: [
+              entry('botw', name: 'Zelda', streams: const [0]),
+              entry('mk8', name: 'Mario Kart'),
+            ],
+            recent: const [],
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pumpWidget(
+        AppScope(
+          controller: c,
+          child: _app(
+            AppShell(
+              current: Destination.games,
+              onSelect: (_) {},
+              body: GamesScreen(clock: () => now),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+    }
+
+    Future<void> resizeTo(WidgetTester t, double w) async {
+      t.view.physicalSize = Size(w, 800);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> open(WidgetTester t) async {
+      await t.tap(find.widgetWithText(GameCard, 'Zelda'));
+      await t.pumpAndSettle();
+    }
+
+    void expectPane(WidgetTester t) {
+      expect(find.byType(GameDetail), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing, reason: 'no pushed page');
+      expect(find.byType(GameCard), findsWidgets, reason: 'grid beside it');
+      expect(find.text('Zelda'), findsWidgets);
+      expect(t.widget<GameDetail>(find.byType(GameDetail)).gameKey, 'botw');
+    }
+
+    void expectPage(WidgetTester t) {
+      expect(find.byType(GameDetail), findsOneWidget);
+      expect(find.byType(AppBar), findsOneWidget, reason: 'pushed page');
+      expect(find.byType(GameCard), findsNothing);
+    }
+
+    testWidgets('(a) open at 500, widen to 1400: side pane', (t) async {
+      await boot(t, 500);
+      await open(t);
+      expectPage(t);
+      await resizeTo(t, 1400);
+      expectPane(t);
+    });
+
+    testWidgets('(b) open at 900, widen to 1400: side pane', (t) async {
+      await boot(t, 900);
+      await open(t);
+      expectPage(t);
+      await resizeTo(t, 1400);
+      expectPane(t);
+    });
+
+    testWidgets('(c) 1400 -> 900 -> 1400: pane, page, pane', (t) async {
+      await boot(t, 1400);
+      await open(t);
+      expectPane(t);
+      await resizeTo(t, 900);
+      expectPage(t);
+      await resizeTo(t, 1400);
+      expectPane(t);
+    });
+
+    testWidgets('(d) 1400 -> 500 -> 1400: pane, page, pane', (t) async {
+      await boot(t, 1400);
+      await open(t);
+      expectPane(t);
+      await resizeTo(t, 500);
+      expectPage(t);
+      await resizeTo(t, 1400);
+      expectPane(t);
+    });
+
+    testWidgets('(e) after (d), Close returns focus to the card', (t) async {
+      await boot(t, 1400);
+      // Keyboard open, so the card has focus to give back.
+      final ink = find.descendant(
+        of: find.widgetWithText(GameCard, 'Zelda'),
+        matching: find.byType(InkWell),
+      );
+      final node = Focus.of(
+        t.element(
+          find.descendant(of: ink.first, matching: find.byType(Text)).first,
+        ),
+      );
+      node.requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expectPane(t);
+      await resizeTo(t, 500);
+      await resizeTo(t, 1400);
+      expectPane(t);
+      await t.tap(find.byTooltip('Close details'));
+      await t.pumpAndSettle();
+      expect(find.byType(GameDetail), findsNothing);
+      final focused = FocusManager.instance.primaryFocus!;
+      expect(
+        focused.context!.findAncestorWidgetOfExactType<GameCard>(),
+        isNotNull,
+      );
+    });
   });
 }

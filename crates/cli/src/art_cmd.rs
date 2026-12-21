@@ -9,7 +9,8 @@ use fluent_bundle::FluentValue;
 use lemusync_engine::EngineError;
 use lemusync_engine::art::{
     ArtCode, ArtError, ArtFetchReport, ArtFetcher, ArtGamePlan, ArtListing, ArtPlan, FetchMode,
-    HttpFetcher, Orientation, art_path_for, fetch_plan, import_custom, listing,
+    HttpFetcher, Orientation, art_path_for, banner_path_for, fetch_plan, import_banner,
+    import_custom, listing, listing_banner,
 };
 use serde_json::json;
 
@@ -23,6 +24,8 @@ pub enum ArtCmd {
         game: String,
         #[arg(long)]
         emu: Option<String>,
+        #[arg(long)]
+        banner: bool,
     },
     Set(SetArgs),
     Fetch,
@@ -39,10 +42,15 @@ pub struct SetArgs {
     candidate: Option<String>,
     #[arg(long, group = "what", value_name = "PATH")]
     file: Option<PathBuf>,
+    #[arg(long, group = "what")]
+    none: bool,
+    #[arg(long)]
+    banner: bool,
 }
 
-fn choice_key(emulator: &str, key: &str) -> String {
-    format!("art.choice.{emulator}.{key}")
+fn choice_key(emulator: &str, key: &str, banner: bool) -> String {
+    let what = if banner { "banner" } else { "choice" };
+    format!("art.{what}.{emulator}.{key}")
 }
 
 fn off() -> EngineError {
@@ -57,13 +65,28 @@ fn one(plan: &ArtPlan) -> Result<&ArtGamePlan, EngineError> {
 }
 
 /// The id of the image the card shows: what `art_path_for` picks, found in the listing.
-fn shown_id<'a>(plan: &ArtPlan, game: &ArtGamePlan, l: &'a ArtListing) -> Option<&'a str> {
-    let path = art_path_for(
-        &plan.root,
-        &game.emulator,
-        &game.key,
-        game.choice.as_deref(),
-    )?;
+fn shown_id<'a>(
+    plan: &ArtPlan,
+    game: &ArtGamePlan,
+    l: &'a ArtListing,
+    banner: bool,
+) -> Option<&'a str> {
+    let path = if banner {
+        banner_path_for(
+            &plan.root,
+            &game.emulator,
+            &game.key,
+            game.banner_choice.as_deref(),
+            game.choice.as_deref(),
+        )?
+    } else {
+        art_path_for(
+            &plan.root,
+            &game.emulator,
+            &game.key,
+            game.choice.as_deref(),
+        )?
+    };
     l.items
         .iter()
         .find(|i| i.path == path)
@@ -143,7 +166,9 @@ pub async fn run_with(
     fetcher: &dyn Fn() -> Result<Box<dyn ArtFetcher>, EngineError>,
 ) -> Result<(), EngineError> {
     match cmd {
-        ArtCmd::List { game, emu } => list(api, game, emu.as_deref(), t, json, fetcher).await,
+        ArtCmd::List { game, emu, banner } => {
+            list(api, game, emu.as_deref(), *banner, t, json, fetcher).await
+        }
         ArtCmd::Set(a) => set(api, a, t, json).await,
         ArtCmd::Fetch => fetch(api, t, json, fetcher).await,
     }
@@ -153,6 +178,7 @@ async fn list(
     api: &mut Api,
     game: &str,
     emu: Option<&str>,
+    banner: bool,
     t: &I18n,
     json: bool,
     fetcher: &dyn Fn() -> Result<Box<dyn ArtFetcher>, EngineError>,
@@ -166,8 +192,12 @@ async fn list(
         failed = report.failed.len();
     }
     let g = one(&plan)?;
-    let l = listing(&plan.root, g);
-    let shown = shown_id(&plan, g, &l).map(str::to_owned);
+    let l = if banner {
+        listing_banner(&plan.root, g)
+    } else {
+        listing(&plan.root, g)
+    };
+    let shown = shown_id(&plan, g, &l, banner).map(str::to_owned);
     if json {
         output::json(&json!({
             "api_version": lemusync_api::API_VERSION,
@@ -206,18 +236,28 @@ async fn list(
 }
 
 async fn set(api: &mut Api, a: &SetArgs, t: &I18n, json: bool) -> Result<(), EngineError> {
-    if !a.auto && a.candidate.is_none() && a.file.is_none() {
+    if a.none && !a.banner {
+        return Err(EngineError::Usage("art_none_needs_banner".into()));
+    }
+    if !a.auto && !a.none && a.candidate.is_none() && a.file.is_none() {
         return Err(EngineError::Usage("art_set_needs_choice".into()));
     }
     let (emulator, key) = api.resolve_game(&a.game, a.emu.as_deref()).await?;
     let plan = api.art_plan(Some((emulator.clone(), key.clone()))).await?;
     let g = one(&plan)?;
-    let config_key = choice_key(&emulator, &key);
+    let config_key = choice_key(&emulator, &key, a.banner);
     let value = if a.auto {
         api.config_unset(&config_key).await?;
         None
+    } else if a.none {
+        api.config_set(&config_key, &["none".to_owned()]).await?;
+        Some("none".to_owned())
     } else if let Some(id) = &a.candidate {
-        let l = listing(&plan.root, g);
+        let l = if a.banner {
+            listing_banner(&plan.root, g)
+        } else {
+            listing(&plan.root, g)
+        };
         if !l.items.iter().any(|i| i.id == *id && i.id != "custom") {
             return Err(ArtError::new(ArtCode::NotFound, id).into());
         }
@@ -226,7 +266,11 @@ async fn set(api: &mut Api, a: &SetArgs, t: &I18n, json: bool) -> Result<(), Eng
         Some(id.clone())
     } else {
         let src: &Path = a.file.as_deref().unwrap_or(Path::new(""));
-        import_custom(&plan.root, &emulator, &key, src)?;
+        if a.banner {
+            import_banner(&plan.root, &emulator, &key, src)?;
+        } else {
+            import_custom(&plan.root, &emulator, &key, src)?;
+        }
         api.config_set(&config_key, &["custom".to_owned()]).await?;
         Some("custom".to_owned())
     };
@@ -339,6 +383,7 @@ mod tests {
         let cmd = ArtCmd::List {
             game: "01-gz2e".into(),
             emu: None,
+            banner: false,
         };
         run_with(&mut api, &cmd, &t, true, &fake).await.unwrap();
         let l = listing(&plan.root, &plan.games[0]);

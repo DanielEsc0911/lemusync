@@ -56,6 +56,9 @@ pub struct ArtSettings {
     pub download: Option<bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub choice: BTreeMap<String, BTreeMap<String, String>>,
+    /// `banner.<emulator>.<game>`: a candidate id, `custom` or `none` (unset = follows the card).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub banner: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// `conflict_policy`: `ask` leaves conflicts for the player; `newest` resolves them to the

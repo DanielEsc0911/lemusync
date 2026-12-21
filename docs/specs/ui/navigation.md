@@ -1,6 +1,6 @@
 # Navigation
 
-> **Status:** Draft · **Related:** [rules](../../rules.md) (F3, P5, B2), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [players-and-accounts](../players-and-accounts.md), [sync-model](../sync-model.md), [security](../security.md) · **Code:** `app/lib/screens/games/games_screen.dart`, `games_view.dart`, `games_toolbar.dart`, `game_grid.dart`, `game_detail.dart`, `app/lib/app/destination.dart`, `app/lib/app/app_shell.dart`, `app/lib/app/shortcuts.dart`, `app/lib/app/deep_link.dart`, `app/linux/runner/my_application.cc`
+> **Status:** Draft · **Related:** [rules](../../rules.md) (F3, P5, B2), [design-system](design-system.md), [status-and-notifications](status-and-notifications.md), [players-and-accounts](../players-and-accounts.md), [sync-model](../sync-model.md), [security](../security.md) · **Code:** `app/lib/screens/games/games_screen.dart`, `games_view.dart`, `games_toolbar.dart`, `game_grid.dart`, `game_detail.dart`, `app/lib/app/destination.dart`, `app/lib/app/app_shell.dart`, `app/lib/screens/games/game_manage.dart`, `app/lib/screens/games/art_picker.dart`, `app/lib/screens/games/stream_section.dart`, `app/lib/app/shortcuts.dart`, `app/lib/app/deep_link.dart`, `app/linux/runner/my_application.cc`
 
 ## Purpose
 The single source of truth for where everything is and how every flow goes, the same on every platform (F3).
@@ -33,6 +33,8 @@ Destinations appear only once they work end to end (F2); until Phase 3d the desk
 
 The flow steps are identical in every container. Only the presentation changes.
 
+(As built, D79.) Resizing never strands an open detail: crossing 600 dp and 1200 dp, in either direction and from any starting width, leaves the same game open: in the side pane from 1200 dp, pushed full screen below it. A `GlobalKey` on the shell body (`app/lib/app/app_shell.dart`) reparents it across 600 dp instead of rebuilding it, so `GamesScreen` keeps its pushed route.
+
 **As built (3c Task 6).** Resizing across 1200 dp keeps the user on the same game's detail: shrinking with the pane open pushes the detail route and clears the pane; growing with the route open removes it and shows the game in the pane. The grid keeps its scroll and focus when the pane opens or closes. The pane's Close returns focus to the card that opened it, as Back does. The open game's card is marked (`GameCard.selected`: accent edge, a check beside the status, `selected` in semantics).
 
 ## Flows
@@ -63,14 +65,19 @@ Notification → game detail with lease info → Wait / Play anyway / Take over 
 
 **As built (3c Task 8).** Lease question in the play sheet: "Another device has this game", the `LeaseBadge`, then **Wait** (answers at once), **Play anyway** (confirm: two devices will write the same save; destructive, Cancel first) and, only when the lease is stale (`!live`), **Take over** (confirm). In game detail a lease held elsewhere (`!ours`) shows the badge; this device's own lease that stopped renewing (`ours && !live`) shows "Not renewed from this device" and **Release** (confirm, then `lease_release`; a failure shows its localized text in a snackbar). A live own lease shows nothing. On Android the detail shows the lease with Release only (D64): no Play there.
 
-### Change a game's image
+### Game menu: banner, rename, aliases, info (As built, D79)
 
-Game detail → **Change image** → picker (a dialog from 600 dp, a bottom sheet below) → a candidate, **Upload image…** or **Use automatic** → the picker closes and the Games list refreshes; Cancel or Esc changes nothing. With downloads off the picker says so, links to Settings → Advanced and still offers Upload. See [game-art](game-art.md#ui).
+Game detail header → three-dot menu ([D79](../../decisions.md#d79-the-game-menu-and-the-short-history-2026-12-21)), same place in the pane and the pushed page. **Change banner…** → picker (a dialog from 600 dp, a bottom sheet below) → a candidate, **Upload image…** **No banner** or **Use automatic** → the picker closes and the Games list refreshes; Cancel or Esc changes nothing. With downloads off the picker says so, links to Settings → Advanced and still offers Upload. See [game-art](game-art.md#ui) and [D78](../../decisions.md#d78-the-game-page-banner-has-its-own-image-separate-from-the-card-2026-12-21).
+
+- (As built, D79) **Rename…** edits the custom display name (`names.<emulator>.<key>`; empty removes it).
+- (As built, D79) **Aliases…** lists, adds and removes the game's aliases (`aliases.<alias>`).
+- (As built, D79) **Game info** is a read-only dialog or sheet (`app/lib/screens/games/game_manage.dart`): emulator, key, source, path and aliases. The game file path is display text only (with Copy); the app never opens it. `GameDetail` uses these dialogs by default, in the pane and the pushed page; they refresh the app themselves on success.
+- Rename and aliases use `config set` / `unset`; the engine validates them ([config-and-cli §Config file](../config-and-cli.md#config-file)) and the Games list refreshes.
 
 ### Restore a version
 Games → game → History → version → **Restore** (shows "your current save will be backed up") → confirm → done.
 
-**As built (3c Task 6).** Games → card (tap or Enter) → detail (pushed below 1200 dp, side pane from it) → a section per player, each with its history (newest first, the current version marked) → **Restore** → confirmation ("The version from {device}, {when}, will replace your current save. Your current save will be backed up first.") → busy → done banner and refreshed history. Cancel does nothing. Back (or Close in the pane) returns focus to the card. Errors: localized text by code, plus `lemusync history <game> --emu <emulator> --as <player>` where there is a terminal. On Android the done message points to **Apply** on Home and no CLI line is shown. Details: [app-shell](app-shell.md#destinations-as-built-3b).
+**As built (3c Task 6).** Games → card (tap or Enter) → detail (pushed below 1200 dp, side pane from it) → a section per player, each with its history (newest first, the current version marked) → **Restore** → confirmation ("The version from {device}, {when}, will replace your current save. Your current save will be backed up first.") → busy → done banner and refreshed history. Cancel does nothing. Back (or Close in the pane) returns focus to the card. Errors: localized text by code, plus `lemusync history <game> --emu <emulator> --as <player>` where there is a terminal. On Android the done message points to **Apply** on Home and no CLI line is shown. Details: [app-shell](app-shell.md#destinations-as-built-3b). As built ([D79](../../decisions.md#d79-the-game-menu-and-the-short-history-2026-12-21), `stream_section.dart`, `version_timeline.dart`): each history shows the 2 newest versions, a faded peek of the next and **Show more (N)** / **Show less**.
 
 ### Add emulator or custom path (power)
 Settings → Emulators → emulator → Advanced → path override / extra roots / custom profile → validate (shows resolved paths and grants) → save.

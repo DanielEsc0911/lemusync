@@ -35,6 +35,7 @@ class GameCard extends StatelessWidget {
     this.selected = false,
     this.onPlay,
     this.onTap,
+    this.focusNode,
   });
 
   final String title;
@@ -72,6 +73,9 @@ class GameCard extends StatelessWidget {
   final bool selected;
   final VoidCallback? onPlay;
   final VoidCallback? onTap;
+
+  /// Focus node of the primary tap target, so a screen can focus this card.
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -222,6 +226,7 @@ class GameCard extends StatelessWidget {
                     button: onTap != null,
                     selected: selected,
                     child: InkWell(
+                      focusNode: focusNode,
                       onTap: onTap,
                       child: Padding(
                         // The label recess sits right under the notch.

@@ -10,6 +10,7 @@ import '../../bridge/link/art_model.dart' show ArtFetchDto;
 import '../../bridge/link/config_model.dart' show ConfigValueDto;
 import '../../bridge/link/model.dart' as dto;
 import '../../design/components/empty_state.dart';
+import '../../design/components/game_card.dart';
 import '../../design/components/ls_banner.dart';
 import '../../design/status.dart';
 import '../../design/tokens/size.g.dart';
@@ -58,7 +59,12 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
 
   /// What had focus when the pane opened; Close gives it back.
   FocusNode? _opener;
+  bool _openedFromCard = false;
   bool? _wasWide;
+
+  /// Focus node handed to the card of the last game opened in the pane.
+  final FocusNode _paneCardFocus = FocusNode(debugLabel: 'paneCard');
+  (String, String)? _focusGame;
 
   /// `art.download` was unset when the screen opened: ask once, inline.
   bool _askArt = false;
@@ -80,6 +86,7 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
     _finds?.removeListener(_searchFocus.requestFocus);
     _search.dispose();
     _searchFocus.dispose();
+    _paneCardFocus.dispose();
     super.dispose();
   }
 
@@ -246,7 +253,9 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
   void _open(dto.GameEntry game) {
     if (_isWide(context)) {
       _opener = FocusManager.instance.primaryFocus;
-      setState(() => _pane = (game.emulator, game.key));
+      _openedFromCard =
+          _opener?.context?.findAncestorWidgetOfExactType<GameCard>() != null;
+      setState(() => _focusGame = _pane = (game.emulator, game.key));
       return;
     }
     _push(game.emulator, game.key);
@@ -256,10 +265,20 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
       playGame(context, game, clock: widget.clock);
 
   void _close() {
+    final onCard = _openedFromCard;
+    _openedFromCard = false;
     setState(() => _pane = null);
     final opener = _opener;
     _opener = null;
-    if (opener != null && opener.context != null) opener.requestFocus();
+    if (onCard) {
+      // Opened from a card by keyboard: the card may be a new one after a
+      // resize, so focus the game's card through its node, post-frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _paneCardFocus.requestFocus();
+      });
+    } else if (opener?.context?.mounted ?? false) {
+      opener!.requestFocus();
+    }
   }
 
   @override
@@ -308,6 +327,8 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
               SliverPadding(
                 padding: const EdgeInsets.all(LsSpace.lg),
                 sliver: GameGridSliver(
+                  focusGame: _focusGame,
+                  focusNode: _paneCardFocus,
                   state: state,
                   games: view,
                   now: widget.clock(),
