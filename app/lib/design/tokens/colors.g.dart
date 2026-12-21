@@ -27,6 +27,13 @@ class LsColors extends ThemeExtension<LsColors> {
     required this.onDanger,
     required this.offline,
     required this.onOffline,
+    required this.artTint1,
+    required this.artTint2,
+    required this.artTint3,
+    required this.artTint4,
+    required this.artTint5,
+    required this.artTint6,
+    required this.onArtTint,
   });
 
   final Brightness brightness;
@@ -51,6 +58,13 @@ class LsColors extends ThemeExtension<LsColors> {
   final Color onDanger;
   final Color offline;
   final Color onOffline;
+  final Color artTint1;
+  final Color artTint2;
+  final Color artTint3;
+  final Color artTint4;
+  final Color artTint5;
+  final Color artTint6;
+  final Color onArtTint;
 
   static const LsColors light = LsColors(
     brightness: Brightness.light,
@@ -75,6 +89,13 @@ class LsColors extends ThemeExtension<LsColors> {
     onDanger: Color(0xFFFBFAF7),
     offline: Color(0xFF655E57),
     onOffline: Color(0xFFFBFAF7),
+    artTint1: Color(0xFFDAD5F0),
+    artTint2: Color(0xFFD0E6D6),
+    artTint3: Color(0xFFD0E0F4),
+    artTint4: Color(0xFFF2DEC0),
+    artTint5: Color(0xFFF0CEDF),
+    artTint6: Color(0xFFCEE6E3),
+    onArtTint: Color(0xFF1E1B19),
   );
 
   static const LsColors dark = LsColors(
@@ -100,6 +121,13 @@ class LsColors extends ThemeExtension<LsColors> {
     onDanger: Color(0xFF141211),
     offline: Color(0xFFA9A39B),
     onOffline: Color(0xFF141211),
+    artTint1: Color(0xFF3B3363),
+    artTint2: Color(0xFF264630),
+    artTint3: Color(0xFF25405F),
+    artTint4: Color(0xFF5A4222),
+    artTint5: Color(0xFF582B42),
+    artTint6: Color(0xFF204644),
+    onArtTint: Color(0xFFECE9E3),
   );
 
   static const LsColors lightHighContrast = LsColors(
@@ -125,6 +153,13 @@ class LsColors extends ThemeExtension<LsColors> {
     onDanger: Color(0xFFFBFAF7),
     offline: Color(0xFF3A3531),
     onOffline: Color(0xFFFBFAF7),
+    artTint1: Color(0xFFFBFAF7),
+    artTint2: Color(0xFFFBFAF7),
+    artTint3: Color(0xFFFBFAF7),
+    artTint4: Color(0xFFFBFAF7),
+    artTint5: Color(0xFFFBFAF7),
+    artTint6: Color(0xFFFBFAF7),
+    onArtTint: Color(0xFF141211),
   );
 
   static const LsColors darkHighContrast = LsColors(
@@ -150,6 +185,13 @@ class LsColors extends ThemeExtension<LsColors> {
     onDanger: Color(0xFF141211),
     offline: Color(0xFFC6C1B9),
     onOffline: Color(0xFF141211),
+    artTint1: Color(0xFF141211),
+    artTint2: Color(0xFF141211),
+    artTint3: Color(0xFF141211),
+    artTint4: Color(0xFF141211),
+    artTint5: Color(0xFF141211),
+    artTint6: Color(0xFF141211),
+    onArtTint: Color(0xFFFBFAF7),
   );
 
   @override
@@ -176,6 +218,13 @@ class LsColors extends ThemeExtension<LsColors> {
     Color? onDanger,
     Color? offline,
     Color? onOffline,
+    Color? artTint1,
+    Color? artTint2,
+    Color? artTint3,
+    Color? artTint4,
+    Color? artTint5,
+    Color? artTint6,
+    Color? onArtTint,
   }) {
     return LsColors(
       brightness: brightness ?? this.brightness,
@@ -200,6 +249,13 @@ class LsColors extends ThemeExtension<LsColors> {
       onDanger: onDanger ?? this.onDanger,
       offline: offline ?? this.offline,
       onOffline: onOffline ?? this.onOffline,
+      artTint1: artTint1 ?? this.artTint1,
+      artTint2: artTint2 ?? this.artTint2,
+      artTint3: artTint3 ?? this.artTint3,
+      artTint4: artTint4 ?? this.artTint4,
+      artTint5: artTint5 ?? this.artTint5,
+      artTint6: artTint6 ?? this.artTint6,
+      onArtTint: onArtTint ?? this.onArtTint,
     );
   }
 
@@ -229,6 +285,13 @@ class LsColors extends ThemeExtension<LsColors> {
       onDanger: Color.lerp(onDanger, other.onDanger, t)!,
       offline: Color.lerp(offline, other.offline, t)!,
       onOffline: Color.lerp(onOffline, other.onOffline, t)!,
+      artTint1: Color.lerp(artTint1, other.artTint1, t)!,
+      artTint2: Color.lerp(artTint2, other.artTint2, t)!,
+      artTint3: Color.lerp(artTint3, other.artTint3, t)!,
+      artTint4: Color.lerp(artTint4, other.artTint4, t)!,
+      artTint5: Color.lerp(artTint5, other.artTint5, t)!,
+      artTint6: Color.lerp(artTint6, other.artTint6, t)!,
+      onArtTint: Color.lerp(onArtTint, other.onArtTint, t)!,
     );
   }
 }
