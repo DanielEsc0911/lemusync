@@ -89,37 +89,37 @@ Each task gets a builder, then a ruthless reviewer, then a fixer only if the rev
 
 **Files:** Modify `app/lib/app/app_shell.dart` and `app/lib/screens/games/games_screen.dart` (only if needed). Test: `app/test/screens/games/games_screen_test.dart`, `app/test/app/app_shell_test.dart`.
 
-- [ ] **Step 1:** Write failing widget tests that drive the real `AppShell` with the Games body, using `tester.view.physicalSize`. Each starts on game X and checks where game X's detail ends up:
+- [x] **Step 1:** Write failing widget tests that drive the real `AppShell` with the Games body, using `tester.view.physicalSize`. Each starts on game X and checks where game X's detail ends up:
   - (a) open at 500 dp → 1400 dp: the side pane shows X and no `GameDetailPage` route is left;
   - (b) open at 900 dp → 1400 dp: same;
   - (c) open at 1400 dp → 900 dp → 1400 dp: pane → page → pane;
   - (d) open at 1400 dp → 500 dp → 1400 dp: pane → page → pane;
   - (e) after (d), Back or Close returns focus to X's card.
   Paste the results. (b) and (c) may already pass: the shell keeps its `Row` from 600 dp, and `didChangeDependencies` (`games_screen.dart`) handles crossing 1200 dp. Report which cases really fail, and never change code for a case that passes.
-- [ ] **Step 2:** Find the root cause before fixing. Confirm the remount below 600 dp: `app_shell.dart` swaps `Column` for `Row`, so a new `_GamesScreenState` has `_route == null` while the old pushed route stays on the outer Navigator. Fix it at the root: a `GlobalKey` on the shell body, or the smallest change that makes the failing tests pass.
-- [ ] **Step 3:** Mutation check: remove the fix, see the tests fail, restore. `just check` green. Commit.
+- [x] **Step 2:** Find the root cause before fixing. Confirm the remount below 600 dp: `app_shell.dart` swaps `Column` for `Row`, so a new `_GamesScreenState` has `_route == null` while the old pushed route stays on the outer Navigator. Fix it at the root: a `GlobalKey` on the shell body, or the smallest change that makes the failing tests pass.
+- [x] **Step 3:** Mutation check: remove the fix, see the tests fail, restore. `just check` green. Commit.
 
 ### Task 3: short history
 
 **Files:** Modify `app/lib/design/components/version_timeline.dart` (optional `limit`, peek row), `app/lib/screens/games/stream_section.dart` (StatefulWidget with the expanded flag, Show more / Show less), arb files (`historyShowMore` with a count placeholder, `historyShowLess`). Test: `app/test/design/components/version_timeline_test.dart`, a new `app/test/screens/games/stream_section_test.dart` (don't edit `game_detail_test.dart`, Task 6 owns it), `app/test/perf/game_detail_perf_test.dart`, goldens (collapsed and expanded, light, dark, es, 200 % text, compact), perf case as in Global constraints.
 
-- [ ] **Step 1:** Write failing tests, each with its own expectation:
+- [x] **Step 1:** Write failing tests, each with its own expectation:
   - 1 or 2 versions: all shown, no button;
   - 3 versions: 2 rows, a peek, **Show more (1)**;
   - 10 versions: 2 rows, a peek, **Show more (8)**;
   - tap Show more: all 10 rows, **Show less**;
   - the peek row has no semantics node and no Restore tap target;
-  - head version 5th of 10: full rows are the newest version and the head, then the 2nd newest as the peek, and **Show more (7)**;
+  - head version 5th of 10: full rows are the newest version and the head, then the 2nd newest as the peek, and **Show more (8)** (N is always the number of versions minus 2);
   - two players expand on their own;
   - lazy: only 3 rows are built for 50 versions.
-- [ ] **Step 2:** Implement per D79. The fade colour is the surface the detail page is painted on; read it from `LsColors`, never a literal. No `Opacity`, no `ShaderMask`. Expanding is instant under reduced motion. Otherwise use the motion tokens or no animation at all (KISS).
-- [ ] **Step 3:** Goldens; the architect opens every PNG. Mutation check. `just check` green. Commit.
+- [x] **Step 2:** Implement per D79. The fade colour is the surface the detail page is painted on; read it from `LsColors`, never a literal. No `Opacity`, no `ShaderMask`. Expanding is instant under reduced motion. Otherwise use the motion tokens or no animation at all (KISS).
+- [x] **Step 3:** Goldens; the architect opens every PNG. Mutation check. `just check` green. Commit.
 
 ### Task 4: banner choice in the engine, API, daemon and CLI
 
 **Files:** Modify `crates/engine/src/art.rs` (`banner_path_for`, `import_banner(root, emulator, key, path)` writing `<root>/banner/<emulator>/<game>.<ext>`, `valid_banner_choice` accepting `none`, the banner choice in `ArtGamePlan` and `listing` with `custom` meaning the banner file; export them from the engine crate for the bridge), `crates/engine/src/config_keys.rs` (`art.banner.<emulator>.<game>`, values per D78), `crates/engine/src/games.rs` (fill `banner` next to the `art:` field initializer), `crates/engine/src/library.rs` (`LibraryEntry`: `path`, `source`, `aliases`, `banner`), `crates/api/src/lib.rs` (`GameInfo.banner`, `#[serde(default, skip_serializing_if = "Option::is_none")]`; banner choice in the `art_plan` report), `crates/daemon/src/run.rs` (struct literals), `crates/cli/src/art_cmd.rs` (`--banner` on `list` and `set`; `--none` only with `--banner`, otherwise a usage error), `locales/en/lemusync.ftl` and `locales/es/lemusync.ftl`. Test: `crates/engine/tests/art.rs`, config key tests, `crates/cli/tests/cli.rs`.
 
-- [ ] **Step 1:** Write failing tests:
+- [x] **Step 1:** Write failing tests:
   - unset banner = the card's file;
   - `none` = `None` while `art` is still `Some`;
   - a candidate id = that cached file;
@@ -131,8 +131,8 @@ Each task gets a builder, then a ruthless reviewer, then a fixer only if the rev
   - the CLI `art set <game> --banner --none` writes `none`, and `art set <game> --none` is a usage error;
   - `art list <game> --banner --json` marks the banner choice;
   - `LibraryEntry` carries `path`/`source`/`aliases`/`banner` from `GameInfo`.
-- [ ] **Step 2:** Implement. Validate `emulator` and `key` with `check_target` before any path join (D72). Use the same no-symlink open, size cap and atomic write as `import_custom`. Older-daemon compatibility: the new `GameInfo` field is optional on the wire.
-- [ ] **Step 3:** Mutation check. `cargo test --workspace`, clippy and `just check` green. Commit.
+- [x] **Step 2:** Implement. Validate `emulator` and `key` with `check_target` before any path join (D72). Use the same no-symlink open, size cap and atomic write as `import_custom`. Older-daemon compatibility: the new `GameInfo` field is optional on the wire.
+- [x] **Step 3:** Mutation check. `cargo test --workspace`, clippy and `just check` green. Commit.
 
 ### Task 5: bridge and Dart model
 
