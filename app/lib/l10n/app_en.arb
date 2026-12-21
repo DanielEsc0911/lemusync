@@ -1927,6 +1927,8 @@
   "@gameAliasesInvalid": {"description": "Shown when Add is pressed with an invalid alias."},
   "gameAliasesTaken": "Another game already uses that alias.",
   "@gameAliasesTaken": {"description": "Error when the alias belongs to another game."},
+  "gameAliasesIsKey": "That is the key of another game. Pick a different alias.",
+  "@gameAliasesIsKey": {"description": "Error when the alias equals another game's key."},
   "gameAliasesErrorOther": "Could not change the aliases.",
   "@gameAliasesErrorOther": {"description": "Generic error in the aliases dialog."},
   "gameAliasesDone": "Done",

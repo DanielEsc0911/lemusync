@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../app/app_scope.dart';
 import '../../app/call_result.dart';
+import '../../app/config_value.dart';
+import '../../bridge/link/config_model.dart' show ConfigValueDto;
 import '../../bridge/link/model.dart' as dto;
 import '../../design/components/emulator_mark.dart';
 import '../../design/components/ls_banner.dart';
@@ -20,6 +22,13 @@ import '../home/status_mapper.dart';
 
 /// The local alias shape, the same as the daemon's (config-and-cli, aliases).
 final _aliasShape = RegExp(r'^[a-z0-9][a-z0-9_-]{0,31}$');
+
+/// The reason of a refused config call: the daemon sends code `usage` and the
+/// engine's text `<reason>:<echo>` in the message.
+String _reason(String message) {
+  final i = message.indexOf(':');
+  return i < 0 ? message : message.substring(0, i);
+}
 
 /// A dialog on wide screens, a bottom sheet on narrow ones (the breakpoint of
 /// the art picker). The result is what the content popped, false when closed.
@@ -327,6 +336,7 @@ class _RenameGameState extends State<_RenameGame> {
   late final TextEditingController _text = TextEditingController(
     text: gameTitle(widget.game.name, widget.game.key),
   );
+  final FocusNode _focus = FocusNode();
   bool _started = false;
   bool _busy = false;
   bool _hasCustom = false;
@@ -347,17 +357,20 @@ class _RenameGameState extends State<_RenameGame> {
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   Future<void> _loadCustom() async {
     final r = await AppScope.of(context).link.configGet(_configKey);
     if (!mounted) return;
-    setState(() => _hasCustom = r is CallOk);
+    final v = r is CallOk<ConfigValueDto> ? r.value.decoded() : null;
+    setState(() => _hasCustom = v != null && v != '');
   }
 
   String _errorText(AppLocalizations l, dto.ConnectionState s) => switch (s) {
-    dto.ConnectionState_Failed(code: 'name_invalid') =>
+    dto.ConnectionState_Failed(code: 'usage', :final message)
+        when _reason(message) == 'config_bad_value' =>
       l.gameRenameErrorInvalid,
     dto.ConnectionState_Failed() => l.gameRenameErrorOther,
     _ => setupErrorText(l, s),
@@ -376,16 +389,23 @@ class _RenameGameState extends State<_RenameGame> {
     switch (r) {
       case CallOk():
         await app.refresh();
+        if (!mounted) return;
         nav.pop(true);
       case CallFailed(:final state):
         setState(() {
           _busy = false;
           _error = _errorText(l, state);
         });
+        _focus.requestFocus();
     }
   }
 
-  bool get _canSave => !_busy && _text.text.trim().isNotEmpty;
+  bool get _canSave {
+    final t = _text.text.trim();
+    return !_busy &&
+        t.isNotEmpty &&
+        t != gameTitle(widget.game.name, widget.game.key);
+  }
 
   void _save() {
     if (!_canSave) return;
@@ -421,6 +441,7 @@ class _RenameGameState extends State<_RenameGame> {
         TextField(
           key: const ValueKey('rename-field'),
           controller: _text,
+          focusNode: _focus,
           autofocus: true,
           enabled: !_busy,
           textInputAction: TextInputAction.done,
@@ -465,6 +486,7 @@ class _GameAliases extends StatefulWidget {
 
 class _GameAliasesState extends State<_GameAliases> {
   final TextEditingController _text = TextEditingController();
+  final FocusNode _focus = FocusNode();
   bool _busy = false;
   bool _changed = false;
   String? _error;
@@ -472,12 +494,18 @@ class _GameAliasesState extends State<_GameAliases> {
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   String _errorText(AppLocalizations l, dto.ConnectionState s) => switch (s) {
-    dto.ConnectionState_Failed(code: 'alias_taken') => l.gameAliasesTaken,
-    dto.ConnectionState_Failed(code: 'alias_invalid') => l.gameAliasesInvalid,
+    dto.ConnectionState_Failed(code: 'usage', :final message) =>
+      switch (_reason(message)) {
+        'alias_taken' => l.gameAliasesTaken,
+        'alias_invalid' => l.gameAliasesInvalid,
+        'alias_is_key' => l.gameAliasesIsKey,
+        _ => l.gameAliasesErrorOther,
+      },
     dto.ConnectionState_Failed() => l.gameAliasesErrorOther,
     _ => setupErrorText(l, s),
   };
@@ -505,6 +533,7 @@ class _GameAliasesState extends State<_GameAliases> {
           _busy = false;
           _error = _errorText(l, state);
         });
+        _focus.requestFocus();
         return false;
     }
   }
@@ -512,6 +541,7 @@ class _GameAliasesState extends State<_GameAliases> {
   Future<void> _add() async {
     final l = AppLocalizations.of(context);
     final alias = _text.text.trim();
+    if (_busy || alias.isEmpty) return;
     if (!_aliasShape.hasMatch(alias)) {
       setState(() => _error = l.gameAliasesInvalid);
       return;
@@ -519,7 +549,9 @@ class _GameAliasesState extends State<_GameAliases> {
     final link = AppScope.of(context).link;
     final g = widget.game;
     final ok = await _run(
-      () => link.configSet('aliases.$alias', ['${g.emulator}/${g.key}']),
+      () => link.configSet('aliases.$alias', [
+        '${g.emulator}/${g.key.toLowerCase()}',
+      ]),
     );
     if (ok && mounted) _text.clear();
   }
@@ -581,6 +613,7 @@ class _GameAliasesState extends State<_GameAliases> {
               child: TextField(
                 key: const ValueKey('alias-field'),
                 controller: _text,
+                focusNode: _focus,
                 enabled: !_busy,
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(labelText: l.gameAliasesAddLabel),

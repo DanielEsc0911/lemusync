@@ -37,8 +37,10 @@ dto.GameEntry game({
   ],
 );
 
-CallFailed<T> failed<T>(String code) =>
-    CallFailed(dto.ConnectionState.failed(code: code, message: 'x'));
+/// The real shape of a refused config call: code `usage`, the reason (the
+/// engine's `Usage` text, `<reason>:<echo>`) in the message.
+CallFailed<T> failed<T>(String message) =>
+    CallFailed(dto.ConnectionState.failed(code: 'usage', message: message));
 
 class Rig {
   Rig(this.link, this.results);
@@ -249,6 +251,7 @@ void main() {
       );
       expect(field.controller!.text, 'Zelda');
       await t.enterText(find.byKey(const ValueKey('rename-field')), 'Link');
+      await t.pump();
       await t.tap(find.byKey(const ValueKey('rename-save')));
       await t.pumpAndSettle();
       expect(rig.link.calls, contains('config_set names.ryujinx.botw Link'));
@@ -264,6 +267,7 @@ void main() {
         game(emulator: 'dolphin', key: 'GALE01', name: 'Melee'),
       );
       await t.enterText(find.byKey(const ValueKey('rename-field')), 'SSBM');
+      await t.pump();
       await t.tap(find.byKey(const ValueKey('rename-save')));
       await t.pumpAndSettle();
       expect(rig.link.calls, contains('config_get names.dolphin.gale01'));
@@ -287,6 +291,27 @@ void main() {
       await t.pumpAndSettle();
       expect(rig.link.calls, contains('config_unset names.ryujinx.botw'));
       expect(rig.results, [true]);
+    });
+
+    testWidgets('an unchanged name disables Save', (t) async {
+      await open(t, game());
+      await t.enterText(find.byKey(const ValueKey('rename-field')), '  Zelda ');
+      await t.pump();
+      final save = t.widget<FilledButton>(
+        find.byKey(const ValueKey('rename-save')),
+      );
+      expect(save.onPressed, isNull);
+    });
+
+    testWidgets('Use detected name hides on null, empty or failed get', (
+      t,
+    ) async {
+      for (final v in ['null', '""']) {
+        await open(t, game(), config: {'names.ryujinx.botw': v});
+        expect(find.byKey(const ValueKey('rename-detected')), findsNothing);
+        await t.tap(find.text('Cancel'));
+        await t.pumpAndSettle();
+      }
     });
 
     testWidgets('an empty name disables Save', (t) async {
@@ -317,8 +342,11 @@ void main() {
       t,
     ) async {
       final rig = await open(t, game());
-      rig.link.nextConfigSet = failed<void>('name_invalid');
+      rig.link.nextConfigSet = failed<void>(
+        'config_bad_value:names.ryujinx.botw',
+      );
       await t.enterText(find.byKey(const ValueKey('rename-field')), 'Link');
+      await t.pump();
       await t.tap(find.byKey(const ValueKey('rename-save')));
       await t.pumpAndSettle();
       expect(
@@ -417,6 +445,21 @@ void main() {
       expect(find.byKey(const ValueKey('alias-remove-zelda')), findsOneWidget);
     });
 
+    testWidgets('the alias target uses a lowercase key', (t) async {
+      final rig = await open(
+        t,
+        game(emulator: 'dolphin', key: 'GALE01', name: 'Melee'),
+      );
+      await t.enterText(find.byKey(const ValueKey('alias-field')), 'melee');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('alias-add')));
+      await t.pumpAndSettle();
+      expect(
+        rig.link.calls,
+        contains('config_set aliases.melee dolphin/gale01'),
+      );
+    });
+
     testWidgets('an invalid alias is only flagged on Add and never sent', (
       t,
     ) async {
@@ -433,7 +476,7 @@ void main() {
 
     testWidgets('alias_taken and other errors are localized', (t) async {
       final rig = await open(t, game());
-      rig.link.nextConfigSet = failed<void>('alias_taken');
+      rig.link.nextConfigSet = failed<void>('alias_taken:zelda');
       await t.enterText(find.byKey(const ValueKey('alias-field')), 'zelda');
       await t.pump();
       await t.tap(find.byKey(const ValueKey('alias-add')));
@@ -442,6 +485,17 @@ void main() {
         find.text('Another game already uses that alias.'),
         findsOneWidget,
       );
+      rig.link.nextConfigSet = failed<void>('alias_is_key:zelda');
+      await t.tap(find.byKey(const ValueKey('alias-add')));
+      await t.pumpAndSettle();
+      expect(
+        find.text('That is the key of another game. Pick a different alias.'),
+        findsOneWidget,
+      );
+      rig.link.nextConfigSet = failed<void>('alias_invalid:Zelda!');
+      await t.tap(find.byKey(const ValueKey('alias-add')));
+      await t.pumpAndSettle();
+      expect(find.text('That alias is not valid.'), findsOneWidget);
       rig.link.nextConfigSet = failed<void>('whatever');
       await t.tap(find.byKey(const ValueKey('alias-add')));
       await t.pumpAndSettle();

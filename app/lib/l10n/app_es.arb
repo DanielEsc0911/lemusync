@@ -414,6 +414,7 @@
   "gameAliasesHint": "Letras minúsculas, dígitos, - y _, hasta 32 caracteres, empezando con una letra o un dígito.",
   "gameAliasesInvalid": "Ese alias no es válido.",
   "gameAliasesTaken": "Otro juego ya usa ese alias.",
+  "gameAliasesIsKey": "Esa es la clave de otro juego. Elige un alias distinto.",
   "gameAliasesErrorOther": "No se pudieron cambiar los alias.",
   "gameAliasesDone": "Listo",
   "gameManageCliLabel": "Lo mismo desde una terminal"
