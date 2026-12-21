@@ -1692,10 +1692,6 @@
   "@settingsAdvancedArtHelp": {
     "description": "Help line under the game art switch, naming both hosts."
   },
-  "artChange": "Change image",
-  "@artChange": {
-    "description": "Game detail button that opens the image picker."
-  },
   "artPickerTitle": "Game image",
   "@artPickerTitle": {
     "description": "Title of the game image picker."
@@ -1719,6 +1715,10 @@
   "artUseAutomatic": "Use automatic",
   "@artUseAutomatic": {
     "description": "Picker button that clears the chosen image so the automatic one shows."
+  },
+  "artSameAsCard": "Same as card",
+  "@artSameAsCard": {
+    "description": "Banner picker button that makes the page banner use the same image as the game card."
   },
   "artDownloadOff": "Game art downloads are off, so only images already on this device are listed. You can still upload your own.",
   "@artDownloadOff": {
@@ -1934,5 +1934,42 @@
   "gameAliasesDone": "Done",
   "@gameAliasesDone": {"description": "Button that closes the aliases dialog."},
   "gameManageCliLabel": "Same from a terminal",
-  "@gameManageCliLabel": {"description": "Caption above the CLI command in the game dialogs."}
+  "@gameManageCliLabel": {"description": "Caption above the CLI command in the game dialogs."},
+  "gameMenuTooltip": "More options for {game}",
+  "@gameMenuTooltip": {
+    "description": "Tooltip and screen-reader label of the three-dot button in the game page header; game is the display name.",
+    "placeholders": {
+      "game": {
+        "type": "String"
+      }
+    }
+  },
+  "gameMenuChangeBanner": "Change banner…",
+  "@gameMenuChangeBanner": {
+    "description": "Game menu item that opens the banner picker."
+  },
+  "gameMenuRename": "Rename…",
+  "@gameMenuRename": {
+    "description": "Game menu item that renames the game."
+  },
+  "gameMenuAliases": "Aliases…",
+  "@gameMenuAliases": {
+    "description": "Game menu item that edits the game aliases."
+  },
+  "gameMenuInfo": "Game info",
+  "@gameMenuInfo": {
+    "description": "Game menu item that shows the game details (file, emulator, players)."
+  },
+  "artNoBanner": "No banner",
+  "@artNoBanner": {
+    "description": "Button in the banner picker that removes the banner so the page has none."
+  },
+  "artBannerTitle": "Change banner",
+  "@artBannerTitle": {
+    "description": "Title of the banner picker."
+  },
+  "artErrorOldDaemon": "Banners need a newer version. Please update the LemuSync daemon and try again.",
+  "@artErrorOldDaemon": {
+    "description": "Error in the banner picker when the background daemon is too old to know the banner setting."
+  }
 }

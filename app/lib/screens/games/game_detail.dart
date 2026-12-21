@@ -87,6 +87,9 @@ class GameDetail extends StatefulWidget {
     this.showTitle = true,
     this.streamActions,
     this.artChooser,
+    this.onRename,
+    this.onAliases,
+    this.onInfo,
   });
 
   final String emulator;
@@ -95,6 +98,11 @@ class GameDetail extends StatefulWidget {
 
   /// Replaces the system file chooser of the image picker (tests).
   final ArtFileChooser? artChooser;
+
+  /// Menu actions wired by the caller; a null one hides its item.
+  final void Function(dto.GameEntry game)? onRename;
+  final void Function(dto.GameEntry game)? onAliases;
+  final void Function(dto.GameEntry game)? onInfo;
   final VoidCallback? onClose;
   final bool showTitle;
   final StreamActionsBuilder? streamActions;
@@ -279,15 +287,99 @@ class _GameDetailState extends State<GameDetail> {
     );
   }
 
-  Future<void> _changeImage() async {
+  Future<void> _changeBanner() async {
     final app = AppScope.of(context);
     final changed = await showArtPicker(
       context,
       emulator: widget.emulator,
       gameKey: widget.gameKey,
       chooser: widget.artChooser,
+      banner: true,
     );
     if (changed) await app.refresh();
+  }
+
+  double _menuDx = 0;
+  double _menuWidth = LsSize.breakpointMedium / 2;
+
+  /// Sizes and shifts the menu so it ends at the button's end and stays
+  /// [LsSpace.lg] inside the window, whatever the text scale.
+  void _placeMenu(BuildContext anchor) {
+    final box = anchor.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final screen = MediaQuery.sizeOf(anchor).width;
+    final scale = MediaQuery.textScalerOf(anchor).scale(1);
+    final width = ((LsSize.breakpointMedium / 2) * scale).clamp(
+      0.0,
+      screen - 2 * LsSpace.lg,
+    );
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final right = rect.right.clamp(width + LsSpace.lg, screen - LsSpace.lg);
+    setState(() {
+      _menuWidth = width;
+      _menuDx = right - width - rect.left;
+    });
+  }
+
+  /// The three-dot game menu (D79), null until the game is known.
+  Widget? _menu(dto.GameEntry? game) {
+    if (game == null) return null;
+    final l = AppLocalizations.of(context);
+    final label = l.gameMenuTooltip(gameTitle(game.name, widget.gameKey));
+    final rename = widget.onRename;
+    final aliases = widget.onAliases;
+    final info = widget.onInfo;
+    final itemPad = ButtonStyle(
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: LsSpace.md),
+      ),
+      minimumSize: WidgetStatePropertyAll(Size(_menuWidth, LsSize.target)),
+      maximumSize: WidgetStatePropertyAll(Size(_menuWidth, double.infinity)),
+    );
+    return MenuAnchor(
+      alignmentOffset: Offset(_menuDx, 0),
+      menuChildren: [
+        MenuItemButton(
+          style: itemPad,
+          onPressed: _changeBanner,
+          child: Text(l.gameMenuChangeBanner),
+        ),
+        if (rename != null)
+          MenuItemButton(
+            style: itemPad,
+            onPressed: () => rename(game),
+            child: Text(l.gameMenuRename),
+          ),
+        if (aliases != null)
+          MenuItemButton(
+            style: itemPad,
+            onPressed: () => aliases(game),
+            child: Text(l.gameMenuAliases),
+          ),
+        if (info != null)
+          MenuItemButton(
+            style: itemPad,
+            onPressed: () => info(game),
+            child: Text(l.gameMenuInfo),
+          ),
+      ],
+      builder: (context, controller, _) => IconButton(
+        tooltip: label,
+        constraints: const BoxConstraints(
+          minWidth: LsSize.target,
+          minHeight: LsSize.target,
+        ),
+        onPressed: () {
+          if (controller.isOpen) {
+            controller.close();
+            return;
+          }
+          _placeMenu(context);
+          controller.open();
+        },
+        icon: Icon(LsIcons.more, semanticLabel: label),
+      ),
+    );
   }
 
   String? _cli(String player) {
@@ -307,7 +399,7 @@ class _GameDetailState extends State<GameDetail> {
     final android = AppScope.pickerOf(context)?.needsApply == true;
     final now = widget.clock();
     final restoreError = restore.error;
-    final art = game?.art;
+    final art = game?.banner;
     final hero = art != null && art != _failedArt;
     final canPlayNow =
         game != null && game.streams.isEmpty && canPlay(context, game);
@@ -332,19 +424,19 @@ class _GameDetailState extends State<GameDetail> {
                         playGame(context, game, clock: widget.clock),
                     child: Text(playLabel(context)),
                   ),
-                TextButton.icon(
-                  onPressed: _changeImage,
-                  icon: const Icon(LsIcons.image),
-                  label: Text(l.artChange),
-                ),
               ],
-              trailing: widget.onClose == null
-                  ? null
-                  : IconButton(
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ?_menu(game),
+                  if (widget.onClose != null)
+                    IconButton(
                       tooltip: l.detailClose,
                       onPressed: widget.onClose,
                       icon: const Icon(Icons.close),
                     ),
+                ],
+              ),
             ),
           ),
         SliverPadding(
@@ -388,11 +480,6 @@ class _GameDetailState extends State<GameDetail> {
                                 ),
                               ],
                             ),
-                            TextButton.icon(
-                              onPressed: _changeImage,
-                              icon: const Icon(LsIcons.image),
-                              label: Text(l.artChange),
-                            ),
                           ],
                         ),
                       ),
@@ -404,6 +491,7 @@ class _GameDetailState extends State<GameDetail> {
                               playGame(context, game, clock: widget.clock),
                           child: Text(playLabel(context)),
                         ),
+                      ?_menu(game),
                       if (widget.onClose != null)
                         IconButton(
                           tooltip: l.detailClose,

@@ -39,7 +39,7 @@ class GameHero extends StatefulWidget {
   /// The game's name, drawn as the page header. Null when an app bar has it.
   final String? title;
 
-  /// Play and Change image, wrapped under the title.
+  /// Play, wrapped under the title.
   final List<Widget> actions;
 
   /// A control at the top right, for example Close.

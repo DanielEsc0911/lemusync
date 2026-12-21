@@ -76,7 +76,13 @@ void main() {
       ),
     );
     await t.pump();
-    await t.tap(find.byType(TextButton).first);
+    await t.tap(
+      find.byTooltip(
+        locale == 'es' ? 'Más opciones para Zelda' : 'More options for Zelda',
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byType(MenuItemButton).first);
     await t.pumpAndSettle();
     if (importResult != null) {
       await t.tap(find.byType(OutlinedButton).first);

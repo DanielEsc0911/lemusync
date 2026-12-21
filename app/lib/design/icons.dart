@@ -36,5 +36,6 @@ abstract final class LsIcons {
   static const IconData check = LucideIcons.check;
   static const IconData upload = LucideIcons.upload;
   static const IconData image = LucideIcons.image;
+  static const IconData more = LucideIcons.ellipsisVertical;
   static const IconData performance = LucideIcons.gauge;
 }
