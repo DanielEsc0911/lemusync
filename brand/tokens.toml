@@ -35,13 +35,13 @@ tint-l1 = "#DAD5F0"
 tint-l2 = "#D0E6D6"
 tint-l3 = "#D0E0F4"
 tint-l4 = "#F2DEC0"
-tint-l5 = "#F0D3CE"
+tint-l5 = "#F0CEDF"
 tint-l6 = "#CEE6E3"
 tint-d1 = "#3B3363"
 tint-d2 = "#264630"
 tint-d3 = "#25405F"
 tint-d4 = "#5A4222"
-tint-d5 = "#58302B"
+tint-d5 = "#582B42"
 tint-d6 = "#204644"
 
 [themes.light]
@@ -157,8 +157,6 @@ onDanger = "charcoal-950"
 offline = "stone-300"
 onOffline = "charcoal-950"
 
-# kind = "text" → 4.5 (7.0 in *HighContrast); kind = "ui" → 3.0 (4.5 in *HighContrast)
-# fg and bg take one role or a list; every fg × bg combination is checked.
 artTint1 = "charcoal-950"
 artTint2 = "charcoal-950"
 artTint3 = "charcoal-950"
@@ -166,6 +164,8 @@ artTint4 = "charcoal-950"
 artTint5 = "charcoal-950"
 artTint6 = "charcoal-950"
 onArtTint = "bone"
+# kind = "text" → 4.5 (7.0 in *HighContrast); kind = "ui" → 3.0 (4.5 in *HighContrast)
+# fg and bg take one role or a list; every fg × bg combination is checked.
 
 [[contrast]]
 fg = "onSurface"

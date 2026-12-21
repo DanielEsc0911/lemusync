@@ -97,6 +97,54 @@ void main() {
     );
   });
 
+  testWidgets('a failed load looks exactly like no art', (t) async {
+    Future<(Color, double)> look(String? art) async {
+      await t.pumpWidget(
+        _app(
+          GameCard(
+            title: 'Zelda',
+            emulator: 'Dolphin',
+            emulatorId: 'dolphin',
+            gameKey: 'GAFE01',
+            art: art,
+          ),
+        ),
+      );
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await t.pump();
+      await t.pump();
+      final recess = find.byKey(const ValueKey('game-card-art'));
+      final box = t.widget<ColoredBox>(
+        find.descendant(of: recess, matching: find.byType(ColoredBox)).first,
+      );
+      return (box.color, t.getSize(find.byType(GameCard)).height);
+    }
+
+    final none = await look(null);
+    final failed = await look('/nonexistent/art.png');
+    expect(failed.$1, none.$1);
+    expect(failed.$1, isNot(LsColors.light.surfaceSunken));
+    expect(failed.$2, closeTo(none.$2, 0.01));
+  });
+
+  testWidgets('no-art and art cards are equally tall', (t) async {
+    Future<double> height(String? art) async {
+      await t.pumpWidget(
+        _app(GameCard(title: 'Zelda', emulator: 'Dolphin', art: art)),
+      );
+      await t.pump();
+      return t.getSize(find.byType(GameCard)).height;
+    }
+
+    final none = await height(null);
+    final art = await height(
+      File('test/fixtures/art/horizontal.png').absolute.path,
+    );
+    expect(none, closeTo(art, 0.01));
+  });
+
   testWidgets('with art the recess holds no title', (t) async {
     await t.pumpWidget(
       _app(

@@ -124,6 +124,7 @@ class CardsSection extends StatelessWidget {
     title: 'Mario Kart 8 Deluxe',
     emulator: emulator,
     emulatorId: id,
+    gameKey: 'mario-kart-8-deluxe',
     art: art,
     status: s,
     selected: selected,

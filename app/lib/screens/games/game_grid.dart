@@ -167,6 +167,7 @@ class _Cell extends StatelessWidget {
       title: gameTitle(game.name, game.key),
       emulator: emulator,
       emulatorId: game.emulator,
+      gameKey: game.key,
       art: game.art,
       status: status,
       lastSynced: lastSynced,

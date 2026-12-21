@@ -93,7 +93,7 @@ class LsColors extends ThemeExtension<LsColors> {
     artTint2: Color(0xFFD0E6D6),
     artTint3: Color(0xFFD0E0F4),
     artTint4: Color(0xFFF2DEC0),
-    artTint5: Color(0xFFF0D3CE),
+    artTint5: Color(0xFFF0CEDF),
     artTint6: Color(0xFFCEE6E3),
     onArtTint: Color(0xFF1E1B19),
   );
@@ -125,7 +125,7 @@ class LsColors extends ThemeExtension<LsColors> {
     artTint2: Color(0xFF264630),
     artTint3: Color(0xFF25405F),
     artTint4: Color(0xFF5A4222),
-    artTint5: Color(0xFF58302B),
+    artTint5: Color(0xFF582B42),
     artTint6: Color(0xFF204644),
     onArtTint: Color(0xFFECE9E3),
   );

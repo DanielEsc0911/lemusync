@@ -109,33 +109,17 @@ class GameCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: LsSpace.xs,
               children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: _CardArt(
-                    key: const ValueKey('game-card-art'),
-                    path: art,
-                    emulatorId: emulatorId ?? '',
-                    title: title,
-                    tint: artTint(
-                      c,
-                      artTintIndex(emulatorId ?? emulator, gameKey ?? title),
-                    ),
-                  ),
-                ),
-                // Two title lines are always reserved, so every card in a list
-                // is as tall as the next one, whatever the title length.
-                // With no art the recess shows the title; the space stays so
+                // The image and the two reserved title lines below it. With
+                // no art (or a failed load) one tinted block fills both, so
                 // cards with and without art are equally tall.
-                ConstrainedBox(
-                  constraints: _minLines(context, LsType.title, 2),
-                  child: art == null
-                      ? null
-                      : Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: LsType.title.copyWith(color: c.onSurface),
-                        ),
+                _CardArt(
+                  path: art,
+                  emulatorId: emulatorId ?? '',
+                  title: title,
+                  tint: artTint(
+                    c,
+                    artTintIndex(emulatorId ?? emulator, gameKey ?? title),
+                  ),
                 ),
                 Row(
                   spacing: LsSpace.xs,
@@ -318,7 +302,6 @@ class GameCard extends StatelessWidget {
 /// the sunken surface, the emulator mark when there is none or it fails.
 class _CardArt extends StatefulWidget {
   const _CardArt({
-    super.key,
     required this.path,
     required this.emulatorId,
     required this.title,
@@ -346,6 +329,7 @@ class _CardArtState extends State<_CardArt> {
   String? _shapePath;
   bool _horizontal = false;
   bool _resolving = false;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -356,7 +340,10 @@ class _CardArtState extends State<_CardArt> {
   @override
   void didUpdateWidget(_CardArt old) {
     super.didUpdateWidget(old);
-    if (old.path != widget.path) _detect();
+    if (old.path != widget.path) {
+      _failed = false;
+      _detect();
+    }
   }
 
   /// Reads the shape from a small decode, outside layout. A cached image
@@ -365,11 +352,20 @@ class _CardArtState extends State<_CardArt> {
     _unlisten();
     final path = widget.path;
     if (path == null) return;
-    final listener = ImageStreamListener((info, _) {
-      _shapePath = path;
-      _horizontal = info.image.width >= info.image.height;
-      if (!_resolving && mounted) setState(() {});
-    }, onError: (_, _) {});
+    final listener = ImageStreamListener(
+      (info, _) {
+        _shapePath = path;
+        _horizontal = info.image.width >= info.image.height;
+        if (!_resolving && mounted) setState(() {});
+      },
+      onError: (_, _) {
+        if (_resolving) {
+          _failed = true;
+        } else if (mounted) {
+          setState(() => _failed = true);
+        }
+      },
+    );
     _listener = listener;
     _resolving = true;
     _stream = ResizeImage(
@@ -395,53 +391,86 @@ class _CardArtState extends State<_CardArt> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).extension<LsColors>()!;
-    // No art, or it failed to load: the title on the tint, mark in a corner.
-    final placeholder = _TitleRecess(
-      title: widget.title,
-      emulatorId: widget.emulatorId,
-      textColor: c.onArtTint,
-    );
     final path = widget.path;
-    Widget content = placeholder;
-    if (path != null) {
-      content = LayoutBuilder(
-        builder: (context, box) {
-          final dpr = MediaQuery.devicePixelRatioOf(context);
-          // Whole steps, so a window drag reuses cache entries.
-          final px = ((box.maxWidth * dpr) / _step).ceil() * _step;
-          final provider = ResizeImage(FileImage(File(path)), width: px);
-          final cover = _shapePath == path && _horizontal;
-          final reduce = MediaQuery.disableAnimationsOf(context);
-          return Image(
-            image: provider,
-            fit: cover ? BoxFit.cover : BoxFit.contain,
-            gaplessPlayback: true,
-            filterQuality: FilterQuality.medium,
-            frameBuilder: (context, child, frame, sync) {
-              if (reduce || sync) return child;
-              return AnimatedOpacity(
-                opacity: frame == null ? 0 : 1,
-                duration: LsMotion.medium,
-                curve: LsMotion.standard,
-                child: child,
-              );
-            },
-            errorBuilder: (_, _, _) => placeholder,
-          );
-        },
-      );
-    }
-    return ExcludeSemantics(
-      child: AspectRatio(
-        aspectRatio: 2,
+    // No art, or it failed to load: one tint over the image and title slots.
+    final tile = KeyedSubtree(
+      key: const ValueKey('game-card-art'),
+      child: ExcludeSemantics(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(LsShape.radiusSm),
           child: ColoredBox(
-            color: path == null ? widget.tint : c.surfaceSunken,
-            child: content,
+            color: widget.tint,
+            child: _TitleRecess(
+              title: widget.title,
+              emulatorId: widget.emulatorId,
+              textColor: c.onArtTint,
+              minTitleSlot: _lines(context, LsType.title, 2) + LsSpace.xs,
+            ),
           ),
         ),
       ),
+    );
+    if (path == null || _failed) return tile;
+    final image = LayoutBuilder(
+      builder: (context, box) {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        // Whole steps, so a window drag reuses cache entries.
+        final px = ((box.maxWidth * dpr) / _step).ceil() * _step;
+        final provider = ResizeImage(FileImage(File(path)), width: px);
+        final cover = _shapePath == path && _horizontal;
+        final reduce = MediaQuery.disableAnimationsOf(context);
+        return Image(
+          image: provider,
+          fit: cover ? BoxFit.cover : BoxFit.contain,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+          frameBuilder: (context, child, frame, sync) {
+            if (reduce || sync) return child;
+            return AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: LsMotion.medium,
+              curve: LsMotion.standard,
+              child: child,
+            );
+          },
+          errorBuilder: (_, _, _) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_failed) setState(() => _failed = true);
+            });
+            return ColoredBox(color: widget.tint);
+          },
+        );
+      },
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: LsSpace.xs,
+      children: [
+        KeyedSubtree(
+          key: const ValueKey('game-card-art'),
+          child: ExcludeSemantics(
+            child: AspectRatio(
+              aspectRatio: 2,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(LsShape.radiusSm),
+                child: ColoredBox(color: c.surfaceSunken, child: image),
+              ),
+            ),
+          ),
+        ),
+        // Two title lines are always reserved, so every card in a list is as
+        // tall as the next one, whatever the title length.
+        ConstrainedBox(
+          constraints: _minLines(context, LsType.title, 2),
+          child: Text(
+            widget.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: LsType.title.copyWith(color: c.onSurface),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -466,34 +495,42 @@ Color artTint(LsColors c, int index) => [
   c.artTint6,
 ][index];
 
+/// The no-art tile. It is at least as tall as the 2:1 image plus the two
+/// reserved title lines (the sizer), and grows when the title needs more.
 class _TitleRecess extends StatelessWidget {
   const _TitleRecess({
     required this.title,
     required this.emulatorId,
     required this.textColor,
+    required this.minTitleSlot,
   });
 
   final String title;
   final String emulatorId;
   final Color textColor;
+  final double minTitleSlot;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
-      fit: StackFit.expand,
+      alignment: Alignment.center,
       children: [
+        // Invisible: only gives the tile its minimum height.
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AspectRatio(aspectRatio: 2, child: SizedBox.shrink()),
+            SizedBox(height: minTitleSlot),
+          ],
+        ),
         Padding(
           padding: const EdgeInsets.all(LsSpace.md),
-          child: Center(
-            child: ExcludeSemantics(
-              child: Text(
-                title,
-                maxLines: 3,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: LsType.title.copyWith(color: textColor),
-              ),
-            ),
+          child: Text(
+            title,
+            maxLines: 3,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: LsType.title.copyWith(color: textColor),
           ),
         ),
         Positioned(
