@@ -1799,5 +1799,42 @@
   "artErrorOther": "Could not change the image.",
   "@artErrorOther": {
     "description": "Picker error: any other code."
+  },
+  "gamesSearchHint": "Search games",
+  "@gamesSearchHint": {
+    "description": "Hint and label of the Games search field."
+  },
+  "gamesSortLabel": "Sort",
+  "@gamesSortLabel": {
+    "description": "Label of the Games sort menu."
+  },
+  "gamesSortAttention": "Needs attention first",
+  "@gamesSortAttention": {
+    "description": "Sort option: games that need attention first."
+  },
+  "gamesSortName": "Name",
+  "@gamesSortName": {
+    "description": "Sort option: by game name."
+  },
+  "gamesSortSynced": "Last synced",
+  "@gamesSortSynced": {
+    "description": "Sort option: most recently synced first."
+  },
+  "gamesSearchNone": "No games match “{query}”",
+  "@gamesSearchNone": {
+    "description": "Shown when the Games search finds nothing; the query is what the user typed.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "gamesSearchClear": "Clear search",
+  "@gamesSearchClear": {
+    "description": "Button and tooltip that empty the Games search field."
+  },
+  "gamesSortSaveError": "Couldn't save the sort order.",
+  "@gamesSortSaveError": {
+    "description": "Quiet message when the chosen Games sort order could not be saved."
   }
 }
