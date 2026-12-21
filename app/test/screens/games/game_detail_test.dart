@@ -624,19 +624,63 @@ void main() {
       );
     });
 
-    testWidgets('only Change banner shows while the callbacks are null', (
-      t,
-    ) async {
+    testWidgets('default wiring opens each dialog', (t) async {
       await pump(t, width: 1400);
       await open(t);
-      await t.tap(find.byTooltip(tip));
-      await t.pumpAndSettle();
-      expect(find.byType(MenuItemButton).evaluate().length, 1);
-      expect(find.text('Change banner…'), findsOneWidget);
-      expect(find.text('Rename…'), findsNothing);
-      expect(find.text('Aliases…'), findsNothing);
-      expect(find.text('Game info'), findsNothing);
+      for (final (item, probe) in [
+        ('Rename…', const ValueKey('rename-field')),
+        ('Aliases…', null),
+        ('Game info', null),
+      ]) {
+        await t.tap(find.byTooltip(tip));
+        await t.pumpAndSettle();
+        expect(find.byType(MenuItemButton).evaluate().length, 4);
+        await t.tap(find.text(item));
+        await t.pumpAndSettle();
+        expect(find.byType(Dialog), findsOneWidget, reason: item);
+        if (probe != null) expect(find.byKey(probe), findsOneWidget);
+        await t.tap(
+          find.text('Cancel').evaluate().isNotEmpty
+              ? find.text('Cancel')
+              : find.byType(Dialog).first,
+        );
+        await t.pumpAndSettle();
+        if (find.byType(Dialog).evaluate().isNotEmpty) {
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
+          await t.pumpAndSettle();
+        }
+      }
     });
+
+    for (final (w, where) in [(390.0, 'compact page'), (1400.0, 'pane')]) {
+      testWidgets('Rename then Save shows the name the link returns, $where', (
+        t,
+      ) async {
+        await pump(t, width: w);
+        await open(t);
+        link.next = const dto.Snapshot(connection: online, players: ['Daniel']);
+        link.nextConfigSet = const CallOk(null);
+        link.nextGames = dto.GamesDto(
+          games: [
+            entry('botw', name: 'Breath of the Wild'),
+            entry('mk8', name: 'Mario Kart'),
+          ],
+          recent: const [],
+        );
+        await t.tap(find.byTooltip(tip));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Rename…'));
+        await t.pumpAndSettle();
+        // Typed text differs from what the link returns: the title must follow the link.
+        await t.enterText(find.byKey(const ValueKey('rename-field')), 'Typed');
+        await t.pump();
+        await t.tap(find.byKey(const ValueKey('rename-save')));
+        await t.pumpAndSettle();
+        expect(link.calls, contains('config_set names.ryujinx.botw Typed'));
+        expect(find.text('Breath of the Wild'), findsWidgets);
+        expect(find.text('Typed'), findsNothing);
+      });
+    }
 
     testWidgets('four items in order, each calling its callback', (t) async {
       final calls = <String>[];

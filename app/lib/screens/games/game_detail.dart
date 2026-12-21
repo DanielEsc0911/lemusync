@@ -26,6 +26,7 @@ import '../flows/restore.dart';
 import '../home/home_screen.dart' show Clock;
 import '../home/status_mapper.dart';
 import 'art_picker.dart';
+import 'game_manage.dart';
 import 'stream_section.dart';
 
 /// Builds the trailing actions of one player's stream (Resolve, Play and lease
@@ -99,7 +100,7 @@ class GameDetail extends StatefulWidget {
   /// Replaces the system file chooser of the image picker (tests).
   final ArtFileChooser? artChooser;
 
-  /// Menu actions wired by the caller; a null one hides its item.
+  /// Menu actions; null uses the game_manage dialogs (tests inject their own).
   final void Function(dto.GameEntry game)? onRename;
   final void Function(dto.GameEntry game)? onAliases;
   final void Function(dto.GameEntry game)? onInfo;
@@ -326,9 +327,14 @@ class _GameDetailState extends State<GameDetail> {
     if (game == null) return null;
     final l = AppLocalizations.of(context);
     final label = l.gameMenuTooltip(gameTitle(game.name, widget.gameKey));
-    final rename = widget.onRename;
-    final aliases = widget.onAliases;
-    final info = widget.onInfo;
+    // The dialogs refresh the app themselves on success.
+    final rename =
+        widget.onRename ?? (g) => unawaited(showRenameGame(context, g));
+    final aliases =
+        widget.onAliases ?? (g) => unawaited(showGameAliases(context, g));
+    final info =
+        widget.onInfo ??
+        (g) => unawaited(showGameInfo(context, g, clock: widget.clock));
     final itemPad = ButtonStyle(
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(horizontal: LsSpace.md),
@@ -344,24 +350,21 @@ class _GameDetailState extends State<GameDetail> {
           onPressed: _changeBanner,
           child: Text(l.gameMenuChangeBanner),
         ),
-        if (rename != null)
-          MenuItemButton(
-            style: itemPad,
-            onPressed: () => rename(game),
-            child: Text(l.gameMenuRename),
-          ),
-        if (aliases != null)
-          MenuItemButton(
-            style: itemPad,
-            onPressed: () => aliases(game),
-            child: Text(l.gameMenuAliases),
-          ),
-        if (info != null)
-          MenuItemButton(
-            style: itemPad,
-            onPressed: () => info(game),
-            child: Text(l.gameMenuInfo),
-          ),
+        MenuItemButton(
+          style: itemPad,
+          onPressed: () => rename(game),
+          child: Text(l.gameMenuRename),
+        ),
+        MenuItemButton(
+          style: itemPad,
+          onPressed: () => aliases(game),
+          child: Text(l.gameMenuAliases),
+        ),
+        MenuItemButton(
+          style: itemPad,
+          onPressed: () => info(game),
+          child: Text(l.gameMenuInfo),
+        ),
       ],
       builder: (context, controller, _) => IconButton(
         tooltip: label,
