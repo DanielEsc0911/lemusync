@@ -296,6 +296,7 @@ mod tests {
             source: GameSource::Scan,
             aliases: vec!["alias-only".into()],
             art: None,
+            banner: None,
         }
     }
 

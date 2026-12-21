@@ -304,6 +304,7 @@ pub fn art_report(plan: &crate::art::ArtPlan) -> ArtPlanReport {
                 emulator: g.emulator.clone(),
                 key: g.key.clone(),
                 choice: g.choice.clone(),
+                banner_choice: g.banner_choice.clone(),
                 candidates: g
                     .candidates
                     .iter()
@@ -344,6 +345,7 @@ pub fn art_plan_from_report(
                 emulator: g.emulator.clone(),
                 key: g.key.clone(),
                 choice: g.choice.clone(),
+                banner_choice: g.banner_choice.clone(),
                 candidates: g
                     .candidates
                     .iter()
@@ -389,6 +391,7 @@ mod tests {
                 emulator: "cemu".into(),
                 key: "101c9400".into(),
                 choice: None,
+                banner_choice: None,
                 candidates: vec![Candidate {
                     id: "gametdb-cover",
                     orientation: Orientation::Vertical,

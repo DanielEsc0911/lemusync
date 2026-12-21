@@ -351,6 +351,11 @@ pub struct GameInfo {
     /// (ui/game-art). Found with `stat` only; never fetched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
+    /// The local image file for the game page's banner (D78): the banner choice's file, the
+    /// card's image while the choice is unset, `None` for `none` or a missing file. Found with
+    /// `stat` only. An older daemon never sends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banner: Option<String>,
 }
 
 /// Result of `lemusync games`.
@@ -432,6 +437,10 @@ pub struct ArtGameInfo {
     /// `art.choice.<emulator>.<game>`: a candidate id or `custom`; absent means automatic.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choice: Option<String>,
+    /// `art.banner.<emulator>.<game>`: a candidate id, `custom` or `none`; absent means the
+    /// banner follows the card (D78).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banner_choice: Option<String>,
     pub candidates: Vec<ArtCandidateInfo>,
 }
 
@@ -743,6 +752,19 @@ pub struct ErrorBody {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_info_banner_and_art_plan_banner_choice_are_additive() {
+        let old =
+            r#"{"emulator":"dolphin","key":"01-gz2e","name":null,"path":null,"source":"scan"}"#;
+        let g: GameInfo = serde_json::from_str(old).unwrap();
+        assert_eq!(g.banner, None);
+        assert!(!serde_json::to_string(&g).unwrap().contains("banner"));
+        let old = r#"{"emulator":"dolphin","key":"k","candidates":[]}"#;
+        let a: ArtGameInfo = serde_json::from_str(old).unwrap();
+        assert_eq!(a.banner_choice, None);
+        assert!(!serde_json::to_string(&a).unwrap().contains("banner"));
+    }
 
     #[test]
     fn game_info_art_is_additive() {
