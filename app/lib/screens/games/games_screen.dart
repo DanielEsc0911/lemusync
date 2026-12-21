@@ -59,7 +59,12 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
 
   /// What had focus when the pane opened; Close gives it back.
   FocusNode? _opener;
+  bool _openedFromCard = false;
   bool? _wasWide;
+
+  /// Focus node handed to the card of the last game opened in the pane.
+  final FocusNode _paneCardFocus = FocusNode(debugLabel: 'paneCard');
+  (String, String)? _focusGame;
 
   /// `art.download` was unset when the screen opened: ask once, inline.
   bool _askArt = false;
@@ -81,6 +86,7 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
     _finds?.removeListener(_searchFocus.requestFocus);
     _search.dispose();
     _searchFocus.dispose();
+    _paneCardFocus.dispose();
     super.dispose();
   }
 
@@ -247,7 +253,9 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
   void _open(dto.GameEntry game) {
     if (_isWide(context)) {
       _opener = FocusManager.instance.primaryFocus;
-      setState(() => _pane = (game.emulator, game.key));
+      _openedFromCard =
+          _opener?.context?.findAncestorWidgetOfExactType<GameCard>() != null;
+      setState(() => _focusGame = _pane = (game.emulator, game.key));
       return;
     }
     _push(game.emulator, game.key);
@@ -257,46 +265,20 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
       playGame(context, game, clock: widget.clock);
 
   void _close() {
-    final game = _pane;
+    final onCard = _openedFromCard;
+    _openedFromCard = false;
     setState(() => _pane = null);
     final opener = _opener;
     _opener = null;
-    if (opener?.context?.mounted ?? false) {
-      opener!.requestFocus();
-    } else if (game != null) {
-      // A resize rebuilt the grid, so the card that opened the pane is a new
-      // one: focus that game's card instead.
+    if (onCard) {
+      // Opened from a card by keyboard: the card may be a new one after a
+      // resize, so focus the game's card through its node, post-frame.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusCard(game);
+        if (mounted) _paneCardFocus.requestFocus();
       });
+    } else if (opener?.context?.mounted ?? false) {
+      opener!.requestFocus();
     }
-  }
-
-  void _focusCard((String, String) game) {
-    Element? card;
-    void visit(Element e) {
-      if (card != null) return;
-      final w = e.widget;
-      if (w is GameCard && w.emulatorId == game.$1 && w.gameKey == game.$2) {
-        card = e;
-        return;
-      }
-      e.visitChildren(visit);
-    }
-
-    (context as Element).visitChildren(visit);
-    Element? inner;
-    void first(Element e) {
-      if (inner != null) return;
-      if (e.widget is Text) {
-        inner = e;
-        return;
-      }
-      e.visitChildren(first);
-    }
-
-    card?.visitChildren(first);
-    if (inner != null) Focus.maybeOf(inner!)?.requestFocus();
   }
 
   @override
@@ -345,6 +327,8 @@ class _GamesScreenState extends State<GamesScreen> with WidgetsBindingObserver {
               SliverPadding(
                 padding: const EdgeInsets.all(LsSpace.lg),
                 sliver: GameGridSliver(
+                  focusGame: _focusGame,
+                  focusNode: _paneCardFocus,
                   state: state,
                   games: view,
                   now: widget.clock(),
