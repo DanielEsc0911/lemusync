@@ -472,6 +472,8 @@ mod tests {
         assert_eq!(recent, [("aa", "Ana"), ("aa", "Ben")]);
         // The game file path is shown (game info); grants and the base stay hidden.
         assert_eq!(dto.games[0].path.as_deref(), Some("/secret/games/aa.rpx"));
+        let input = format!("{:?}", status_report());
+        assert!(input.contains("/secret/grant") && input.contains("/secret/base"));
         let text = format!("{dto:?}");
         assert!(!text.contains("/secret/grant") && !text.contains("/secret/base"));
         let _ = (status_report(), games_report());

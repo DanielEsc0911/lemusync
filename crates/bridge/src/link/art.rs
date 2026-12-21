@@ -397,6 +397,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn listing_selected_follows_banner_or_card_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let reply = || {
+            let mut r = report(Some(true), "/daemon/evil/art");
+            r.games[0].choice = Some("libretro-title".into());
+            r.games[0].banner_choice = Some("none".into());
+            ("art_plan", Answer::Ok(Response::ArtPlan(r)))
+        };
+        let fake = Fake::start(script(vec![reply()]));
+        let b = listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e", true)
+            .await
+            .unwrap();
+        assert_eq!(b.selected.as_deref(), Some("none"));
+        let fake = Fake::start(script(vec![reply()]));
+        let c = listing_of(&fake.link, dir.path(), "dolphin", "01-gz2e", false)
+            .await
+            .unwrap();
+        assert_eq!(c.selected.as_deref(), Some("libretro-title"));
+    }
+
+    #[tokio::test]
     async fn banner_choose_none_is_set_and_card_none_is_refused_before_any_write() {
         let dir = tempfile::tempdir().unwrap();
         let fake = Fake::start(script(vec![

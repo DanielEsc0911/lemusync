@@ -1,4 +1,4 @@
-//! Bridge-owned DTOs: what Dart gets. No wire types, no serde, no secrets, no paths (B2).
+//! Bridge-owned DTOs: what Dart gets. No wire types, no serde, no secrets (B2). The game file path is display text only (Game info); grant and base paths are never sent.
 //! The tests destructure every struct without `..`, so a new field (a path, a secret)
 //! breaks the build and forces a review.
 
@@ -136,7 +136,7 @@ pub struct PlayerStreamDto {
     pub last_version_ms: Option<u64>,
 }
 
-/// A game of the library. `launchable` is all Dart learns about the game file (B2).
+/// A game of the library. `path` is display text only (Game info): the app never opens the game file. Images are filtered to the app's own art root.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameEntry {
     pub emulator: String,
