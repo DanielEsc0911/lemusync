@@ -138,21 +138,21 @@ Each task gets a builder, then a ruthless reviewer, then a fixer only if the rev
 
 **Files:** Modify `crates/bridge/src/link/model.rs` (`GameEntry`: `path: Option<String>`, `source: Option<String>` (`"config"`, `"emulator"`, `"scan"`, or `None` for a game known only from the repo), `aliases: Vec<String>`, `banner: Option<String>`), `crates/bridge/src/link/calls.rs` (filter `banner` with `art_inside` exactly like `art`), `crates/bridge/src/link/art.rs` (`listing_of`, `import` and `choose` take `banner: bool`: banner key instead of `choice_key`, `valid_banner_choice` instead of `valid_choice`, `import_banner` instead of `import_custom`, the listing's `selected` from the banner choice), `crates/bridge/src/link/art_model.rs` if the listing DTO needs it, `crates/bridge/src/api/daemon.rs` (`art_listing`, `art_import`, `art_choose` gain `banner: bool`), regenerate `app/lib/bridge/`, `app/lib/app/daemon_link.dart` (interface and real link), and both fakes: `app/test/support/fake_link.dart` and `_FakeLink` in `app/test/app/daemon_link_test.dart`. Test: bridge unit tests, `app/test/app/daemon_link_art_test.dart`.
 
-- [ ] **Step 1:** Write failing tests:
+- [x] **Step 1:** Write failing tests:
   - Rust `From<&LibraryEntry>` maps all four fields;
   - `art_choose(banner: true, id: "none")` sets `art.banner.*` to `none`;
   - `art_choose(banner: false, id: "none")` is refused;
   - a banner path outside the bridge's art root comes back `None` from `games` (B2);
   - `art_import(banner: true)` writes under `<root>/banner/`, and `art/custom/` is untouched;
   - Dart: the fake link records the `banner` flag.
-- [ ] **Step 2:** Implement and regenerate FRB, then `just fmt`. Update every Dart call site of `artListing`, `artImport` and `artChoose` to pass `banner: false`, so behaviour is unchanged until Task 6. Fix every `GameEntry(...)` constructor in tests: new fields are named and have defaults where FRB allows; otherwise update the test helpers.
-- [ ] **Step 3:** Mutation check. `just check` green. Commit.
+- [x] **Step 2:** Implement and regenerate FRB, then `just fmt`. Update every Dart call site of `artListing`, `artImport` and `artChoose` to pass `banner: false`, so behaviour is unchanged until Task 6. Fix every `GameEntry(...)` constructor in tests: new fields are named and have defaults where FRB allows; otherwise update the test helpers.
+- [x] **Step 3:** Mutation check. `just check` green. Commit.
 
 ### Task 6: banner picker, header and the menu button
 
 **Files:** Modify `app/lib/screens/games/game_detail.dart`, `app/lib/screens/games/art_picker.dart`, `app/lib/design/components/game_hero.dart` (if the trailing slot needs room for two buttons), arb files (`gameMenuTooltip`, `gameMenuChangeBanner`, `gameMenuRename`, `gameMenuAliases`, `gameMenuInfo`, `artNoBanner`, `artBannerTitle`; remove `artChange` only if nothing else uses it). Test: `game_detail_test.dart`, `art_picker_test.dart`, goldens for the header with the menu (banner and no-art, pane and page, open menu, compact, es, 200 % text).
 
-- [ ] **Step 1:** Write failing tests:
+- [x] **Step 1:** Write failing tests:
   - no **Change image** button anywhere on the page;
   - one menu button with tooltip and semantics label, in the banner and in the no-art row, in both pane and page;
   - the menu lists the four items in D79 order, and only **Change banner…** acts in this task (the other three call injectable callbacks `onRename`, `onAliases` and `onInfo` that are null until Task 8; a null callback hides its item);
@@ -161,14 +161,14 @@ Each task gets a builder, then a ruthless reviewer, then a fixer only if the rev
   - the picker in banner mode shows a **No banner** tile/button that calls `artChoose(banner: true, id: 'none')`, and Upload/Use automatic/candidates all pass `banner: true`;
   - the picker title says banner;
   - `config_unknown_key` from `artChoose` (an older daemon) shows localized text and changes nothing.
-- [ ] **Step 2:** Implement. The picker keeps one code path with a `banner` flag (F3: the same steps).
-- [ ] **Step 3:** Goldens; the architect opens every PNG. Mutation check. `just check` green. Commit.
+- [x] **Step 2:** Implement. The picker keeps one code path with a `banner` flag (F3: the same steps).
+- [x] **Step 3:** Goldens; the architect opens every PNG. Mutation check. `just check` green. Commit.
 
 ### Task 7: game info, rename and aliases dialogs
 
 **Files:** Create `app/lib/screens/games/game_manage.dart` with `Future<void> showGameInfo(BuildContext, dto.GameEntry, {Clock clock})`, `Future<bool> showRenameGame(BuildContext, dto.GameEntry)` and `Future<bool> showGameAliases(BuildContext, dto.GameEntry)`. Each is a dialog from `LsSize.breakpointMedium` and a bottom sheet below it, like `showArtPicker`. Modify the arb files (`gameInfo…`, `gameRename…`, `gameAliases…` keys). Test: `app/test/screens/games/game_manage_test.dart` plus goldens (each dialog, light, dark, es, compact, 200 % text).
 
-- [ ] **Step 1:** Write failing tests for each dialog.
+- [x] **Step 1:** Write failing tests for each dialog.
   - **Game info** shows, each with a label:
     - display name, emulator (mark + id) and game key (with Copy);
     - game file path (with Copy), or "No game file on this device" when `path == null`;
@@ -191,8 +191,8 @@ Each task gets a builder, then a ruthless reviewer, then a fixer only if the rev
     - `alias_taken` and other errors show localized text;
     - success refreshes the list from the returned games (call `AppScope.of(context).refresh()` and read the entry again).
   - Each dialog also shows the matching CLI line (`lemusync games name …`, `lemusync games alias …`) where there is a terminal, the way `game_detail.dart` hides it on Android (`needsApply`).
-- [ ] **Step 2:** Implement with design-system components only (`ConfirmDialog` patterns, `LsSurface`). Use `LsSize.target` targets, semantics, keyboard (Enter saves, Esc cancels).
-- [ ] **Step 3:** Goldens; the architect opens every PNG. Mutation check. `just check` green. Commit.
+- [x] **Step 2:** Implement with design-system components only (`ConfirmDialog` patterns, `LsSurface`). Use `LsSize.target` targets, semantics, keyboard (Enter saves, Esc cancels).
+- [x] **Step 3:** Goldens; the architect opens every PNG. Mutation check. `just check` green. Commit.
 
 ### Task 8: wire the menu, perf, close the docs
 
