@@ -126,6 +126,18 @@ static int my_application_command_line(GApplication* application,
   return 0;
 }
 
+// The "quit" action, activated over D-Bus by the daemon's tray "Close app" (D80):
+// closes the window as its close button does, so Flutter's normal exit path runs.
+static void quit_action_cb(GSimpleAction* action, GVariant* parameter,
+                           gpointer application) {
+  // A copy: closing a window removes it from the application's list.
+  g_autoptr(GList) windows = g_list_copy(
+      gtk_application_get_windows(GTK_APPLICATION(application)));
+  for (GList* l = windows; l != nullptr; l = l->next) {
+    gtk_window_close(GTK_WINDOW(l->data));
+  }
+}
+
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
   // MyApplication* self = MY_APPLICATION(object);
@@ -133,6 +145,10 @@ static void my_application_startup(GApplication* application) {
   // Perform any actions required at application startup.
 
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+
+  g_autoptr(GSimpleAction) quit = g_simple_action_new("quit", nullptr);
+  g_signal_connect(quit, "activate", G_CALLBACK(quit_action_cb), application);
+  g_action_map_add_action(G_ACTION_MAP(application), G_ACTION(quit));
 }
 
 // Implements GApplication::shutdown.

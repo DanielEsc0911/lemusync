@@ -132,7 +132,7 @@ impl ksni::Tray for Item {
             pause,
             recent.into(),
             MenuItem::Separator,
-            item(&m.quit, TrayAction::Quit, true),
+            item(&m.close_app, TrayAction::CloseApp, true),
         ]);
         items
     }
@@ -204,7 +204,7 @@ mod tests {
                     resume: "P".into(),
                     open_library: "L".into(),
                     recent: "R".into(),
-                    quit: "Q".into(),
+                    close_app: "Q".into(),
                     ..Default::default()
                 },
             }),

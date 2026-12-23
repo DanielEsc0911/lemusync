@@ -423,7 +423,7 @@ tray-resume = Reanudar sincronización
 tray-open-library = Abrir biblioteca
 tray-recent = Juegos recientes
 tray-recent-no-file = sin archivo del juego
-tray-quit = Salir
+tray-close-app = Cerrar la app
 
 ## Daemon: notificaciones
 notice-conflict-title = Dos dispositivos cambiaron { $game }

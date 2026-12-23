@@ -149,7 +149,7 @@ pub fn tray_view(status: &StatusInput, session: Option<&SessionInput>, t: &I18n)
             resume: t.t("tray-resume", &[]),
             open_library: t.t("tray-open-library", &[]),
             recent: t.t("tray-recent", &[]),
-            quit: t.t("tray-quit", &[]),
+            close_app: t.t("tray-close-app", &[]),
         },
     }
 }
@@ -299,7 +299,7 @@ mod tests {
             &en.menu.resume,
             &en.menu.open_library,
             &en.menu.recent,
-            &en.menu.quit,
+            &en.menu.close_app,
         ] {
             assert!(!label.starts_with("tray-"), "{label}");
         }
