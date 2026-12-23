@@ -23,8 +23,8 @@ use crate::activity::{ActivityLog, new_entry};
 use crate::i18n::{I18n, s as fs};
 use crate::notices::{Coalescer, NoticeEvent, allowed, notice};
 use crate::platform::{
-    IdleGuard, NoticeId, Notifier, Power, RecentItem, SleepEdge, Tray, TrayAction, start_notifier,
-    start_power, start_tray,
+    AppCloser, IdleGuard, NoticeId, Notifier, Power, RecentItem, SleepEdge, Tray, TrayAction,
+    start_app_closer, start_notifier, start_power, start_tray,
 };
 use crate::view::{ErrorKind, SessionInput, StatusInput, ViewState, tray_view};
 use lemusync_api::{ActivityEntry, ActivityKind, ConfigOp};
@@ -40,6 +40,7 @@ pub struct Desktop {
     pub notifier: Box<dyn Notifier>,
     pub notice_actions: mpsc::Receiver<(NoticeId, String)>,
     pub power: Box<dyn Power>,
+    pub app: Box<dyn AppCloser>,
 }
 
 impl Desktop {
@@ -54,6 +55,7 @@ impl Desktop {
             notifier: start_notifier(notice_tx),
             notice_actions,
             power: start_power(),
+            app: start_app_closer(),
         }
     }
 }
@@ -206,7 +208,7 @@ fn record_activity(log: &ActivityLog, e: &Event, st: &mut ActivityState) {
     }
 }
 
-/// The request a tray click means; `None` for `Quit` and `OpenLibrary` (handled locally). "Play" is launcher mode with the
+/// The request a tray click means; `None` for `CloseApp` and `OpenLibrary` (handled locally). "Play" is launcher mode with the
 /// non-interactive policy: a held lease or a conflict becomes a notification, nothing
 /// launches.
 #[must_use]
@@ -227,7 +229,7 @@ pub fn tray_request(a: &TrayAction, now_ms: u64) -> Option<Request> {
                 args: Vec::new(),
             })
         }
-        TrayAction::Quit | TrayAction::OpenLibrary => None,
+        TrayAction::CloseApp | TrayAction::OpenLibrary => None,
     }
 }
 
@@ -428,6 +430,7 @@ struct Presence {
     tray: Box<dyn Tray>,
     notifier: Box<dyn Notifier>,
     power: Box<dyn Power>,
+    app: Box<dyn AppCloser>,
     i18n: I18n,
     status: Status,
     session: Option<Session>,
@@ -445,6 +448,7 @@ impl Presence {
         tray: Box<dyn Tray>,
         notifier: Box<dyn Notifier>,
         power: Box<dyn Power>,
+        app: Box<dyn AppCloser>,
         i18n: I18n,
         status: Status,
     ) -> Self {
@@ -452,6 +456,7 @@ impl Presence {
             tray,
             notifier,
             power,
+            app,
             i18n,
             status,
             session: None,
@@ -530,6 +535,12 @@ fn tray_click(
         open_library(presence);
         return;
     }
+    if *a == TrayAction::CloseApp {
+        if let Some(p) = presence {
+            p.app.close_app();
+        }
+        return;
+    }
     let Some(r) = tray_request(a, now_ms()) else {
         return;
     };
@@ -596,8 +607,8 @@ fn open_library_with(
     }
 }
 
-/// Runs the daemon until `shutdown` resolves, a client sends `Shutdown` or the tray's Quit
-/// is clicked; then stops the service and drops the server (which unlinks the socket).
+/// Runs the daemon until `shutdown` resolves or a client sends `Shutdown` (no tray click ends
+/// it, D80); then stops the service and drops the server (which unlinks the socket).
 pub async fn run(
     handle: ServiceHandle,
     server: Server,
@@ -620,7 +631,7 @@ pub async fn run(
     let mut presence = desktop.map(|d| {
         tray_rx = Some(d.tray_actions);
         notice_rx = Some(d.notice_actions);
-        Presence::new(d.tray, d.notifier, d.power, i18n, handle.status())
+        Presence::new(d.tray, d.notifier, d.power, d.app, i18n, handle.status())
     });
     let mut sleep_rx = presence.as_ref().map(|p| p.power.sleep_events());
     // Notices from background tasks (tray "Play", "Wait"), with the stream "Wait" would poll.
@@ -664,9 +675,6 @@ pub async fn run(
                 Err(broadcast::error::RecvError::Closed) => break,
             },
             Some(a) = recv_opt(tray_rx.as_mut()) => {
-                if a == TrayAction::Quit {
-                    break;
-                }
                 tray_click(&a, &handle, presence.as_ref(), &own_tx);
             }
             Some((id, action)) = recv_opt(notice_rx.as_mut()) => {
@@ -715,7 +723,7 @@ async fn recv_opt<T>(rx: Option<&mut mpsc::Receiver<T>>) -> Option<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::{FakeNotifier, FakePower, FakeTray};
+    use crate::platform::{FakeAppCloser, FakeNotifier, FakePower, FakeTray};
     use lemusync_api::{ConflictInfo, LeaseInfo, StatusFacts};
     use lemusync_engine::RECENT_MAX;
 
@@ -927,7 +935,7 @@ mod tests {
             tray_request(&TrayAction::SyncNow, 0),
             Some(Request::Sync { dry_run: false })
         );
-        assert_eq!(tray_request(&TrayAction::Quit, 0), None);
+        assert_eq!(tray_request(&TrayAction::CloseApp, 0), None);
         assert_eq!(tray_request(&TrayAction::OpenLibrary, 0), None);
         let id = play_ref("Ana", "cemu", "101c9400");
         assert_eq!(
@@ -1176,6 +1184,7 @@ mod tests {
             Box::new(tray.clone()),
             Box::new(notifier.clone()),
             Box::new(FakePower::default()),
+            Box::new(FakeAppCloser::default()),
             I18n::new("en"),
             Status::from_facts(&StatusFacts::default()),
         )
@@ -1268,5 +1277,65 @@ mod tests {
         assert!(tray.shown.lock().unwrap().is_empty());
         // The click is no IPC request.
         assert_eq!(tray_request(&TrayAction::OpenLibrary, 0), None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_trays_close_app_closes_the_app_and_the_daemon_keeps_serving() {
+        use std::sync::atomic::Ordering;
+
+        let root = tempfile::tempdir().unwrap();
+        let mut env = lemusync_engine::EngineEnv::system().unwrap();
+        env.locations = lemusync_engine::Locations::under(root.path());
+        env.secrets = std::sync::Arc::new(lemusync_engine::DisabledSecrets);
+        let engine = lemusync_engine::Engine::open(env).unwrap();
+        let socket = root.path().join("run").join("daemon.sock");
+        let server = Server::bind(&socket).unwrap();
+        let (service, handle) =
+            lemusync_engine::Service::new(engine, lemusync_engine::ServiceConfig::default());
+        let thread = service.spawn().unwrap();
+
+        let (clicks, tray_actions) = mpsc::channel(4);
+        let closer = FakeAppCloser::default();
+        let desktop = Desktop {
+            tray: Box::new(FakeTray::default()),
+            tray_actions,
+            notifier: Box::new(FakeNotifier::default()),
+            notice_actions: mpsc::channel(1).1,
+            power: Box::new(FakePower::default()),
+            app: Box::new(closer.clone()),
+        };
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let daemon = run(
+            handle,
+            server,
+            Some(desktop),
+            I18n::new("en"),
+            ActivityLog::new(root.path()),
+            async {
+                let _ = stopped.await;
+            },
+        );
+        tokio::pin!(daemon);
+        let client = async {
+            clicks.send(TrayAction::CloseApp).await.unwrap();
+            while closer.calls.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let mut c = lemusync_ipc::Client::connect(&socket, "test")
+                .await
+                .unwrap();
+            c.call(Request::Status).await.unwrap()
+        };
+        let answer = tokio::select! {
+            () = &mut daemon => panic!("the tray click stopped the daemon"),
+            r = tokio::time::timeout(Duration::from_secs(20), client) => r.unwrap(),
+        };
+        assert!(matches!(answer, Response::Status(_)), "{answer:?}");
+        assert_eq!(closer.calls.load(Ordering::SeqCst), 1);
+        stop.send(()).unwrap();
+        daemon.await;
+        drop(thread.join());
     }
 }

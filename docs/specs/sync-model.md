@@ -59,7 +59,7 @@ Advisory per-stream locks so two devices don't play the same player's save at on
 1. Resolve the stream(s) for (player, game).
 2. Pull: fast-forward if needed (staged restore with backup, [reliability](reliability.md)).
 3. Acquire the lease. If it's held elsewhere: wait / play anyway / take over if stale.
-4. Launch the emulator (argv, never a shell).
+4. Launch the emulator (argv, never a shell; from the daemon on Linux, in its own systemd scope, [reliability §Always on](reliability.md#always-on-247)).
 5. Renew the lease while it runs.
 6. On exit: wait the quiet period, snapshot, upload.
 7. Release the lease.

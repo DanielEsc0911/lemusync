@@ -10,6 +10,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use lemusync_daemon::i18n::{I18n, s};
+use lemusync_daemon::launcher::ScopedLauncher;
 use lemusync_daemon::logging;
 use lemusync_daemon::run::{Desktop, run};
 use lemusync_engine::{
@@ -87,7 +88,8 @@ fn start(headless: bool, t: &I18n) -> Result<(), String> {
         let stop = signals();
         let path = lemusync_ipc::socket::default_path().map_err(|e| failed(t, &e))?;
         let server = lemusync_ipc::Server::bind(&path).map_err(|e| failed(t, &e))?;
-        let (service, handle) = Service::new(engine, ServiceConfig::default());
+        let (mut service, handle) = Service::new(engine, ServiceConfig::default());
+        service.set_launcher(std::sync::Arc::new(ScopedLauncher::detect()));
         let thread = service.spawn().map_err(|e| failed(t, &e))?;
         let desktop = (!headless).then(Desktop::start);
         run(

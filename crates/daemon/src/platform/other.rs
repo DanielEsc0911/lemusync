@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::sync::mpsc;
 
-use super::{IdleGuard, Notice, NoticeId, Notifier, Power, SleepEdge, Tray, TrayAction, TrayView};
+use super::{
+    AppCloser, IdleGuard, Notice, NoticeId, Notifier, Power, SleepEdge, Tray, TrayAction, TrayView,
+};
 
 struct NoTray;
 
@@ -48,4 +50,15 @@ impl Power for NoPower {
 #[must_use]
 pub fn start_power() -> Box<dyn Power> {
     Box::new(NoPower)
+}
+
+struct NoAppCloser;
+
+impl AppCloser for NoAppCloser {
+    fn close_app(&self) {}
+}
+
+#[must_use]
+pub fn start_app_closer() -> Box<dyn AppCloser> {
+    Box::new(NoAppCloser)
 }

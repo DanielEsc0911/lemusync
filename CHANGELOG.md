@@ -5,6 +5,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- The tray's "Quit" stopped the sync and left the app open. It is now "Close app": it closes the app window and the sync keeps running ([D80](docs/decisions.md#d80-the-tray-closes-the-app-never-the-sync-2026-12-22)).
+- On Linux, stopping or restarting the daemon no longer closes an emulator that LemuSync started, and the emulator's memory no longer counts as the daemon's ([D81](docs/decisions.md#d81-emulators-the-daemon-starts-get-their-own-systemd-scope-2026-12-22)).
 - Opening a game in a narrow window and then widening it (or shrinking far and coming back) now moves the detail to the side pane instead of leaving it stuck.
 - A Cemu Update or DLC folder was used as the game's launch path; the base game's file is used now.
 - On Linux, LemuSync could start GNOME Keyring and take the desktop's secret store from KWallet when linger started the daemon before login. The keystore client now never starts, unlocks or creates a secret store: it waits, with backoff, until the session's own store (whatever provides it) is there ([D38](docs/decisions.md#d38-the-linux-keystore-client-never-starts-unlocks-or-creates-a-store-2026-10-29)).

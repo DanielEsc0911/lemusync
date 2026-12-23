@@ -424,7 +424,7 @@ tray-resume = Resume sync
 tray-open-library = Open library
 tray-recent = Recent games
 tray-recent-no-file = no game file
-tray-quit = Quit
+tray-close-app = Close app
 
 ## Daemon: notifications
 notice-conflict-title = Two devices changed { $game }

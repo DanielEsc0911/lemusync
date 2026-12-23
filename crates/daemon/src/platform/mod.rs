@@ -14,12 +14,12 @@ pub use icons::APP_ICON_NAME;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{start_notifier, start_power, start_tray};
+pub use linux::{start_app_closer, start_notifier, start_power, start_tray};
 
 #[cfg(not(target_os = "linux"))]
 mod other;
 #[cfg(not(target_os = "linux"))]
-pub use other::{start_notifier, start_power, start_tray};
+pub use other::{start_app_closer, start_notifier, start_power, start_tray};
 
 /// The tray icon's state. `scanning` shows as `Syncing`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +69,7 @@ pub struct TrayMenuText {
     pub resume: String,
     pub open_library: String,
     pub recent: String,
-    pub quit: String,
+    pub close_app: String,
 }
 
 /// What the user picked in the tray menu.
@@ -81,12 +81,19 @@ pub enum TrayAction {
     Resume,
     OpenLibrary,
     Play(String),
-    Quit,
+    /// Close the desktop app; the daemon and the tray keep running (D80).
+    CloseApp,
 }
 
 pub trait Tray: Send + Sync {
     /// Show this view. Never blocks; without a tray host it does nothing.
     fn show(&self, view: &TrayView);
+}
+
+/// Asks the desktop app to close.
+pub trait AppCloser: Send + Sync {
+    /// Close the app's window if it is running; never starts it. Never blocks.
+    fn close_app(&self);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,6 +187,18 @@ pub struct FakeTray {
 impl Tray for FakeTray {
     fn show(&self, view: &TrayView) {
         lock(&self.shown).push(view.clone());
+    }
+}
+
+/// Counts the close requests.
+#[derive(Debug, Default, Clone)]
+pub struct FakeAppCloser {
+    pub calls: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl AppCloser for FakeAppCloser {
+    fn close_app(&self) {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 

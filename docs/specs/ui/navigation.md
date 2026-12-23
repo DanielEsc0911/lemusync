@@ -108,6 +108,7 @@ As built (Linux desktop, [D53](../../decisions.md#d53-the-trays-open-library-sta
 - As built in 3b (Linux): Ctrl/Cmd+1 and 2 (the visible destinations), Ctrl/Cmd+R (sync now, only when the daemon is online, otherwise nothing happens), one window per user (a second launch raises the first) and a 360 x 480 dp minimum window. Ctrl/Cmd+, waits for Settings (3d).
 - The tray's "Open library" starts the app with `lemusync://games` ([status-and-notifications](status-and-notifications.md#desktop-tray-and-menu-bar), [Deep links](#deep-links)). Linux only until the Windows and macOS trays exist (Phase 2 Task 11).
 - Closing the window quits the app only. The tray belongs to the daemon ([D35](../../decisions.md)), so the sync and the tray keep running; there is no close-to-tray in the app.
+- The tray's "Close app" closes the app the same way the window does; no tray item stops the daemon (D80).
 - The tray menu mirrors Home's quick actions ([status-and-notifications](status-and-notifications.md#desktop-tray-and-menu-bar)).
 
 ## Verify

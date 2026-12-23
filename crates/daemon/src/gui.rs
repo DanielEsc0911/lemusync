@@ -74,20 +74,31 @@ pub fn find_systemd_run(exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     SYSTEMD_RUN.iter().map(PathBuf::from).find(|p| exists(p))
 }
 
-/// The argv that starts the GUI in its own transient scope, out of the daemon's cgroup, so
+/// What every scoped launch passes to `systemd-run`: a transient scope of the user manager.
+pub const SCOPE_ARGS: [&str; 4] = ["--user", "--scope", "--collect", "--quiet"];
+
+/// `<systemd_run> <SCOPE_ARGS> <options> -- <command>`: `command` in its own transient scope,
+/// out of the daemon's cgroup. Shared by the GUI launch and the emulator launch.
+#[must_use]
+pub fn scope_argv<'a>(
+    systemd_run: &'a Path,
+    options: &[&'a OsStr],
+    command: &[&'a OsStr],
+) -> Vec<&'a OsStr> {
+    [systemd_run.as_os_str()]
+        .into_iter()
+        .chain(SCOPE_ARGS.iter().map(OsStr::new))
+        .chain(options.iter().copied())
+        .chain([OsStr::new("--")])
+        .chain(command.iter().copied())
+        .collect()
+}
+
+/// The argv that starts the GUI in its own transient scope, so
 /// `systemctl --user stop/restart lemusyncd` doesn't kill the window.
 #[must_use]
 pub fn scoped_argv<'a>(systemd_run: &'a Path, gui: &'a Path) -> Vec<&'a OsStr> {
-    let mut argv: Vec<&OsStr> = [systemd_run.as_os_str()]
-        .into_iter()
-        .chain(
-            ["--user", "--scope", "--collect", "--quiet", "--"]
-                .into_iter()
-                .map(OsStr::new),
-        )
-        .collect();
-    argv.extend(library_argv(gui));
-    argv
+    scope_argv(systemd_run, &[], &library_argv(gui))
 }
 
 /// The GUI this daemon would start, if it can show one now. Linux only: the other desktops
@@ -171,7 +182,7 @@ pub fn open_library(gui: &Path) -> std::io::Result<()> {
 /// (no user bus, no manager) and the GUI is started directly.
 pub const SCOPE_GRACE: Duration = Duration::from_secs(2);
 
-fn runnable(gui: &Path) -> std::io::Result<()> {
+pub(crate) fn runnable(gui: &Path) -> std::io::Result<()> {
     let meta = std::fs::metadata(gui)?;
     if !meta.is_file() {
         return Err(std::io::ErrorKind::NotFound.into());
